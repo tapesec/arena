@@ -84,8 +84,9 @@ const BOLT_CAST_OF: Record<string, Cue[]> = {
   arcaniste: [{ sound: "traitLanceur", volume: 0.55 }],
   pretre: [{ sound: "traitLanceur", volume: 0.55 }],
 };
-// The Nightrunner's pistol crossbow: the string snaps as the bolt leaves.
-const CROSSBOW: Cue[] = [{ sound: "arbalete", volume: 0.7, delay: AUTO_SHOT_RELEASE }];
+// The Marksman's two weapons, by camp: what is thrown (its snap, 0.04 s into the sound, as it leaves), and how it lands.
+const MARKSMAN_SHOT: Cue[][] = [[{ sound: "fronde", volume: 1.2, delay: AUTO_SHOT_RELEASE - 0.04 }], [{ sound: "arbalete", delay: AUTO_SHOT_RELEASE - 0.04 }]];
+const MARKSMAN_HIT: Cue[][] = [[{ sound: "bille", volume: 0.85 }], [{ sound: "carreau", volume: 0.9 }]];
 const BOLT_HIT: Cue[] = [{ sound: "spellFantasy1", volume: 0.45, rate: 1.5 }];
 
 export class GameAudio {
@@ -130,7 +131,7 @@ export class GameAudio {
   // A caster throws the bolt of its basic attack: a short whisper of magic from its hand.
   onShot(caster: PlayerVisual) {
     const { classId, team } = caster.state;
-    this.playCues(classId === "tireur" && team === 1 ? CROSSBOW : (BOLT_CAST_OF[classId] ?? BOLT_CAST), caster.root.position);
+    this.playCues(classId === "tireur" ? MARKSMAN_SHOT[team] ?? BOLT_CAST : (BOLT_CAST_OF[classId] ?? BOLT_CAST), caster.root.position);
   }
 
   onCombat(event: CombatEvent, source: PlayerVisual | undefined, target: PlayerVisual | undefined) {
@@ -145,7 +146,10 @@ export class GameAudio {
     switch (event.kind) {
       case "damage": {
         // (What the umbrellas send back lands like a bolt.)
-        if ((bolt || event.abilityId === "parasol") && !event.killed) this.playCues(BOLT_HIT, position);
+// (The Marksman's own are heard even when they kill; the beads of the Mirage's mirrors are glass too.)
+        const shot = event.abilityId === "glassBead" ? MARKSMAN_HIT[0] : bolt && source?.state.classId === "tireur" ? MARKSMAN_HIT[source.state.team] : undefined;
+        if (shot) this.playCues(shot, position);
+        else if ((bolt || event.abilityId === "parasol") && !event.killed) this.playCues(BOLT_HIT, position);
         // A killing melee blow has its own sound, in place of the usual hit (a tuned impact track included, silenced by
         // TargetVisuals).
         if (melee && event.killed) this.playCues([{ track: this.pick("meleeKill") }], position, HIT_DELAY);

@@ -39,17 +39,17 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   // Pas encore de son choisi dans le tableur : un son de sort générique, plus grave.
   arcanePower: { cast: [{ sound: "spellGeneric", rate: 0.7 }, { sound: "spellFantasy3", volume: 0.7 }] },
   bubble: { cast: [{ sound: "spellFantasy1", rate: 1.3 }] },
-  // The Mirage: to be replaced by sounds of her own.
-  glassBead: { cast: [{ sound: "traitLanceur", rate: 1.25, volume: 0.6 }] },
+  // The Mirage: her sling is hers (ElevenLabs, 2026-12-30), the others to be replaced by sounds of her own.
+  glassBead: { cast: [{ sound: "fronde", rate: 0.9, volume: 1.2, delay: 0.26 }] },
   standingMirror: { cast: [{ sound: "spellIceSnap", rate: 1.3, volume: 0.6 }] },
   passage: { cast: [{ sound: "spellFantasy1", rate: 1.4 }] },
   highNoon: { cast: [{ sound: "spellFantasy3", rate: 1.1 }] },
   mirrorBurst: { cast: [{ sound: "ICEBrk_Skill_Freeze_Whoosh_Break_Impact_Layered_Movement_Shatter_03", rate: 1.2 }] },
   // The Nightrunner's own (ElevenLabs, 2026-12-30), on the moments of marksmanFx.ts: the blast, the hook that bites.
-  buckshot: { cast: [{ sound: "tromblon", delay: 0.08 }] },
-  contract: { cast: [{ sound: "arbalete", volume: 0.7, delay: 0.12 }], impact: [{ sound: "spellFantasy2", rate: 0.8 }] },
+  buckshot: { cast: [{ sound: "tromblon", delay: 0.07, volume: 1.25 }] },
+  contract: { cast: [{ sound: "arbalete", delay: 0.08 }], impact: [{ sound: "carreau", delay: 0.22, volume: 0.9 }, { sound: "spellFantasy2", rate: 0.8 }] },
   grapple: { cast: [{ sound: "grappinLance", volume: 0.8 }], impact: [{ sound: "grappinAccroche", delay: 0.08, volume: 0.9 }] },
-  smokeBomb: { cast: [{ sound: "fumigeneExplose" }, { sound: "fumigenePropage", delay: 0.12, volume: 0.6 }] },
+  smokeBomb: { cast: [{ sound: "fumigeneExplose", volume: 1.2 }, { sound: "fumigenePropage", delay: 0.12, volume: 0.6 }] },
   mirrorImage: { cast: [{ sound: "spellFantasy1", rate: 1.2 }] },
   mirrorReturn: { cast: [{ sound: "spellFantasy1", rate: 1.5 }] },
   toad: { impact: [{ sound: "spellFantasy2", rate: 1.3 }] },

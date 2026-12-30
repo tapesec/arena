@@ -252,6 +252,8 @@ export function hang(way: Vector3, speed: Vector3, length: number, pivot: Vector
 // ---- The guns.
 
 // Lowered, ahead of him.
+// How far along its barrel each gun shoots from (its own units: its model's y).
+const MUZZLE: Record<Side, number> = { r: 0.83, l: 0.36 };
 const GUN_REST: Aim = [0.16, -0.22, 0.96];
 const TURNS = 4;
 
@@ -262,6 +264,8 @@ export interface Guns extends FollowsClips {
   point(side: Side, at: () => Vector3 | null, seconds: number, gesture?: { drawn?: readonly [number, number]; whip?(): Vector3 | null }): void;
   // The shot is cut short.
   rest(): void;
+  // Where this hand's gun shoots from now (world); null: it has none.
+  muzzle(side: Side, out: Vector3): Vector3 | null;
 }
 
 // The pistol crossbow hangs at his belt, and is in his hand for the shot only (the designer, 2026-12-30). Where, from the
@@ -399,6 +403,11 @@ export function mountGuns(scene: Scene, holders: Partial<Record<Side, TransformN
     },
     rest: () => {
       for (const gun of held) gun.left = 0;
+    },
+    muzzle: (side, out) => {
+      const gun = held.find((one) => one.side === side);
+      if (!gun || gun.holder.isDisposed()) return null;
+      return Vector3.TransformCoordinatesFromFloatsToRef(0, MUZZLE[side], 0, refreshWorld(gun.holder), out);
     },
     follow: (animations, originals) => {
       clips = originals ? [animations, originals] : [animations];

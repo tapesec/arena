@@ -449,6 +449,8 @@ export class PlayerVisual {
       this.shoot(this.shots?.basic, () => (target.root.isDisposed() ? null : aim.copyFrom(target.root.getAbsolutePosition())));
     }
     return () => {
+      const nose = this.muzzle("l", target.root);
+      if (nose) return nose;
       const hand = this.shots?.basic?.hand;
       if (hand && !hand.isDisposed()) return liveBonePosition(hand);
       return this.root.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
@@ -490,6 +492,22 @@ export class PlayerVisual {
     const hand = which === "free" ? this.shots?.basic?.hand : this.model?.bones.get(this.model.throwsWith === "r" ? "hand_l" : "hand_r");
     if (hand && !hand.isDisposed()) return out.copyFrom(liveBonePosition(hand));
     return out.copyFrom(this.root.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
+  }
+
+  // Where the gun of this hand shoots from (null: it holds none). target: at arm's length its barrel would be past them; it
+  // then shoots from just in front of them.
+  muzzle(side: "l" | "r", target?: TransformNode): Vector3 | null {
+    const nose = this.model?.guns?.muzzle(side, new Vector3()) ?? null;
+    if (!nose || !target || target.isDisposed()) return nose;
+    const to = target.getAbsolutePosition();
+    const way = to.subtract(this.root.getAbsolutePosition());
+    way.y = 0;
+    const gap = way.length();
+    if (gap < 1e-3) return nose;
+    way.scaleInPlace(1 / gap);
+    const ahead = (to.x - nose.x) * way.x + (to.z - nose.z) * way.z;
+    const least = Math.min(0.6, gap / 2);
+    return ahead < least ? nose.addInPlace(way.scaleInPlace(ahead - least)) : nose;
   }
 
   // How many times the toad it is changed into has croaked (0: none, or no toad).

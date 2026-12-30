@@ -15,6 +15,7 @@
 //   on=self           an ability for an ally goes to the player itself
 //   again=<ms>        the player runs aside meanwhile, then uses it again after that time (Mirror Image)
 //   zoom=<times>      closer than usual, to look at the hands (1)
+//   sound=<file>      also records what the game plays (webm), and prints each sound with its volume
 //   out=<file>        the image (~/devProject/tripo-out/controles/film.jpg)
 //
 // The ability is used as a player would: cast time, range and refusals included; an ability for an ally goes to one
@@ -194,7 +195,7 @@ async function film() {
     const web = spawn(path.join(bin, "vite"), ["--port", String(WEB_PORT), "--strictPort"], { cwd: path.join(ROOT, "packages/client"), env: { ...process.env, GAME_SERVER_URL: `http://localhost:${SERVER_PORT}` }, stdio: "ignore" });
     const chrome = spawn(
       process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=900,640", "--mute-audio", "--no-first-run", "about:blank"],
+      ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=900,640", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--no-first-run", "about:blank"],
       { stdio: "ignore" },
     );
     started.push(server, web, chrome);
@@ -226,6 +227,10 @@ async function film() {
     const click = (label: string) => `(()=>{const b=[...document.querySelectorAll("button")].find(b=>${label}.test(b.innerText));b?.click();return !!b})()`;
     await send("Runtime.enable");
     await send("Page.enable");
+    // Each sound that starts, and the whole mix as it goes to the speakers.
+    if (options.sound) await send("Page.addScriptToEvaluateOnNewDocument", { source: `(()=>{const start=AudioBufferSourceNode.prototype.start,connect=AudioNode.prototype.connect,from=new WeakMap();window.heard=[];
+      AudioNode.prototype.connect=function(to,...more){if(to instanceof AudioNode)from.set(this,to);if(to instanceof AudioDestinationNode&&!window.tape){const d=this.context.createMediaStreamDestination();connect.call(this,d);window.tape=new MediaRecorder(d.stream);window.tapes=[];tape.ondataavailable=e=>tapes.push(e.data)}return connect.call(this,to,...more)};
+      AudioBufferSourceNode.prototype.start=function(...a){let n=this,g=1;for(let i=0;i<5&&(n=from.get(n));i++)if(n instanceof GainNode)g*=n.gain.value;heard.push([Date.now(),this.buffer?.duration.toFixed(2),g.toFixed(2),this.context.state]);return start.apply(this,a)}})()` });
     await send("Page.navigate", { url: `http://localhost:${WEB_PORT}/` });
     await until(click("/^(play|jouer)$/i"), 15_000, "home page");
     await until(click("/^(ready|pr[êe]t|start|lancer)/i"), 20_000, "lobby");
@@ -235,6 +240,7 @@ async function film() {
     if (!log.includes("USE")) throw new Error(`the scene did not start\n${log.slice(-1500)}`);
     await run(`(()=>{const c=scene.activeCamera;Object.defineProperty(c,"fov",{get:()=>${0.42 / Number(options.zoom ?? 1)},set(){}});c.getProjectionMatrix(true)})()`);
 
+    if (options.sound) await run("tape?.start();window.tapeFrom=Date.now()");
     // Pictures one after the other, each with its time and where the middle of the scene is on it.
     await send("Page.captureScreenshot", { format: "jpeg" }); // (the first one is slow)
     const shots: { t: number; x: number; y: number; data: string }[] = [];
@@ -242,6 +248,13 @@ async function film() {
     for (const end = Date.now() + length * 1000; Date.now() < end; ) {
       const at = await run(`(()=>{const f=${options.watch === "foe"}&&[...players.values()].find(p=>p.state.team!==${me}.state.team&&p.state.classId===${JSON.stringify(foeClass)})?.root.position,v=f||{x:0,y:${me}.root.position.y,z:${6 - gap / 2}},m=scene.getTransformMatrix().m,w=v.x*m[3]+(v.y+1)*m[7]+v.z*m[11]+m[15];return{t:Date.now(),x:((v.x*m[0]+(v.y+1)*m[4]+v.z*m[8]+m[12])/w+1)/2*innerWidth,y:(1-(v.x*m[1]+(v.y+1)*m[5]+v.z*m[9]+m[13])/w)/2*innerHeight}})()`);
       shots.push({ ...at, data: (await send("Page.captureScreenshot", { format: "jpeg", quality: 85 })).data });
+    }
+    if (options.sound) {
+      const tape: string = await run(`new Promise(done=>{tape.onstop=async()=>{const b=new Uint8Array(await new Blob(tapes).arrayBuffer());let s="";for(let i=0;i<b.length;i+=30000)s+=String.fromCharCode(...b.subarray(i,i+30000));done(btoa(s))};tape.stop()})`);
+      writeFileSync(options.sound, Buffer.from(tape, "base64"));
+      const [from, heard]: [number, [number, string, string, string][]] = await run("[tapeFrom,heard.filter(h=>h[0]>tapeFrom)]");
+      for (const [t, length, volume, state] of heard) console.log(`HEARD ${((t - from) / 1000).toFixed(2)} s: ${length} s long, volume ${volume}, ${state}`);
+      for (const [, id, t] of log.matchAll(/^USE (\S+) (\d+)$/gm)) if (Number(t) > from) console.log(`USED ${((Number(t) - from) / 1000).toFixed(2)} s: ${id}`);
     }
     const uses = [...log.matchAll(/^USE (\S+) (\d+)$/gm)].map(([, id, t]) => ({ id, t: Number(t) })).filter(({ id, t }) => t > shots[0].t - 100 && t < shots.at(-1)!.t - momentsOf(id).at(-1)!);
     if (!uses.length) throw new Error("no use of the ability on the pictures");

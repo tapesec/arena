@@ -801,6 +801,27 @@
       "files": [
         "ElevenLabs/fumigene_propage_*.wav"
       ]
+    },
+    "carreau": {
+      "label": "Carreau de l'arbalète du Nightrunner qui se plante (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/carreau_*.wav"
+      ]
+    },
+    "fronde": {
+      "label": "Fronde de la Mirage : le fouet du lancer (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/fronde_*.wav"
+      ]
+    },
+    "bille": {
+      "label": "Bille de verre de la Mirage qui éclate sur sa cible (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/bille_*.wav"
+      ]
     }
   }
 }

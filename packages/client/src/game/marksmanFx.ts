@@ -2,12 +2,15 @@ import { Effect } from "@babylonjs/core/Materials/effect";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import type { Scene } from "@babylonjs/core/scene";
 import { AUTO_SHOT_RELEASE, getAbility, terrainHeight } from "@arena/shared";
 import { campPalette, type BoltFx } from "./boltFx";
+import { billowTexture } from "./billows";
 import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
 import type { GrappleFx } from "./grappleFx";
+import { PowderFx, QuarrelFx } from "./powderFx";
 import { SmokeFx, type SmokeShown } from "./smokeFx";
 import type { SpellLight } from "./spellLights";
 
@@ -17,8 +20,8 @@ import type { SpellLight } from "./spellLights";
 // Passage is two ribbons of light crossing between her and her mirror; High Noon bursts each mirror in a ring of sun as wide
 // as what it strikes.
 //
-// The Nightrunner: the blast is a fan of short streaks out of the muzzle, its burst the bigger the closer; the Contract a
-// jade seal at the feet of his prey, its rim running out with the time left, then a burst; the grapple a hook on its chain;
+// The Nightrunner shoots powder and steel, not magic (PowderFx, QuarrelFx): fire, lead and smoke out of the blunderbuss, its
+// strike the bigger the closer; bolts that stay planted. The Contract is one of those bolts, then a jade seal at the feet of his prey, its rim running out with the time left, then a burst; the grapple a hook on its chain;
 // the smoke is SmokeFx.
 
 const GLASS = "tireur";
@@ -29,11 +32,8 @@ export const MARKSMAN_SPELLS = new Set(["glassBead", "standingMirror", "passage"
 
 const NOON_RADIUS = getAbility("highNoon")?.effects.reduce((r, e) => (e.type === "burstMirrors" ? e.radius : r), 4) ?? 4;
 const NOON_TIME = 0.55;
-// The blast leaves this long after the order (s), its gun up (see MODEL_SHOTS); its pellets, and how wide they fan (radians).
+// The blast leaves this long after the order (s), its gun up (see MODEL_SHOTS).
 const BLAST_AFTER = 0.08;
-const PELLETS = 7;
-const FAN = 0.2;
-const BLAST_REACH = 7;
 // The hook flies this long, and holds while he is hauled (s).
 const HOOK = { flight: 0.08, hold: 0.42 };
 // A jump of her place follows Passage within this long (s).
@@ -71,6 +71,7 @@ export interface MarksmanActor {
   camp: number;
   state: { classId: string; owner?: string; effects: Iterable<{ kind: string; remaining: number; duration: number }> };
   handPosition(out: Vector3, which?: "free" | "staff"): Vector3;
+  muzzle(side: "l" | "r", target?: TransformNode): Vector3 | null;
   mirrorGlass(): Vector3 | null;
   flashMirror(): void;
 }
@@ -81,6 +82,10 @@ interface Later {
 }
 
 export class MarksmanFx {
+  // The bolts of the crossbow (its basic attack too, see SpellEffects.basicBolt).
+  readonly quarrels: QuarrelFx;
+  private readonly powder: PowderFx;
+  private readonly billows: RawTexture;
   private readonly smoke: SmokeFx;
   private later: Later[] = [];
   private passages: { actor: MarksmanActor; from: Vector3; left: number }[] = [];
@@ -95,7 +100,10 @@ export class MarksmanFx {
     private grapples: GrappleFx,
     private heightAt: (x: number, z: number) => number = terrainHeight,
   ) {
-    this.smoke = new SmokeFx(scene);
+    this.billows = billowTexture(scene);
+    this.smoke = new SmokeFx(scene, this.billows);
+    this.powder = new PowderFx(scene, this.billows);
+    this.quarrels = new QuarrelFx(scene, this.powder);
   }
 
   onAbility(abilityId: string, caster: MarksmanActor | undefined, target: MarksmanActor | undefined) {
@@ -132,16 +140,16 @@ export class MarksmanFx {
         break;
       }
       case "buckshot":
-        if (target) this.wait(BLAST_AFTER, () => this.blast(palette, caster, target));
+        if (target) this.wait(BLAST_AFTER, () => this.blast(caster, target));
         break;
       case "contract":
-        if (target) this.wait(0.12, () => this.bolts.streak(palette, caster.handPosition(new Vector3()), chest(target), 0.12));
+        if (target) this.quarrels.shoot(() => (caster.root.isDisposed() ? null : (caster.muzzle("l", target.root) ?? hand())), target.root, caster.sessionId, 0.12, 0.12);
         break;
       case "grapple":
         if (target) this.grapples.launch(caster.root, target.root, HOOK.flight, HOOK.hold, () => {});
         break;
       case "smokeBomb":
-        this.bolts.burst(palette, caster.root.getAbsolutePosition().add(new Vector3(0, 0.3, 0)), Vector3.Up(), 1.4);
+        this.powder.strike(caster.root.getAbsolutePosition().add(new Vector3(0, 0.3, 0)), Vector3.Zero(), 16, 0, 1.4);
         break;
     }
   }
@@ -151,25 +159,17 @@ export class MarksmanFx {
     this.bolts.burst(GLASS, chest(prey), Vector3.Up(), 1.3);
   }
 
-  private blast(palette: string, caster: MarksmanActor, target: MarksmanActor) {
+  private blast(caster: MarksmanActor, target: MarksmanActor) {
     if (caster.root.isDisposed() || target.root.isDisposed()) return;
-    const muzzle = caster.handPosition(new Vector3(), "staff");
+    const own = caster.muzzle("r", target.root);
+    const muzzle = own ?? caster.handPosition(new Vector3(), "staff");
     const aim = chest(target).subtractInPlace(muzzle);
     const gap = aim.length();
     if (gap < 1e-3) return;
     aim.scaleInPlace(1 / gap);
-    muzzle.addInPlace(aim.scale(Math.min(0.5, gap / 2)));
-    this.bolts.tonguesAt("flamme", muzzle, aim);
-    this.bolts.burst("flamme", muzzle, aim.negate(), 0.7);
-    const across = Vector3.Cross(aim, Vector3.UpReadOnly).normalize();
-    for (let i = 0; i < PELLETS; i++) {
-      const aside = ((i / (PELLETS - 1)) * 2 - 1) * FAN;
-      const reach = Math.min(BLAST_REACH, Math.max(gap, 3)) * (0.75 + Math.random() * 0.25);
-      const end = muzzle.add(aim.scale(reach)).addInPlace(across.scale(aside * reach)).addInPlaceFromFloats(0, (Math.random() - 0.5) * 0.12 * reach, 0);
-      this.bolts.streak(palette, muzzle, end, 0.09);
-    }
+    if (!own) muzzle.addInPlace(aim.scale(Math.min(0.5, gap / 2)));
     // Point-blank it strikes with all of it.
-    this.bolts.burst(palette, chest(target).subtractInPlace(aim.scale(0.45)), aim, 0.7 + 0.9 * Math.max(0, Math.min(1, 1 - (gap - 5) / 10)));
+    this.powder.blast(muzzle, aim, gap, Math.max(0, Math.min(1, 1 - (gap - 5) / 10)));
   }
 
   private wait(seconds: number, run: () => void) {
@@ -212,9 +212,15 @@ export class MarksmanFx {
 
     for (const seal of this.seals.values()) seal.seen = false;
     for (const actor of actors) {
-      if (!actor.isAlive) continue;
+      if (!actor.isAlive) {
+        this.quarrels.drop(actor.root);
+        continue;
+      }
       let contract: { remaining: number; duration: number } | undefined;
-      for (const effect of actor.state.effects) if (effect.kind === "contract") contract = effect;
+      for (const effect of actor.state.effects) {
+        if (effect.kind === "contract") contract = effect;
+        else if (effect.kind === "toad") this.quarrels.drop(actor.root);
+      }
       if (!contract) continue;
       let seal = this.seals.get(actor.sessionId);
       if (!seal) this.seals.set(actor.sessionId, (seal = { mark: this.marks.take("contractSeal", JADE), at: new Vector3(), seen: true }));
@@ -233,9 +239,17 @@ export class MarksmanFx {
 
     this.smoke.sync(clouds ?? this.clouds);
     this.smoke.update(dt, this.heightAt);
+    this.updateShots(dt);
+  }
+
+  // The bolts and the powder alone (the tuning page, that has no match).
+  updateShots(dt: number) {
+    this.quarrels.update(dt);
+    this.powder.update(dt);
   }
 
   lights(out: SpellLight[]) {
+    this.powder.lights(out);
     for (const { at, age } of this.noons) out.push({ x: at.x, y: at.y + 1, z: at.z, radius: NOON_RADIUS + 1.5, intensity: 0.9 * (1 - age / NOON_TIME), color: NOON });
     for (const { at } of this.seals.values()) out.push({ x: at.x, y: at.y + 0.5, z: at.z, radius: 2.5, intensity: 0.3, color: JADE });
   }
@@ -248,11 +262,16 @@ export class MarksmanFx {
     for (const { mark } of this.seals.values()) this.marks.give(mark);
     this.seals.clear();
     this.smoke.clear();
+    this.quarrels.clear();
+    this.powder.clear();
   }
 
   dispose() {
     this.clear();
     this.smoke.dispose();
+    this.quarrels.dispose();
+    this.powder.dispose();
+    this.billows.dispose();
   }
 }
 

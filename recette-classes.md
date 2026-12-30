@@ -183,3 +183,8 @@ npx tsx scripts/balance-skirmish-teams.mts gardien,pretre,arcaniste lame,pretre,
       sont nouveaux, **puis** la fusion, qui met en ligne.
 
 **Crapaud et boule d'ombre** : une nouvelle classe jouable a besoin de son signe distinctif dans `keepsakes.ts` (un par camp), sinon rien ne dit qui est transformé.
+
+## Volume des sons (2026-12-30)
+
+Les fichiers sont ramenés à la même crête : un claquement bref y paraît très faible. Viser, pour un tir, environ -17 LUFS (momentané, `ffmpeg ebur128`), -12 pour une détonation, avec de la matière au-dessus de 250 Hz
+(haut-parleurs d'ordinateur et de téléphone) ; puis vérifier dans une partie avec `film-ability.mts … sound=`.
