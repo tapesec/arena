@@ -13,9 +13,8 @@ import { CLASS_ANIMATIONS, CharacterAssets, type CharacterInstance } from "../..
 import { gameCharacter } from "../../game/gameAppearances";
 import { decodeImagesOffThread } from "../../game/imageDecoding";
 import { checkMaterialTable } from "../../game/materialTable";
-import { audio } from "../../audio/AudioManager";
 import { IS_TOUCH } from "../../touch";
-import { SALUTES, saluteLength, shareAt, soundsBetween, type Salute } from "./salutes";
+import { SALUTES, saluteLength, shareAt, type Salute } from "./salutes";
 
 // The characters of the lobby in 3D, alive: at rest, and a salute once when the player picks theirs. Drawn on a
 // transparent canvas over the painted backdrop, lit as the pictures they replace (see Fighter.tsx, shown where they do not come).
@@ -128,7 +127,6 @@ export class Heroes {
     this.shadows.bias = 0.004;
     this.shadows.normalBias = 0.02;
     const salutes = Object.values(SALUTES).map((pair) => pair[camp]);
-    salutes.forEach((salute) => this.fetchSounds(salute));
     this.assets = new CharacterAssets(scene, undefined, new Set(salutes.map((salute) => salute.clip)));
     // The pictures come back.
     this.engine.onContextLostObservable.add(() => this.lose(true));
@@ -298,7 +296,6 @@ export class Heroes {
   }
 
   private remove(key: string, hero: Hero) {
-    if (hero.at !== null) this.hush();
     this.heroes.delete(key);
     this.ready.delete(key);
     hero.model.dispose();
@@ -317,26 +314,11 @@ export class Heroes {
     const hero = this.heroes.get(key);
     const clip = hero?.model.animations.get(hero.salute.clip);
     if (!hero || !clip) return;
-    this.hush();
-    this.fetchSounds(hero.salute);
     // Its frames are set by draw: next to no speed of its own. (Paused, it would no longer count in the blend; at a
     // speed of 0, it would not go to a frame.)
     clip.stop();
     clip.start(true, 1e-4);
     hero.at = 0;
-  }
-
-  // Sounds loaded: one that is not is skipped, not played late.
-  private heard = new Set<string>();
-  // (Asked again at each salute: one that failed to load may come this time.)
-  private fetchSounds({ sounds }: Salute) {
-    for (const { sound } of sounds) if (!this.heard.has(sound)) audio.loadSample(sound).then(() => this.heard.add(sound), () => {});
-  }
-  // Those of the last salute.
-  private playing: ReturnType<typeof audio.playTrack>[] = [];
-  private hush() {
-    for (const sound of this.playing) void sound.then((track) => track?.stop());
-    this.playing = [];
   }
 
   // Seconds a clip lasts, played once.
@@ -363,7 +345,6 @@ export class Heroes {
       const { salute, model, idle } = hero;
       const clip = model.animations.get(salute.clip);
       if (hero.at === null || !clip) continue;
-      for (const { sound, volume, rate } of soundsBetween(salute, hero.at, hero.at + dt)) if (this.heard.has(sound)) this.playing.push(audio.playTrack(`jeu:${sound}`, { volume, rate }));
       hero.at += dt;
       const once = this.lengthOf(hero);
       const length = saluteLength(salute, once);
@@ -388,7 +369,6 @@ export class Heroes {
 
   dispose() {
     this.disposed = true;
-    this.hush();
     this.engine.stopRenderLoop();
     for (const [key, hero] of this.heroes) this.remove(key, hero);
     // Not while a shader compiles, nor the table of its materials is being decoded: Babylon would draw with them once

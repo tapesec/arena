@@ -260,7 +260,7 @@ les met en défaut. On **adapte la pose au modèle**, dans cet ordre :
 - [ ] Le visage visible d'en haut.
 - [ ] **Les semelles à plat** : les modèles sortent avec les pieds qui versent vers l'extérieur (7 à 22° sur les sept debout, 2026-12-27).
       Mesurer l'inclinaison des faces du dessous au repos et l'inscrire dans `FOOT_ROLLS` (`game/levelFeet.ts`).
-- [ ] La salle d'attente du 3v3 : son geste et les sons de ce geste (`hud/lobby/salutes.ts` ; prises ElevenLabs dans `assets-source/sounds/ElevenLabs/salut_*`, groupes `salut…` de `samples.json`, `node scripts/build-sounds.mjs --only=<groupes>`, instants relevés image par image), puis ses images : `node scripts/shoot-fighters.mjs`, vérifier
+- [ ] La salle d'attente du 3v3 : son geste (`hud/lobby/salutes.ts`), puis ses images : `node scripts/shoot-fighters.mjs`, vérifier
       le cadre du visage dans `fighters.json`, `node scripts/pack-interface.mjs`.
 - [ ] De jour et de nuit, sur le sable et dans l'ombre des murs.
 - [ ] La taille, à côté des cinq autres. Elle ne change que l'apparence, jamais les règles.

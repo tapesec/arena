@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SKIRMISH_CLASSES } from "@arena/shared";
-import { SALUTES, saluteLength, shareAt, soundsBetween } from "./salutes";
+import { SALUTES, saluteLength, shareAt } from "./salutes";
 
 test("every class of the 3v3 has a salute in both camps", () => {
   for (const id of SKIRMISH_CLASSES) assert.equal(SALUTES[id]?.length, 2, id);
@@ -18,15 +18,4 @@ test("a part of a clip, several times", () => {
   assert.equal(saluteLength(salute, 1), 2);
   assert.ok(Math.abs(shareAt(salute, 1, 1.5) - 0.4) < 1e-9);
   assert.equal(shareAt(salute, 1, 2), 0.6);
-});
-
-test("every salute is heard, and each of its sounds plays once whatever the images a second", () => {
-  for (const salute of Object.values(SALUTES).flat()) {
-    assert.ok(salute.sounds.length, salute.clip);
-    for (const step of [0.012, 0.1]) {
-      const played = [];
-      for (let at = 0; at < 3; at += step) played.push(...soundsBetween(salute, at, at + step));
-      assert.deepEqual(played, salute.sounds, salute.clip);
-    }
-  }
 });

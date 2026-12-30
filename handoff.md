@@ -39,8 +39,8 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      Pas encore vu à l'écran. À voir avec lui : les bots se servent peu de l'Appel de la foi et de l'Ombrelle plantée. Prochaine étape : le reste de « Ensuite », plus bas.
    - Faire écouter un son au concepteur : mélange `ffmpeg` des fichiers de `public/dev-sounds` avec les vitesses et volumes du réglage, joué par `afplay`, chaque variante annoncée par `say` ; il choisit, puis on règle `animationTuning.json`.
      Ne pas lancer `build-sounds.mjs --tuned` en même temps que les tests du client (faux échec). Films (`film-ability.mts`) : deux à la fois au plus.
-   - **Sons des gestes du salon (2026-12-30), à écouter par le concepteur** : 15 groupes `salut…`, calés dans `hud/lobby/salutes.ts`. Vidéo des huit gestes et toutes les prises :
-     `~/devProject/tripo-out/interface-3v3/sons-salon-2026-12-30/`. **Pas encore publiés** (muets en ligne, sans erreur) : `npm run deploy-assets` et `npm run assets:push` une fois validés.
+   - **Sons des gestes du salon : essayés et refusés en bloc** (concepteur, 2026-12-30 ; quinze bruitages ElevenLabs, un jeu par geste). Le salon reste sans son de geste ; ne pas les remettre, repartir de ce qu'il a en tête.
+     Le branchement (sons calés sur le geste) se retrouve dans le commit `93ffd6d2`, annulé.
    - **Branche poussée, PR ouverte, à NE PAS fusionner maintenant** (concepteur, 2026-12-30) : la fusion met en ligne ; il veut d'abord les trois nouveaux personnages (Tireur, Bâtisseur, Nécromancien) et d'autres améliorations.
    - **Assets publiés le 2026-12-30** (CDN de production, 541 fichiers, manifeste commité) et sauvegardés avec leurs sources dans le bucket de développement (`assets:push`). À refaire après tout nouveau modèle, son ou icône.
    - Sons : `build-sounds.mjs --only=<groupe>` fabrique un groupe seul, `--tuned` les sons des compétences. Un son qui n'est ni dans un groupe ni réglé s'ajoute à `soundCatalog.json`, avec sa copie dans `public/dev-sounds` pour le jeu en développement.
