@@ -1854,51 +1854,52 @@
             0,
             0
           ],
-          "full": true
+          "full": true,
+          "volume": 0.45
         },
         {
           "type": "sound",
-          "recipe": "jeu:hitWoodHeavy",
-          "start": 0.02,
-          "end": 0.57,
-          "anchor": "feet",
-          "offset": [
-            0,
-            0,
-            0
-          ],
-          "rate": 0.6,
-          "volume": 1.1,
-          "full": true
-        },
-        {
-          "type": "sound",
-          "recipe": "jeu:hitPunchHeavy",
+          "recipe": "Place_Stone_08",
           "start": 0,
-          "end": 1.1,
+          "end": 0.35,
           "anchor": "feet",
           "offset": [
             0,
             0,
             0
           ],
-          "rate": 0.55,
-          "volume": 1.2,
+          "rate": 0.75,
+          "volume": 1.3,
           "full": true
         },
         {
           "type": "sound",
-          "recipe": "jeu:stepStone",
-          "start": 0.1,
-          "end": 0.9,
+          "recipe": "Object_Impact_Thud",
+          "start": 0,
+          "end": 0.45,
           "anchor": "feet",
           "offset": [
             0,
             0,
             0
           ],
-          "rate": 0.55,
-          "volume": 1,
+          "rate": 1.1,
+          "volume": 0.8,
+          "full": true
+        },
+        {
+          "type": "sound",
+          "recipe": "Place_Stone_05",
+          "start": 0.12,
+          "end": 0.42,
+          "anchor": "feet",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "rate": 0.9,
+          "volume": 0.8,
           "full": true
         }
       ],
