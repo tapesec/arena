@@ -24,7 +24,7 @@ import { SpriteLayer } from "./spriteLayer";
 //
 // - Stalk (2026-12-30): a pool opens under her, she runs along the ground as blood, and another pool gives her back at
 //   the prey's heels;
-// - Blood Pact: she opens her own chest, and two ribbons of her blood go and open the prey's;
+// - Blood Pact: she opens her own chest, and a ribbon of her blood goes and opens the prey's;
 // - Open Wound: one great gaping wound across the others, which drips as long as the heals are halved;
 // - Call of Blood: the prey's blood rushes out to her hand, a taut cord that hauls it in.
 //
@@ -253,8 +253,8 @@ const POOL_IN = 0.09;
 const POOL_HOLD = 0.2;
 const POOL_FADE = 0.3;
 const STALK_RUN = 0.13;
-// The Blood Pact: the ribbons to the prey, one after the other; how long her own gash shows (s).
-const PACT = { run: 0.17, every: 0.06, width: 0.34, arc: 0.6 };
+// The Blood Pact: the ribbon to the prey; how long her own gash shows (s).
+const PACT = { run: 0.17, width: 0.5, arc: 0.6 };
 const PACT_CUT = 0.45;
 // The open wound: its size (m), its slant (across that of the gashes), how often it drips (s).
 const WOUND_SIZE = 1.2;
@@ -437,9 +437,7 @@ export class BloodFx {
     const follow = this.followOf(source);
     follow.cutAt = this.time;
     this.tick(source);
-    for (let i = 0; i < 2; i++) {
-      this.delayed.push({ at: this.time + 0.05 + i * PACT.every, run: () => this.ribbonBack(target, source, PACT.width, i ? -PACT.arc : PACT.arc, PACT.run, false) });
-    }
+    this.delayed.push({ at: this.time + 0.05, run: () => this.ribbonBack(target, source, PACT.width, PACT.arc, PACT.run, false) });
     this.delayed.push({
       at: this.time + 0.05 + PACT.run,
       opens: target,

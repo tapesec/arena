@@ -116,7 +116,7 @@ const SWARM_REACH = { min: 6, max: 15 };
 const SWARM_FLEE_HP = 0.35;
 // Her other abilities: the Blood Pact is worth its price under this many bleeds, with this much life left (points); the
 // Stalk and the Call of Blood on a prey she would have to run to (meters).
-const PACT = { reach: (getAbility("bloodPact")?.range ?? 15) - 1, bleeds: 2, life: 350 };
+const PACT = { reach: (getAbility("bloodPact")?.range ?? 15) - 1, bleeds: BLEEDS_FULL, life: 350 };
 const STALK_REACH = { min: 4.5, max: getAbility("stalk")?.range ?? 15 };
 const CALL_REACH = { min: 4, max: getAbility("bloodCall")?.range ?? 15 };
 // Dawn Blade: what Sunstroke deals for each Glint, the reach of her Thrust, how far she soars to a target (meters: closer,
@@ -1009,7 +1009,7 @@ class SkirmishLame extends SkirmishBot {
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
         weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
         silenced && { name: "coupe un sort par l'Appel du sang", score: 86, urgent: true, act: () => this.tryUse("bloodCall", silenced) },
-        pact && { name: "ouvre deux saignements", score: 52 + 40 * offense - 20 * (1 - life), act: () => this.tryUse("bloodPact", target) },
+        pact && { name: "ouvre un saignement de loin", score: 52 + 40 * offense - 20 * (1 - life), act: () => this.tryUse("bloodPact", target) },
         stalk && { name: "surgit dans le dos de sa proie", score: 51 + 40 * offense, act: () => this.tryUse("stalk", target) },
         call && { name: "attire sa proie", score: 49 + 40 * offense, act: () => this.tryUse("bloodCall", target) },
         wound && { name: "ouvre une plaie", score: (healer ? 50 : 48) + 40 * offense, act: () => this.tryUse("openWound", target) },

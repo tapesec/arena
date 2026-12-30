@@ -275,7 +275,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   },
   bloodPact: {
     name: "Blood Pact",
-    description: "You lose 100 health (it never kills you) and open two bleeds on an enemy up to 15 m away: 150 damage over 6 s each.",
+    description: "You lose 100 health (it never kills you) and open a bleed on an enemy up to 15 m away: 150 damage over 6 s.",
   },
   openWound: {
     name: "Open Wound",

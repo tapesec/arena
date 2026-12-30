@@ -1207,10 +1207,10 @@ export class CombatSystem {
 
   // One more bleed of the source on the target: the duration of all of them starts again, without losing the part of a
   // second already run towards the next tick.
-  private bleed(source: PlayerRuntime, target: PlayerRuntime, bleed: { amount: number; duration: number; stacks: number; count?: number }, abilityId: string) {
+  private bleed(source: PlayerRuntime, target: PlayerRuntime, bleed: { amount: number; duration: number; stacks: number }, abilityId: string) {
     if (!target.alive) return;
     const running = bleedOf(source, target);
-    const count = Math.min(bleed.stacks, (running?.value ?? 0) + (bleed.count ?? 1));
+    const count = Math.min(bleed.stacks, (running?.value ?? 0) + 1);
     const begun = running?.ticks ? Math.max(0, Math.min(DOT_INTERVAL - 1e-3, running.duration - running.remaining - running.ticks.done * DOT_INTERVAL)) : 0;
     const total = Math.round(bleed.duration / DOT_INTERVAL);
     const effect = addEffect(target, "bleeding", bleed.duration, source.id, { value: count, perSource: true });

@@ -26,8 +26,7 @@ export type AbilityEffect =
   // --- The Dusk Blade's kit for the 3v3 format (2026-12-24): she makes her prey bleed, then drinks ---
   // One bleed of the caster on the target: amount damage over duration seconds, one tick a second. They stack up to
   // stacks times, and each new one starts the duration of all of them again. Not a melee hit: no guard stops its ticks.
-  // count: how many it opens at once (1).
-  | { type: "bleed"; amount: number; duration: number; stacks: number; count?: number }
+  | { type: "bleed"; amount: number; duration: number; stacks: number }
   // What the ability costs its caster in life, whatever becomes of it: it never kills it (it is left 1 point).
   | { type: "lifeCost"; amount: number }
   // The caster comes out right behind the target, behind meters from it, facing its back; beside it when there is no room.
@@ -1103,13 +1102,13 @@ const list: AbilityDef[] = [
   {
     id: "bloodPact",
     name: "Pacte de sang",
-    description: "Vous perdez 100 points de vie (sans jamais en mourir) et ouvrez deux saignements sur un ennemi, à 15 m au plus : 150 dégâts en 6 s chacun.",
+    description: "Vous perdez 100 points de vie (sans jamais en mourir) et ouvrez un saignement sur un ennemi, à 15 m au plus : 150 dégâts en 6 s.",
     castTime: 0,
     nature: "physical",
     range: 15,
     cooldown: 8,
     target: "enemy",
-    effects: [{ type: "lifeCost", amount: 100 }, { type: "bleed", ...BLEED, count: 2 }],
+    effects: [{ type: "lifeCost", amount: 100 }, { type: "bleed", ...BLEED }],
   },
   {
     id: "openWound",

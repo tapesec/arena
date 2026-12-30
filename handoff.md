@@ -26,6 +26,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      Idée proposée, non retenue pour l'instant : un Reflet qui trompe vraiment (couleur, nom et vie du vrai).
    - **Lame du Crépuscule : écrite le 2026-12-30, À ESSAYER par le concepteur** : Traque (`stalk`), Pacte de sang (`bloodPact`), Plaie ouverte (`openWound`), Appel du sang (`bloodCall`), effets dans `bloodFx.ts`,
      tests dans `duskCatalogue.test.ts`, avertissement des barres bancales au salon. Règles, choix à confirmer et mesures : `gdd-3v3.md`, section 2. Sons repris de ceux du jeu, à juger à l'oreille : rien de nouveau à publier.
+     Retours du concepteur le 2026-12-30 : Traque et Appel du sang à 15 m, Pacte à un seul saignement ; la Nuée presque obligatoire est acceptée, équilibrage dans des séances dédiées plus tard.
      À regarder pendant l'essai : la Traque avec une touche de déplacement tenue (elle repart aussitôt dans ce sens, donc parfois loin de sa proie) ; l'Appel du sang sur une Image miroir est accepté sans rien tirer (le refuser démasquerait l'image).
    - **ENSUITE, après son essai : Lame de l'Aube** (Ombrelle lancée, Contre-jour, Ombrelle plantée, Aurore). Même marche : règles et tests, bots, effets, film (`scripts/film-ability.mts`), relecture par un agent, commit local, essai.
    - **Rien n'est poussé** : commits locaux sur `ability-choice` ; ni push, ni PR, ni publication d'assets sans son accord.

@@ -575,7 +575,7 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
 | Arcaniste | Bulle (codée) | Sur soi, instantanée : absorbe 350 dégâts, 5 s au plus ; un coup absorbé ne fait pas reculer l'incantation | 15 s |
 | Arcaniste | Métamorphose (`toad`, « Crapaud » jusqu'au 2026-12-30, codée) | 1,5 s d'incantation, 25 m : la cible, changée en crapaud (Cirra) ou en boule d'ombre (Vesper), erre 6 s sans pouvoir agir et regagne 5 % de sa vie par seconde ; le moindre dégât la libère. Une cible à la fois ; suit la règle des contrôles répétés (6, 3, 1,5 s) | 15 s |
 | Lame du Crépuscule | Traque (codée) | Surgit derrière un ennemi qui saigne, à 15 m au plus | 12 s |
-| Lame du Crépuscule | Pacte de sang (codée) | Perd 100 PV, ouvre deux saignements sur un ennemi à 15 m | 8 s |
+| Lame du Crépuscule | Pacte de sang (codée) | Perd 100 PV, ouvre un saignement sur un ennemi à 15 m | 8 s |
 | Lame du Crépuscule | Plaie ouverte (codée) | 100 dégâts ; soins reçus réduits de moitié pendant 5 s | 12 s |
 | Lame du Crépuscule | Appel du sang (codée) | Attire sur elle une seule cible qui saigne, à 15 m au plus | 15 s |
 | Lame de l'Aube | Ombrelle lancée | Part tout droit sur 12 m et revient : 120 dégâts à chaque passage ; un Éclat par ennemi pris en pleine action | 8 s |
@@ -624,14 +624,15 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
 - *Lame du Crépuscule, construit le 2026-12-30* (`stalk`, `bloodPact`, `openWound`, `bloodCall`), choix faits en codant, **à confirmer** :
   *Traque* la pose à 1,5 m dans le dos de la cible (sur un côté si un mur, un Mur de glace ou une Faille prend la place), tournée vers elle, attaque lancée ; refusée enracinée ;
   l'Ombrelle ne l'arrête pas, car elle ne fait rien à la cible.
-  *Pacte* : les 100 PV sont dus même si l'Ombrelle arrête les saignements ; aucun bouclier ne les paie ; il lui laisse toujours 1 PV ; refusé sur une idole, qui ne saigne pas.
+  *Pacte* : les 100 PV sont dus même si l'Ombrelle arrête le saignement ; aucun bouclier ne les paie ; il lui laisse toujours 1 PV ; refusé sur une idole, qui ne saigne pas.
   *Plaie ouverte* ne se cumule pas avec la Gangrène ; bloquée, elle n'ouvre rien.
   *Appel du sang* : 0,2 s le temps que le sang arrive, puis la cible est tirée en 0,4 s jusqu'à 1,5 m, incantation coupée, même si elle est déjà au contact ; ce n'est pas un contrôle répété ; l'Ombrelle l'arrête. Il passe par-dessus
   un Mur de glace et une Faille, comme toute projection.
-- *Lame du Crépuscule, mesurée entre bots le 2026-12-30* (à la place du Gardien, contre Gardien, Prêtre, Arcaniste ; Traque et Appel du sang à 15 m ; 400 matchs par barre, soit 1 000 à 1 700 manches, à 3 points près :
-  les 60 matchs d'avant donnaient 46 ou 54 % pour la même barre). Barre de départ 50 %. À la place de la Lune de sang : Traque 50 %, Plaie ouverte 53 %, Appel du sang 57 %, Pacte de sang 62 %, **trop fort**.
-  Pour le Pacte, ni 10 ou 12 s de recharge ni 150 ou 200 PV ne descendent sous 58 %. **Sans la Nuée, elle s'effondre** : Traque à sa place 18 %, Pacte et Plaie ouverte 33 %, Pacte et Traque 35 %, Traque et Appel 20 %,
-  les quatre nouvelles 11 %. Sans l'Entaille, remplacée par le Pacte : 23 %. Repère : Gardien contre Gardien, le Crépuscule gagne 45 % des manches.
+- *Lame du Crépuscule, mesurée entre bots le 2026-12-30* (à la place du Gardien, contre Gardien, Prêtre, Arcaniste ; Traque et Appel du sang à 15 m, Pacte à un saignement ; 400 matchs par barre, à 3 points près :
+  60 matchs ne suffisent pas). Barre de départ 50 %. À la place de la Lune de sang : Traque 50 %, Plaie ouverte 53 %, Pacte de sang 55 %, Appel du sang 57 %.
+  Le Pacte ouvrait d'abord deux saignements : 62 %, et ni 10 ou 12 s de recharge ni 150 ou 200 PV ne descendaient sous 58 % ; **un seul saignement** (décidé le 2026-12-30).
+  **Sans la Nuée, elle s'effondre** : Traque à sa place 18 %, Pacte et Plaie ouverte 26 %, Pacte et Traque 25 %, Traque et Appel 20 %, les quatre nouvelles 7 %. Sans l'Entaille, remplacée par le Pacte : 14 %.
+  La Nuée presque obligatoire est **acceptée pour le moment** ; des séances d'équilibrage dédiées viendront plus tard. Repère : Gardien contre Gardien, le Crépuscule gagne 45 % des manches.
 - *Plaie ouverte* : risque d'être obligatoire contre un Prêtre, à surveiller. La Gangrène, déjà codée, réduit déjà les soins.
 
 Refusés : Chaîne, Bond protecteur, Défi et Étendard (Gardien), Déflagration et Astre errant (Arcaniste). Écarté : Renvoi de sort (Gardien), trop proche de l'Ombrelle. Proposé aussi : Gardien, Prêtre

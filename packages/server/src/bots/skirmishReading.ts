@@ -110,7 +110,7 @@ export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ran
     let damage = 0;
     for (const effect of ability.effects) {
       if (effect.type === "damage") damage += effect.amount;
-      else if (effect.type === "bleed") damage += effect.amount * (effect.count ?? 1);
+      else if (effect.type === "bleed") damage += effect.amount;
       // (About two bleeds to drink each time.)
       else if (effect.type === "drinkBleeds") damage += effect.amount * 2;
       // (About two Glints to spend each time.)

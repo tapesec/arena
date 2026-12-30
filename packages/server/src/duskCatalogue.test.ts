@@ -70,13 +70,13 @@ const bleeding = (count = 1) => {
 };
 
 describe("Blood Pact", () => {
-  it("costs 100 life and opens two bleeds from afar, three at most", () => {
+  it("costs 100 life and opens a bleed from afar, three at most", () => {
     world.use(blade, "bloodPact", prey);
     assert.equal(blade.state.hp, blade.state.maxHp - 100);
-    assert.equal(bleedOf(blade, prey)!.value, 2);
+    assert.equal(bleedOf(blade, prey)!.value, 1);
     world.run(6.2);
-    assert.equal(lost(), 300);
-    bleeding(2);
+    assert.equal(lost(), 150);
+    bleeding(3);
     world.run(3);
     world.use(blade, "bloodPact", prey);
     assert.equal(bleedOf(blade, prey)!.value, 3);
@@ -88,7 +88,7 @@ describe("Blood Pact", () => {
     world.use(blade, "bloodPact", prey);
     assert.equal(blade.state.hp, 1);
     assert.equal(blade.getEffect("divineShield")!.value, 350);
-    assert.equal(bleedOf(blade, prey)!.value, 2);
+    assert.equal(bleedOf(blade, prey)!.value, 1);
   });
 
   it("costs nothing when it is refused", () => {
