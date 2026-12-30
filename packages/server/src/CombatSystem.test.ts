@@ -2904,7 +2904,7 @@ describe("Guardian 3v3 catalogue: Rift and Idol (2026-12-29)", () => {
     assert.ok(!lame.has("immuneStun"));
   });
 
-  it("Idol: keeps no state and stays put when a rift opens on it; a blinded blow misses it; it leaves with those it held", () => {
+  it("Idol: keeps no state and stays put when a rift opens on it; a blinded blow misses it; it stays its 4 s whoever it holds", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const lame = world.spawn("l", "lame", 1, 0, 4, Math.PI);
     const other = world.spawn("o", "gardien", 1, 1, 3.5, Math.PI);
@@ -2919,7 +2919,7 @@ describe("Guardian 3v3 catalogue: Rift and Idol (2026-12-29)", () => {
     world.cast(other, "taunt", idol);
     assert.equal(idol.effects.length, 0);
     world.run(4);
-    // The Blade's second time, 2 s: it does not stay longer than that (the other one is out of its reach).
+    // The Blade's second time, 2 s: the idol stays on (the other one is out of its reach).
     other.state.z = 14;
     gardien.cooldowns.clear();
     lame.effects = [];
@@ -2928,10 +2928,20 @@ describe("Guardian 3v3 catalogue: Rift and Idol (2026-12-29)", () => {
     lame.state.z = 4;
     const again = plant(gardien);
     assert.ok(lame.has("entranced"));
-    world.run(1.8);
+    world.run(2.2);
+    assert.ok(!lame.has("entranced") && again.alive);
+    world.run(1.6);
     assert.ok(again.alive);
     world.run(0.4);
     assert.ok(!again.alive);
+    // Nobody around: 4 s all the same.
+    lame.state.z = other.state.z = 20;
+    gardien.cooldowns.clear();
+    const alone = plant(gardien);
+    world.run(3.8);
+    assert.ok(alone.alive);
+    world.run(0.4);
+    assert.ok(!alone.alive);
   });
 
   it("Idol: neither healed, controlled nor thrown; bats escape it", () => {

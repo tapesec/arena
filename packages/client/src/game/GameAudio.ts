@@ -39,6 +39,7 @@ import {
   STEP_VOLUME_SELF,
   SWINGS,
   SWING_VOLUME,
+  IDOL_LAUGHS,
   VOICES,
   VOICE_VOLUME,
   WALK_STRIDE,
@@ -105,6 +106,7 @@ export class GameAudio {
 
   onAbility(abilityId: string, caster: PlayerVisual | undefined, target: PlayerVisual | undefined) {
     if (MELEE_ABILITIES.has(abilityId) && caster && !hasSoundTrack(abilityId, "caster")) this.swing(caster);
+    if (abilityId === "idol" && caster) this.playCues([IDOL_LAUGHS[caster.state.team] ?? IDOL_LAUGHS[0]], caster.root.position);
     const sounds = ABILITY_SOUNDS[abilityId];
     if (!sounds) return;
     if (sounds.cast && caster && !tunedSounds(abilityId, "caster")) this.playCues(sounds.cast, caster.root.position);

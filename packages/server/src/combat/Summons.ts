@@ -44,9 +44,8 @@ interface Summoned {
 const HOVER = 3;
 // They come out around the caster, this far from it.
 const SPAWN_RING = 1.2;
-// The idol stands this far ahead of its Guardian (m), and this long (s) when it caught nobody.
+// The idol stands this far ahead of its Guardian (m).
 const IDOL_AHEAD = 1.8;
-const IDOL_ALONE = 1.5;
 
 // Where it would be planted from there.
 export function idolSpot(at: Position & { facing: number }): Position {
@@ -86,9 +85,9 @@ export class Summons {
       (p) => p.alive && !p.owner && p.state.team !== at.team && distance(p.state, spot) <= effect.radius && hasLineOfSight(p.state, spot) && this.combat.entrance(runtime, p, effect.duration, abilityId),
     );
     runtime.state.hp = runtime.state.maxHp = effect.hits * Math.max(1, caught.length);
-    // As long as it holds someone (shorter the second time, see CONTROL_STEPS); nobody caught: it does not stay.
-    const longest = Math.max(IDOL_ALONE, ...caught.map((p) => p.getEffect("entranced")!.remaining));
-    this.units.set(id, { runtime, kind: "idol", until: this.combat.now + longest, targetId: "", slot: 0, goneAt: null });
+    // Its whole time unless it is broken, whoever it caught (decided on 2026-12-30: gone after 1.5 s for want of anyone
+    // to hold, it seemed not to work).
+    this.units.set(id, { runtime, kind: "idol", until: this.combat.now + effect.duration, targetId: "", slot: 0, goneAt: null });
   }
 
   // A unit of this kind comes in, on the caster's team.

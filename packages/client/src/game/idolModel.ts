@@ -15,8 +15,8 @@ import type { SpellLight } from "./spellLights";
 // The Guardian's idol: an effigy that mocks the other camp (chosen on 2026-12-30, ~/devProject/tripo-out/idoles/): the
 // Dawn plants a scarecrow of the Dusk's Guardian, the Dusk a dumb golden sheep, for the cloud people. Models made with Tripo
 // Studio, moved in code: it shoots out of the ground, rocks from side to side as if it laughed, jolts at each blow and
-// bursts at the end; its face turns to whoever watches, so that everyone sees it; rings closing in on it show how far its
-// spell reaches.
+// bursts at the end; its face turns to whoever watches, so that everyone sees it; rings closing in on it show, as it is
+// planted, how far its spell reaches.
 
 // By camp, in public/models/ (published with the assets: see productionAssets.ts).
 export const IDOL_FILES = ["summons/idol-dawn.glb", "summons/idol-dusk.glb"];
@@ -27,6 +27,8 @@ const GLOWS = [new Color3(1, 0.72, 0.25), new Color3(0.68, 0.34, 1)];
 const HEIGHT = 2.75;
 // Leaning back (radians, by camp), its face up to the camera: the sheep's is deep under its wool.
 const LEANS = [-0.24, -0.5];
+// The rings show the moment it catches: whoever comes later is not held.
+const CALL = 1.2;
 const APPEAR = 0.32;
 const JOLT = 0.28;
 
@@ -120,7 +122,8 @@ export class IdolModel {
     this.body.position.y = Math.abs(rock) * 0.05;
     const call = this.call.material as ShaderMaterial;
     call.setFloat("time", this.time);
-    call.setFloat("alpha", Math.min(1, this.time / 0.25));
+    call.setFloat("alpha", Math.max(0, Math.min(1, this.time / 0.25, (CALL - this.time) / 0.4)));
+    this.call.setEnabled(this.time < CALL);
   }
 
   private at(height: number): Vector3 {

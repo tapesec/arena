@@ -117,7 +117,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   idol: {
     name: "Outrageous Idol",
     description:
-      "Plants an idol in front of you. Enemies within 6 m who see it lose control and strike it with their basic attack until it breaks: 2 hits per enemy caught, 4 s at most. Their cast is interrupted.",
+      "Plants an idol in front of you for 4 s. Enemies within 6 m who see it at that moment lose control and strike it with their basic attack. It breaks after 2 hits per enemy caught, which frees them. Their cast is interrupted.",
   },
   chainPull: { name: "Chain", description: "Throws a grappling hook at an enemy between 6 and 20 m away and hauls them to the Guardian in jerks." },
   protectiveLeap: {

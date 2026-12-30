@@ -288,10 +288,14 @@ export abstract class SkirmishBot extends BotBrain {
   }
 
   protected think() {
-    // An elemental it shot down is gone: back on the enemy to strike (the auto-attack stopped with its death).
+    // An elemental it shot down is gone, or an idol holds none of its allies any more: back on the enemy to strike (the auto-attack stopped with its death).
     const aimed = this.self.targetId ? this.world.players.get(this.self.targetId) : undefined;
-    if (aimed?.owner && !aimed.alive) this.combat.setTarget(this.self.id, this.target()?.id ?? null);
+    if (aimed?.owner && (!aimed.alive || (aimed.state.classId === "idol" && !this.holdsAlly(aimed)))) this.combat.setTarget(this.self.id, this.target()?.id ?? null);
     this.decide(false);
+  }
+
+  private holdsAlly(idol: PlayerRuntime): boolean {
+    return this.allies().some((a) => a.getEffect("entranced")?.sourceId === idol.id);
   }
 
   protected thinkUrgent() {
@@ -369,7 +373,7 @@ export abstract class SkirmishBot extends BotBrain {
     const imps = this.enemies().filter((e) => {
       if (!e.owner || this.distanceTo(e) > reach) return false;
       // (An idol: to free those it holds.)
-      if (e.state.classId === "idol") return this.allies().some((a) => a.getEffect("entranced")?.sourceId === e.id);
+      if (e.state.classId === "idol") return this.holdsAlly(e);
       const chased = this.player_(e.targetId);
       return this.distanceTo(e) <= ELEMENTAL_WALK || (!!chased && chased.state.team === this.self.state.team);
     });

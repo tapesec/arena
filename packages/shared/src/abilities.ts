@@ -366,7 +366,7 @@ const list: AbilityDef[] = [
     id: "idol",
     name: "Idole scandaleuse",
     description:
-      "Plante une idole devant soi. Les ennemis à 6 m qui la voient perdent le contrôle et la frappent de leur attaque de base jusqu'à la détruire : 2 coups par ennemi pris, 4 s au plus. Leur incantation est coupée.",
+      "Plante une idole devant soi pendant 4 s. Les ennemis à 6 m qui la voient à cet instant perdent le contrôle et la frappent de leur attaque de base. Elle se brise après 2 coups par ennemi pris, ce qui les libère. Leur incantation est coupée.",
     castTime: 0,
     nature: "physical",
     range: 0,

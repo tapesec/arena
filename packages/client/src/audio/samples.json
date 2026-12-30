@@ -729,6 +729,20 @@
       "files": [
         "ElevenLabs/cor_de_guerre.mp3"
       ]
+    },
+    "ricanementAube": {
+      "label": "Ricanement du Gardien de l'Aube quand il plante son idole (ElevenLabs)",
+      "category": "Voix Gardien",
+      "files": [
+        "ElevenLabs/gardien_ricanement_aube_*.mp3"
+      ]
+    },
+    "ricanementCrepuscule": {
+      "label": "Ricanement du Gardien du Crépuscule quand il plante son idole (ElevenLabs)",
+      "category": "Voix Gardien",
+      "files": [
+        "ElevenLabs/gardien_ricanement_crepuscule_*.mp3"
+      ]
     }
   }
 }

@@ -565,7 +565,7 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
 | Gardien | Riposte (codée) | Après un blocage au bouclier : 120 dégâts et désarme 4 s au plus (4, 2, 1 s, puis immunité, comme les autres contrôles) | 10 s |
 | Gardien | Coup de bélier (codée) | 50 dégâts, projette 13 m en arrière ; contre un obstacle (mur, Mur de glace, pilier), stun 3 s | 15 s |
 | Gardien | Faille (codée) | Son arme fend le sol droit devant : une fissure de 12 m pendant 8 s, que personne ne traverse en marchant ni en chargeant (bonds et téléportations passent). Ne coupe pas la vue. Qui est dessus est poussé du côté le plus proche | 15 s |
-| Gardien | Idole scandaleuse (codée) | Un totem planté devant lui : les ennemis à 6 m perdent le contrôle et l'attaquent, à l'attaque de base, jusqu'à la détruire. Il faut 2 coups par ennemi pris, 4 s au plus ; suit la règle des contrôles répétés | 15 s |
+| Gardien | Idole scandaleuse (codée) | La caricature de l'autre camp plantée devant lui : les ennemis à 6 m perdent le contrôle et l'attaquent, à l'attaque de base, jusqu'à la détruire. Elle reste 4 s, ou se brise après 2 coups par ennemi pris ; suit la règle des contrôles répétés | 15 s |
 | Prêtre | Bouclier divin (codée) | Absorbe 350 dégâts sur un allié, 6 s au plus | 15 s |
 | Prêtre | Colonne de lumière (codée) | 1,2 s après la marque au sol : 250 dégâts et projeté en l'air | 15 s |
 | Prêtre | Appel de la foi (codée) | Tire un allié jusqu'à lui (20 m), instantané | 15 s |
@@ -594,9 +594,9 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
   **Construit le 2026-12-29** : `riftLine` (`iceWalls.ts`), rangée avec les Murs de glace (`kind: "rift"`). On vise sa direction ; elle part 1 m devant les pieds, 0,4 s après
   l'appui, et s'arrête au premier mur ou pilier. Il faut l'arme en main. Le Coup de bélier projette par-dessus (pas de stun) ; les Élémentaires la survolent.
 - *Idole, construite le 2026-12-29* : plantée 1,8 m devant le Gardien (`Summons.plant`, `CombatSystem.entrance`, état `entranced`). Elle prend les ennemis à 6 m **qui la voient**.
-  Tout coup adverse retire un coup, quelle que soit sa force ; un saignement ne compte pas. Rien ne la soigne, ne la contrôle ni ne la déplace. Elle tombe avec son Gardien, et reste 1,5 s
-  si elle n'a pris personne. Un désarmé pris ne peut pas la frapper : il attend la fin. Entre bots (environ 300 manches par barre, à la place de la Garde, même trio en face) :
-  départ 46 %, Faille 49 %, **Idole 61 %**, à surveiller. Elle reste aussi longtemps que sa plus longue prise (4 s, puis 2, puis 1).
+  Tout coup adverse retire un coup, quelle que soit sa force ; un saignement ne compte pas. Rien ne la soigne, ne la contrôle ni ne la déplace. Elle tombe avec son Gardien. **Elle reste toujours ses 4 s**
+  si on ne la brise pas, même sans personne à tenir (retour du concepteur, 2026-12-30 : à 1,5 s, elle semblait ne pas marcher) ; elle ne prend que ceux qui sont là quand elle se plante. Un désarmé pris ne peut pas la frapper : il attend la fin. Entre bots (environ 300 manches par barre, à la place de la Garde, même trio en face) :
+  départ 46 %, Faille 49 %, **Idole 61 %**, à surveiller. Un même ennemi repris est tenu 4 s, puis 2, puis 1. **Équilibrage remis à plus tard, sans allonger la recharge** (concepteur, 2026-12-30).
   **À trancher** : un ennemi de mêlée pris de l'autre côté d'une Faille ou d'un Mur de glace ne peut pas l'atteindre ; il est alors tenu les 4 s entières au lieu d'environ 2.
 - *Crapaud* : saignements, Flétrissure et Élémentaires le libèrent ; les bots doivent éviter de le frapper.
 - *Contre-jour* : la cible peut bouger. Partir de l'effet `pacify`, gardé dans le code pour cela (ni attaque ni sort, incantation

@@ -37,6 +37,11 @@ export const VOICES: Record<string, Voice> = {
   arcaniste: { pain: "female1Pain", death: { sound: "female1Pain", rate: 0.85, volume: 1.3 }, healed: "female1Healed" },
   pretre: { pain: "female2Pain", death: { sound: "female2Pain", rate: 0.85, volume: 1.3 }, healed: "female2Healed" },
 };
+// The Guardian sniggers as it plants its idol, by camp (it starts once the stone has struck the ground).
+export const IDOL_LAUGHS: Cue[] = [
+  { sound: "ricanementAube", delay: 0.25 },
+  { sound: "ricanementCrepuscule", delay: 0.25 },
+];
 export const VOICE_VOLUME = 0.7;
 // Un personnage touché ne crie pas à chaque coup : au plus une fois par intervalle, et pas toujours.
 export const PAIN_INTERVAL = 1.5;

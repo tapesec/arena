@@ -1666,9 +1666,10 @@ export class Game {
     return candidates;
   }
 
-  // Meilleur ennemi selon ranking, ou null.
+  // Meilleur ennemi selon ranking, ou null. (Never an idol: it is struck on purpose, chosen by a click or Tab.)
   private bestEnemy(ranking: EnemyRanking, range = 0, minRange = 0): string | null {
-    return rankEnemies(this.enemyCandidates(range, minRange), ranking)[0] ?? null;
+    const candidates = this.enemyCandidates(range, minRange).filter((c) => (this.players.get(c.id)?.state.classId as string) !== "idol");
+    return rankEnemies(candidates, ranking)[0] ?? null;
   }
 
   // Compétence dirigée contre un ennemi lancée sans ennemi vivant en cible : le jeu en choisit un (en ligne de vue,

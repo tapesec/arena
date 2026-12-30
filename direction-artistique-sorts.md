@@ -435,5 +435,6 @@ tracés `<path>`, sans dégradé ni rotation.
 - **Idole** (`idolModel.ts`) : **chaque camp plante la caricature de l'autre** (choisi par le concepteur le 2026-12-30, « juste parfait », à la place d'un totem en facettes jugé trop simpliste).
   L'Aube : un épouvantail de Gloam (yeux en boutons, mèche molle, couvercle de casserole en bouclier) ; le Crépuscule : une Nuée en mouton idiot (laine dorée, clochette, soleil boudeur).
   Deux modèles Tripo (`models/summons/idol-dawn.glb`, `idol-dusk.glb`), bougés en code : ils jaillissent, se dandinent, sursautent aux coups, éclatent. Le visage se tourne vers la caméra de
-  chacun et se penche en arrière (davantage pour le mouton, caché par sa laine vu d'en haut). Des anneaux se resserrent vers elle sur 6 m. Au-dessus de chaque ennemi pris, la tête de l'idole
+  chacun et se penche en arrière (davantage pour le mouton, caché par sa laine vu d'en haut). Des anneaux se resserrent vers elle sur 6 m pendant 1,2 s, le moment où elle prend.
+  En la plantant, le Gardien ricane (`IDOL_LAUGHS`, une voix par camp, trois prises tirées au hasard, ElevenLabs). Au-dessus de chaque ennemi pris, la tête de l'idole
   dans le médaillon du désarmement (`entrancedDawn.svg`, `entrancedDusk.svg`). Dessins et sources : `~/devProject/tripo-out/idoles/`.

@@ -4,6 +4,7 @@
 // Usage : node scripts/build-sounds.mjs (outil requis : afconvert, fourni avec macOS)
 //         node scripts/build-sounds.mjs --tuned : seulement les sons des pistes de compétences réglées (public/sounds/tuned),
 //         sans réencoder le reste (l'encodeur ne donne pas deux fois exactement le même fichier).
+//         node scripts/build-sounds.mjs --only=<groupe>,<groupe> : seulement ces groupes du catalogue, le reste intact.
 //         node scripts/build-sounds.mjs --music : seulement les musiques (public/music).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
@@ -79,14 +80,17 @@ for (const name of used) {
 
 const TUNED_ONLY = process.argv.includes("--tuned");
 const MUSIC_ONLY = process.argv.includes("--music");
-if (!TUNED_ONLY && !MUSIC_ONLY) rmSync(OUT, { recursive: true, force: true });
+const ONLY = process.argv.find((option) => option.startsWith("--only="))?.slice(7).split(",");
+for (const id of ONLY ?? []) if (!groups[id]) throw new Error(`Groupe inconnu : ${id}`);
+if (!TUNED_ONLY && !MUSIC_ONLY && !ONLY) rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
 let total = 0;
 let count = 0;
 // Nombre de variantes de chaque groupe, lu par le jeu (public/sounds/index.json).
-const index = {};
+const index = ONLY ? JSON.parse(readFileSync(path.join(OUT, "index.json"), "utf8")) : {};
 for (const [id, group] of TUNED_ONLY || MUSIC_ONLY ? [] : Object.entries(groups)) {
+  if (ONLY && !ONLY.includes(id)) continue;
   const files = group.files.flatMap(expand);
   if (!files.length) throw new Error(`${id} : aucun fichier pour ${group.files.join(", ")}`);
   files.forEach((file, i) => {
@@ -103,14 +107,14 @@ for (const [id, group] of TUNED_ONLY || MUSIC_ONLY ? [] : Object.entries(groups)
   console.log(`${id.padEnd(20)} ${files.length} variante(s)`);
 }
 const TUNED_OUT = path.join(OUT, "tuned");
-if (!MUSIC_ONLY) {
+if (!MUSIC_ONLY && !ONLY) {
   rmSync(TUNED_OUT, { recursive: true, force: true });
   mkdirSync(TUNED_OUT, { recursive: true });
 }
 // Sons dont la licence demande d'empêcher leur extraction : réunis dans un seul conteneur brouillé
 // (tuned/protected.bin), décodé en mémoire par AudioManager, au lieu de fichiers séparés.
 const protectedParts = [];
-for (const name of MUSIC_ONLY ? [] : used) {
+for (const name of MUSIC_ONLY || ONLY ? [] : used) {
   const sound = soundCatalog.find((s) => s.name === name);
   const input = path.join(SOURCE, sound.file);
   const target = sound.protected ? path.join(work, "protected.m4a") : path.join(TUNED_OUT, `${name}.m4a`);
@@ -148,8 +152,8 @@ if (protectedParts.length) {
 
 rmSync(work, { recursive: true, force: true });
 if (!TUNED_ONLY && !MUSIC_ONLY) writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 2) + "\n");
-if (TUNED_ONLY) {
-  console.log(`${count} son(s) de compétence, ${(total / 1024).toFixed(0)} Ko`);
+if (TUNED_ONLY || ONLY) {
+  console.log(`${count} son(s), ${(total / 1024).toFixed(0)} Ko`);
   process.exit(0);
 }
 console.log(`${count} fichiers, ${(total / 1024 / 1024).toFixed(2)} Mo`);
