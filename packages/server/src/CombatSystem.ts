@@ -111,7 +111,11 @@ import {
   fallenLine,
   hasClearPath,
   holdOffBodies,
-  netLine,
+  NET_FOOT,
+  netOf,
+  netPart,
+  netPlace,
+  type NetWay,
   pushedByNet,
   toppleOf,
   wallBlocks,
@@ -208,8 +212,8 @@ export interface IceWall {
   // A pillar about to fall; the shadow of one, or one lying: which it is, or was.
   falling?: boolean;
   pillarId?: number;
-  // A net: the way it walks (radians, like facing), at what speed (m/s).
-  walk?: { angle: number; speed: number };
+  // A net: the way it walks (radians, like facing), at what speed (m/s), and the width under which it falls (m).
+  walk?: { angle: number; speed: number; least: number };
 }
 
 // Immunité associée à chaque type de contrôle.
@@ -255,8 +259,8 @@ interface Volley {
 
 // The Builder's works, gone with him: nothing of the kind outlives its author (the ice and the rifts do).
 const WORKS: readonly WallKind[] = ["pillar", "fallen", "shadow", "net"];
-// Half a skeleton (m): what the net needs on its way.
-const NET_FOOT = 0.3;
+// Raised this close to her (m), a net takes whoever stands between them.
+const NET_CLOSE = 2;
 
 // Out of a wall: how much room there must be (m), looked for by steps this long; how far around when no way out of the wall
 // itself will do.
@@ -592,6 +596,7 @@ export class CombatSystem {
 
     const targetError = this.refusal(caster, ability, targetId);
     if (targetError) return this.sendError(caster, targetError);
+    if (!this.netFits(caster, ability, aim)) return this.sendError(caster, "noRoom");
     // Ballade rythmée : agir (autre chose que se déplacer) la fait perdre ; couper son chant ne compte pas.
     // Chant de vitesse : lancer ou couper un chant ne compte pas comme une action.
     if (!stopsSong(caster, ability)) this.endBallad(caster);
@@ -1965,7 +1970,7 @@ export class CombatSystem {
         this.layDynamite(caster, effect);
         break;
       case "net":
-        this.castNet(caster, target, effect);
+        this.castNet(caster, effect);
         break;
       case "golem":
         caster.lastLaidAt = this.time;
@@ -2934,24 +2939,32 @@ export class CombatSystem {
     return undefined;
   }
 
-  // Straight towards where the target stands now: it does not turn after it.
-  private castNet(caster: PlayerRuntime, target: PlayerRuntime, effect: Extract<AbilityEffect, { type: "net" }>) {
+  // Half a skeleton can go straight from one point to the other.
+  private readonly netWay: NetWay = (from, to) => hasClearPath(from, to, NET_FOOT) && !this.wallLines.some((wall) => wallBlocks(from, to, wall, NET_FOOT));
+
+  // Aimed there, her net would have room to stand and to walk (else it is refused, and nothing is spent).
+  netFits(caster: PlayerRuntime, ability: AbilityDef, aim: GroundAim | null): boolean {
+    const net = netOf(ability);
+    return !net || netPlace(caster.state, this.settleAim(caster, ability, aim), net, this.netWay).walks;
+  }
+
+  // Stretched where she aims, across her aim like an ice wall; it then walks straight on that way.
+  private castNet(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "net" }>) {
     const from = { x: caster.state.x, z: caster.state.z };
-    const way = this.directionBetween(caster, target, 1);
-    const angle = Math.atan2(way.x, way.z);
-    const middle = { x: from.x + way.x, z: from.z + way.z };
-    const clear = (at: Position) => hasClearPath(middle, at, NET_FOOT) && !this.wallLines.some((wall) => wallBlocks(middle, at, wall, NET_FOOT));
-    const line = netLine(middle, angle, effect.width, clear);
-    // Whoever is up against her is taken by it all the same: ahead of the net, not let out behind it.
+    const aim = caster.aim ?? { angle: caster.state.facing, at: null };
+    const { angle } = aim;
+    const way = forwardOf(angle);
+    const { line, ahead, least } = netPlace(from, aim, effect, this.netWay);
+    // Raised right in front of her, it takes whoever is up against her: ahead of the net, not let out behind it.
     for (const enemy of this.players.values()) {
       if (!this.netTakes(enemy, caster.state.team)) continue;
-      const ahead = (enemy.state.x - from.x) * way.x + (enemy.state.z - from.z) * way.z;
-      if (ahead < 0) continue;
-      const short = Math.max(0, 1 - ahead);
+      const gap = (enemy.state.x - from.x) * way.x + (enemy.state.z - from.z) * way.z;
+      if (gap < 0) continue;
+      const short = ahead <= NET_CLOSE ? Math.max(0, ahead - gap) : 0;
       const to = pushedByNet({ x: enemy.state.x + way.x * short, z: enemy.state.z + way.z * short }, line, angle, 0);
       if (to) this.pushTo(enemy, to);
     }
-    this.addWall("net", line, effect.duration, caster, { walk: { angle, speed: effect.speed } });
+    this.addWall("net", line, effect.duration, caster, { walk: { angle, speed: effect.speed, least } });
   }
 
   // (Summoned creatures of the other camp fly over it, or are planted.)
@@ -2967,34 +2980,30 @@ export class CombatSystem {
     player.state.z = next.z;
   }
 
-  // The nets walk on, and push the enemies ahead of them. Against a wall or anything the fighters raised, or when someone
-  // can be pushed no further, they fall.
+  // The nets walk on, and push the enemies ahead of them. An end caught by the decor or by what the fighters raised lets go:
+  // the skeletons close up on the widest part that can go on. Under half of its width, it falls. Whoever can be pushed no
+  // further is left behind.
   private updateNets(dt: number) {
     const nets = this.iceWalls.filter((w) => w.kind === "net" && w.walk);
     if (!nets.length) return;
     const fallen = new Set<IceWall>();
     for (const net of nets) {
-      const { angle, speed } = net.walk!;
+      const { angle, speed, least } = net.walk!;
       const step = speed * dt;
       const way = forwardOf(angle);
       const { line } = net;
-      const length = Math.hypot(line.x2 - line.x1, line.z2 - line.z1);
-      const count = Math.max(1, Math.ceil(length / 0.5));
-      for (let i = 0; i <= count && !fallen.has(net); i++) {
-        const from = { x: line.x1 + ((line.x2 - line.x1) * i) / count, z: line.z1 + ((line.z2 - line.z1) * i) / count };
-        const to = { x: from.x + way.x * step, z: from.z + way.z * step };
-        if (!hasClearPath(from, to, NET_FOOT) || this.wallLines.some((wall) => touchesWall(to, wall, NET_FOOT))) fallen.add(net);
+      const part = netPart(line, angle, step, least, this.netWay);
+      if (!part) {
+        fallen.add(net);
+        continue;
       }
-      if (fallen.has(net)) continue;
-      Object.assign(line, { x1: line.x1 + way.x * step, z1: line.z1 + way.z * step, x2: line.x2 + way.x * step, z2: line.z2 + way.z * step });
+      Object.assign(line, { x1: part.x1 + way.x * step, z1: part.z1 + way.z * step, x2: part.x2 + way.x * step, z2: part.z2 + way.z * step });
       for (const enemy of this.players.values()) {
         if (!this.netTakes(enemy, net.team)) continue;
         const to = pushedByNet(enemy.state, line, angle, step);
         if (!to) continue;
         this.pushTo(enemy, to);
-        const left = pushedByNet(enemy.state, line, angle, step);
         if (enemy.state.castAbility) this.interrupt(enemy, "move");
-        if (left && distance(left, enemy.state) > 0.05) fallen.add(net);
       }
     }
     if (fallen.size) {

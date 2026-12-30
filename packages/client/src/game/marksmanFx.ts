@@ -96,7 +96,7 @@ export class MarksmanFx {
   // The beads of the sling (its basic attack too).
   readonly beads: BeadFx;
   private readonly powder: PowderFx;
-  private readonly billows: RawTexture;
+  readonly billows: RawTexture;
   private readonly smoke: SmokeFx;
   private later: Later[] = [];
   private passages: { actor: MarksmanActor; from: Vector3; left: number }[] = [];

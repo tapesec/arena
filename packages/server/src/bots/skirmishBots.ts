@@ -5,7 +5,7 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
-import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, dynamiteOf, facingTowards, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, healGlintsOf, iceWallLine, pillarOf, riftLine, riftOf, idolOf, iceWallOf, placeMirrorOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, toppleOf, wallBlocks, type Position } from "@arena/shared";
+import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, dynamiteOf, facingTowards, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, healGlintsOf, iceWallLine, pillarOf, riftLine, riftOf, idolOf, iceWallOf, netOf, placeMirrorOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, toppleOf, wallBlocks, type GroundAim, type Position } from "@arena/shared";
 import { CHARGE_STOP_DISTANCE, type CombatSystem } from "../CombatSystem";
 import { isGolem, isImage, isMirror, type PlayerRuntime } from "../PlayerRuntime";
 import { idolSpot } from "../combat/Summons";
@@ -456,6 +456,11 @@ export abstract class SkirmishBot extends BotBrain {
     // (Fallen out of the zone: it would step back and forth at its edge.)
     if (this.shrinkRadius > 0 && Math.hypot(drop.x, drop.z) > this.shrinkRadius - SHRINK_MARGIN) return undefined;
     return this.seizes("disarmed", this.self, drop.x) ? drop : undefined;
+  }
+
+  protected aimAt(at: Position) {
+    const { x, z } = this.self.state;
+    return { angle: Math.atan2(at.x - x, at.z - z), at: { x: at.x, z: at.z } };
   }
 
   // A spell on an enemy, coming closer when it is out of reach or out of sight (stopping at reach would stand still
@@ -1383,11 +1388,6 @@ class SkirmishMirage extends SkirmishBot {
     return this.shrinkRadius <= 0 || Math.hypot(x, z) <= this.shrinkRadius - SHRINK_MARGIN;
   }
 
-  private aimAt(at: Position) {
-    const { x, z } = this.self.state;
-    return { angle: Math.atan2(at.x - x, at.z - z), at: { x: at.x, z: at.z } };
-  }
-
   // Where to stand the next mirror (points of all it brings there), or nowhere worth it.
   private mirrorSpot(target: PlayerRuntime | undefined, melee: PlayerRuntime[], canNoon: boolean): { at: Position; score: number } | undefined {
     const { x, z } = this.self.state;
@@ -1578,10 +1578,23 @@ class SkirmishBatisseur extends SkirmishBot {
 const BLIGHT_REACH = (getAbility("blight")?.range ?? 25) - 1;
 const DREAD = getAbility("dread")!;
 const NET_REACH = { min: 2, max: 12 };
+const NET = netOf(getAbility("net"))!;
 const NECROMANCER_DANGER = 5;
 const NECROMANCER_DISTANCE = 12;
 
 class SkirmishNecromancien extends SkirmishBot {
+  // The net raised just short of them, to push them away.
+  private sweep(enemy: PlayerRuntime): boolean {
+    return this.tryUse("net", undefined, this.netAim(enemy));
+  }
+
+  private netAim(enemy: PlayerRuntime): GroundAim {
+    const { x, z } = this.self.state;
+    const { angle } = this.aimAt(enemy.state);
+    const d = Math.max(NET_REACH.min - 0.5, Math.min(NET.reach.max, this.distanceTo(enemy) - 1.5));
+    return { angle, at: { x: x + Math.sin(angle) * d, z: z + Math.cos(angle) * d } };
+  }
+
   protected decide(urgentOnly: boolean) {
     const self = this.self;
     const enemies = this.foes();
@@ -1604,7 +1617,7 @@ class SkirmishNecromancien extends SkirmishBot {
     const attackers = (this.reading?.dangerAttackers ?? []).map((id) => this.player_(id)).filter((p): p is PlayerRuntime => !!p && enemies.includes(p));
     const attacker = frightens && danger ? this.nearest(attackers.filter(scared)) : undefined;
     const comer = frightens ? this.nearest(melee.filter((e) => scared(e) && e.targetId === self.id && this.distanceTo(e) > NECROMANCER_DANGER)) : undefined;
-    const swept = this.has("net") && this.isReady("net") ? this.nearest(melee.filter((e) => this.distanceTo(e) >= NET_REACH.min && this.distanceTo(e) <= NET_REACH.max && this.sees(e))) : undefined;
+    const swept = this.has("net") && this.isReady("net") ? this.nearest(melee.filter((e) => this.distanceTo(e) >= NET_REACH.min && this.distanceTo(e) <= NET_REACH.max && this.sees(e) && this.combat.netFits(self, getAbility("net")!, this.netAim(e)))) : undefined;
     // Who does not rot yet, the team's target first.
     const fresh = (e: PlayerRuntime) => !e.has("blighted") && this.distanceTo(e) <= BLIGHT_REACH && this.sees(e);
     const rots = this.has("blight") && this.isReady("blight") ? (target && fresh(target) ? target : this.nearest(enemies.filter(fresh))) : undefined;
@@ -1612,7 +1625,7 @@ class SkirmishNecromancien extends SkirmishBot {
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
         caster && { name: "effraie qui incante", score: 84, urgent: true, act: () => this.cast("dread", caster) },
-        swept && { name: "repousse la mêlée d'un filet", score: 62 + 8 * threats.length + 15 * (1 - this.hpRatio(self)), urgent: threats.length > 0, act: () => this.cast("net", swept) },
+        swept && { name: "repousse la mêlée d'un filet", score: 62 + 8 * threats.length + 15 * (1 - this.hpRatio(self)), urgent: threats.length > 0, act: () => this.sweep(swept) },
         attacker && danger && { name: "effraie qui tue un allié", score: 52 + 34 * danger.urgency, act: () => this.cast("dread", attacker) },
         comer && { name: "effraie qui vient sur elle", score: 64, act: () => this.cast("dread", comer) },
         threats.length > 0 && { name: "fuit la mêlée", score: 58 + 25 * (1 - this.hpRatio(self)), urgent: true, act: () => this.flee(threats) },

@@ -85,9 +85,10 @@ export type AbilityEffect =
   // radius meters, and the pillars this close fall away from it (see topple).
   | { type: "dynamite"; reach: WallReach; radius: number; amount: number; duration: number }
   // --- The Necromancer's kit (Dusk, 2026-12-30): she closes the ways out, then she lets it rot ---
-  // Two skeletons walk straight on, towards where the target stands, a net width meters wide stretched between them, at speed m/s for
-  // duration seconds: it pushes the enemies ahead of it. It falls against a wall, a rift or a pillar.
-  | { type: "net"; width: number; speed: number; duration: number }
+  // Two skeletons rise where she aims, across her aim like an ice wall, a net width meters wide stretched between them, and walk
+  // straight on at speed m/s for duration seconds: it pushes the enemies ahead of it. What catches one of its ends (decor, a
+  // pillar…) only brings the skeletons closer together; it falls once less than half of it can go on.
+  | { type: "net"; reach: WallReach; width: number; speed: number; duration: number }
   // The Necromancer's golem (a unit, see combat/Summons.ts), one at a time, until it dies: used again, the ability sends it after another
   // target.
   | { type: "golem" }
@@ -1487,13 +1488,14 @@ const list: AbilityDef[] = [
     id: "net",
     name: "Filet",
     description:
-      "Deux squelettes marchent vers la cible, un filet de 8 m tendu entre eux, pendant 4 s : il pousse les ennemis devant lui. Un mur, une Faille, un Mur de glace ou un pilier l'arrête ; on le contourne, ou on passe par-dessus.",
+      "Deux squelettes se dressent là où l'on vise (à 10 m au plus), un filet de 8 m tendu entre eux, puis marchent tout droit pendant 4 s : il pousse les ennemis devant lui. Il se resserre pour passer un obstacle, et tombe si plus de la moitié est arrêtée. On ne peut pas frapper les squelettes ; on contourne le filet, ou on passe par-dessus.",
     castTime: 0,
     nature: "magic",
-    range: 25,
+    range: 0,
     cooldown: 12,
-    target: "enemy",
-    effects: [{ type: "net", width: 8, speed: 5, duration: 4 }],
+    target: "self",
+    aimed: true,
+    effects: [{ type: "net", reach: { min: 1.5, max: 10, usual: 4 }, width: 8, speed: 5, duration: 4 }],
   },
   {
     id: "golem",
@@ -1859,9 +1861,9 @@ export function netOf(ability: AbilityDef | undefined): Net | undefined {
   return ability?.effects.find((effect): effect is Net => effect.type === "net");
 }
 
-// How far an aimed ability sets down what it brings, if it is aimed at a point (a wall, a mirror, a pillar, a dynamite).
+// How far an aimed ability sets down what it brings, if it is aimed at a point (a wall, a mirror, a pillar, a dynamite, a net).
 export function aimReachOf(ability: AbilityDef | undefined): WallReach | undefined {
-  return (iceWallOf(ability) ?? placeMirrorOf(ability) ?? pillarOf(ability) ?? dynamiteOf(ability))?.reach;
+  return (iceWallOf(ability) ?? placeMirrorOf(ability) ?? pillarOf(ability) ?? dynamiteOf(ability) ?? netOf(ability))?.reach;
 }
 
 // Uses of an ability with charges at this moment. readyAt: when one is there to use, which may be past while the others

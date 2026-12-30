@@ -493,11 +493,11 @@ Leçon : une lumière bleue forte brûle le sable en blanc ; garder l'éclair d'
 
 **Tolla : blanc d'os, contours prune, lueur violette, et la cloche.** Sa signature : la cloche de sa tête sonne (deux anneaux pâles) à chacun de ses sorts.
 
-- **Flétrissure** : cinq papillons de tombe quittent la baguette l'un après l'autre, tournent autour de la cible tant qu'elle pourrit et s'illuminent à chaque morsure ; le sol se fane sous ses pas.
-- **Effroi** : une tête de mort gonfle au-dessus d'elle pendant l'incantation, un coup de cloche toutes les 0,5 s ; elle fond sur la cible, mâchoires ouvertes, puis la poursuit en claquant des dents. Incantation coupée : elle tombe en cendres.
+- **Flétrissure** (refaite le 2026-12-30, le concepteur voulait « un nuage de mouches » et « une fumée de puanteur » à la place des papillons) : trente mouches sortent en flot de la baguette et grouillent autour de la cible tant qu'elle pourrit ; elles se resserrent à chaque morsure. Une puanteur vert-jaune monte d'elle (nuées de `billows.ts`), surtout au-dessus de la tête pour laisser voir le combattant. Le sol se fane sous ses pas.
+- **Effroi** (refait le 2026-12-30, idée du concepteur ; `spectreFx.ts`) : pendant l'incantation, deux spectres sortent du livre et s'enroulent autour d'elle, un coup de cloche toutes les 0,5 s ; au lâcher ils fondent sur la cible, puis tournoient en sens contraires devant et derrière elle tant qu'elle fuit, bouche grande ouverte, en criant (`effroiSpectres`, relancé toutes les 1,1 s). Un visage face caméra, et un linceul en ruban qui suit sa vraie trajectoire (2,3 m au plus), déchiré au bout. Incantation coupée : ils s'effacent.
 - **Golem** : le sol se fend, des os volent, il en sort en 0,55 s ; mort, il s'écroule en morceaux.
-- **Trait de base** : palette `necromancien`, trajectoire en vague.
-- Tout tient dans un seul maillage de sprites (`SpriteLayer`), sauf les craquelures du golem.
+- **Trait de base** : palette `necromancien`, trajectoire en vague. Il part du **bout de la baguette** (`mountWand`), comme tous ses sorts.
+- Un maillage de sprites (`SpriteLayer`) pour presque tout, un pour la puanteur, deux pour les spectres, et les craquelures du golem.
 
 **Jabal : la pierre, la poussière, l'ambre.** Pas de magie : ce sont des objets.
 

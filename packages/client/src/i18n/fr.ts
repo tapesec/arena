@@ -323,6 +323,7 @@ export const fr: Record<TextKey, string> = {
   "error.needBleed": "La cible ne saigne pas de vos coups",
   "error.needMirror": "Aucun de vos miroirs n'est debout",
   "error.needPillar": "Aucun de vos piliers n'est à côté de vous",
+  "error.noRoom": "Pas la place d'avancer pour le filet",
   "error.weaponAway": "Votre pioche n'est pas revenue",
   "error.smoke": "La fumée cache la cible",
   "error.needGlint": "Aucun Éclat à dépenser : punissez une cible qui attaque, ou arrêtez un coup",

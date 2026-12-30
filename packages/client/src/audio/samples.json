@@ -879,18 +879,18 @@
         "ElevenLabs/golem_tombe_*.wav"
       ]
     },
-    "papillons": {
-      "label": "Flétrissure : les papillons de tombe (ElevenLabs)",
+    "mouches": {
+      "label": "Flétrissure : le nuage de mouches (ElevenLabs)",
       "category": "Compétences",
       "files": [
-        "ElevenLabs/papillons_*.wav"
+        "ElevenLabs/mouches_*.wav"
       ]
     },
-    "effroiCrane": {
-      "label": "Effroi : le crâne fond sur sa cible (ElevenLabs)",
+    "effroiSpectres": {
+      "label": "Effroi : les cris des deux spectres (ElevenLabs)",
       "category": "Compétences",
       "files": [
-        "ElevenLabs/effroi_crane_*.wav"
+        "ElevenLabs/effroi_spectres_*.wav"
       ]
     },
     "filetTendu": {

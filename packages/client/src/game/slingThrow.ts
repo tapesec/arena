@@ -82,6 +82,14 @@ export const quickDraw = (after: number): Sweep => [
   { at: after + 0.32, upper: [0.56, -0.7, -0.44], fore: [-0.22, -0.9, 0.3], sling: [0.2, -0.9, -0.35], turn: 4, lean: 0, home: 1 },
   { at: after + 0.42, upper: [0.42, -0.82, -0.3], fore: [-0.1, -0.95, 0.2], sling: [0.2, -0.9, -0.35], turn: 0, lean: 0, home: 1 },
 ];
+// Tolla's wand, thrown forward from above her shoulder like a whip (2026-12-30). Its "sling" is the way it points.
+export const wandFlick = (after: number): Sweep => [
+  { at: 0, upper: [0.55, -0.72, 0.2], fore: [0.2, 0.1, 0.95], sling: [0.25, 0.5, 0.83], turn: 0, lean: 0 },
+  { at: after * 0.55, upper: [0.85, 0.02, -0.05], fore: [0.35, 0.9, -0.2], sling: [0.2, 0.75, -0.6], turn: 20, lean: -5 },
+  { at: after, upper: [0.4, 0, 0.92], fore: [0.02, 0.1, 1], sling: [0, 0.06, 1], turn: -18, lean: 6 },
+  { at: after + 0.1, upper: [0.32, -0.2, 0.92], fore: [-0.12, -0.15, 0.98], sling: [-0.1, -0.25, 0.96], turn: -22, lean: 7 },
+  { at: after + 0.32, upper: [0.55, -0.72, 0.2], fore: [0.2, 0, 0.98], sling: [0.25, 0.4, 0.88], turn: -4, lean: 1 },
+];
 // When it leaves the belt, and when it is back there.
 export const drawnFrom = (after: number): readonly [number, number] => [after * 0.33, after + 0.32];
 

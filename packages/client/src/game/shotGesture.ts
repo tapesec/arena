@@ -3,7 +3,7 @@ import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { refreshWorld } from "./bones";
-import { SLING_THROW, VOLLEY, braced, drawnFrom, quickDraw, readSweep, slingWhirl, sweepPose, toWorld, turnInWorld, type Sweep } from "./slingThrow";
+import { SLING_THROW, VOLLEY, braced, drawnFrom, quickDraw, readSweep, slingWhirl, sweepPose, toWorld, turnInWorld, wandFlick, type Sweep } from "./slingThrow";
 import type { Scene } from "@babylonjs/core/scene";
 import { AUTO_SHOT_RELEASE, normalizeAngle } from "@arena/shared";
 
@@ -100,6 +100,8 @@ export const MODEL_SHOTS: Record<string, { basic: ShotDef; abilities: Record<str
       smokeBomb: { clip: "OverhandThrow", side: "r", release: 0.33, after: 0.2 },
     },
   },
+  // (Tolla's bolts leave her wand, her other hand holds her book.)
+  Ombre_Necromancien: { basic: { ...flies("r"), sweep: wandFlick(AUTO_SHOT_RELEASE) }, abilities: {} },
 };
 // Every clip a model shoots with, for the class it belongs to.
 export const shotClips = (models: readonly string[]) => [...new Set(models.flatMap((model) => (MODEL_SHOTS[model] ? [MODEL_SHOTS[model].basic, ...Object.values(MODEL_SHOTS[model].abilities)].map((def) => def.clip) : [])))];

@@ -1,4 +1,5 @@
 import type { Cue } from "./codeSounds";
+import type { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -7,8 +8,10 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { CombatEvent } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import type { CharacterInstance } from "./characterAssets";
+import { BILLOWS, BILLOW_GLSL } from "./billows";
 import { BODY_CENTER } from "./codeVisuals";
 import { GroundCracks } from "./groundCracks";
+import { Spectre, SpectreLayer } from "./spectreFx";
 import { BONE } from "./spellFx";
 import type { SpellLight } from "./spellLights";
 import { SpriteLayer } from "./spriteLayer";
@@ -16,13 +19,15 @@ import { SpriteLayer } from "./spriteLayer";
 // The magic of Tolla, the Necromancer (2026-12-30), in the style of the spells (direction-artistique-sorts.md): bone white,
 // dark plum outlines, and the bell on her head that tolls at each of her spells.
 //
-// - Blight: grave moths leave her wand, circle the target as long as it rots, and flare at each bite; the ground withers
-//   where it walks;
-// - Dread: a skull swells above her as her bell tolls, then rushes at the target, jaws open, and chases it as it flees;
+// - Blight: a cloud of flies swoops out of her wand and swarms over the target as long as it rots, closing in at each bite; a
+//   stench rises from it, and the ground withers where it walks;
+// - Dread: two spectres come out of her book as her bell tolls, then rush at the target and whirl round it, shrieking, for as long
+//   as it flees (spectreFx.ts);
 // - Golem: the ground splits, bones fly, and it climbs out; dead, it falls to pieces;
 // - Net: her bell tolls (the bearers: see worksFx.ts).
 //
-// One mesh (thin instances of a square, the shape chosen per instance): one draw call, plus the cracks of a golem.
+// One mesh (thin instances of a square, the shape chosen per instance), one for the stench, two for the spectres; plus the cracks
+// of a golem.
 
 // (Of her basic bolts too.)
 const BONE_PALETTE = "necromancien";
@@ -40,14 +45,13 @@ export interface GraveActor {
   state: { classId: string; castAbility: string; castSeq: number; effects: Iterable<{ kind: string }> };
 }
 
-const MOTH = 0;
+const FLY = 0;
 const BLOT = 1;
-const SKULL = 2;
 const SHARD = 3;
 const TOLL = 4;
 const ASH = 5;
 
-// look: shape, alpha, heat (0 to 1: how much it flares; the skull: how wide its jaws are), seed.
+// look: shape, alpha, heat (0 to 1: how much it flares), seed.
 Effect.ShadersStore.graveSpriteFragmentShader = `
 precision highp float;
 varying vec2 vUV;
@@ -70,24 +74,18 @@ void main() {
   vec3 tone = color;
   float alpha = 0.0;
   if (shape < 0.5) {
-    // A moth: two pairs of wings that beat, a dark body, an eye on each wing.
-    float beat = 0.35 + 0.65 * abs(cos(time * 15.0 + seed * 7.0));
-    vec2 w = vec2(abs(p.x) / beat, p.y);
-    float upper = length((w - vec2(0.42, 0.2)) * mat2(0.86, 0.5, -0.5, 0.86) * vec2(1.0, 1.55)) - 0.42;
-    float lower = length((w - vec2(0.3, -0.34)) * vec2(1.1, 1.0)) - 0.27;
-    float d = min(upper, lower);
-    float body = length(p * vec2(6.0, 1.7)) - 0.75;
-    if (d < 0.0) {
-      tone = d > -0.09 ? PLUM : (lower < upper ? shade : color);
-      if (length(w - vec2(0.47, 0.22)) < 0.1) tone = GLOW;
-      tone = mix(tone, pale, heat * 0.7);
+    // A fly: a fat dark body with a sheen of rot, and two wings too fast to be seen, only their blur.
+    float beat = 0.55 + 0.45 * abs(sin(time * 90.0 + seed * 9.0));
+    vec2 w = vec2(abs(p.x) - 0.42, p.y - 0.16) * mat2(0.88, -0.47, 0.47, 0.88);
+    float wing = length(w * vec2(1.5, 3.2 / beat)) - 0.62;
+    float body = length((p - vec2(0.0, -0.1)) * vec2(2.7, 1.7)) - 0.75;
+    float head = length(p - vec2(0.0, 0.42)) - 0.2;
+    if (wing < 0.0) { tone = vec3(0.86, 0.9, 0.72); alpha = 0.5; }
+    if (min(body, head) < 0.0) {
+      tone = vec3(0.07, 0.05, 0.09);
+      if (length((p - vec2(-0.08, 0.0)) * vec2(1.0, 0.7)) < 0.13) tone = mix(vec3(0.5, 0.72, 0.16), vec3(0.95, 1.0, 0.5), heat);
+      if (head < 0.0 && abs(p.x) > 0.07) tone = vec3(0.62, 0.16, 0.2);
       alpha = 1.0;
-    }
-    if (body < 0.0) { tone = PLUM; alpha = 1.0; }
-    if (alpha < 0.5) {
-      float halo = max(0.0, 1.0 - length(p));
-      tone = mix(GLOW, color, 0.5);
-      alpha = halo * halo * (0.25 + 0.6 * heat);
     }
   } else if (shape < 1.5) {
     // Withered ground: an uneven dark blot, dry veins running out of it.
@@ -98,33 +96,6 @@ void main() {
     alpha = r < edge ? 0.62 : 0.0;
     tone = r > edge - 0.1 ? PLUM * 1.5 : PLUM;
     if (veins > 0.3 && r < edge + 0.3) { tone = r < edge ? shade * 0.8 : PLUM; alpha = max(alpha, 0.8 * (1.0 - smoothstep(edge, edge + 0.3, r))); }
-  } else if (shape < 2.5) {
-    // A skull: a round brow, cheeks, a jaw that drops, lit eyes.
-    float open = heat;
-    float brow = length((p - vec2(0.0, 0.28)) * vec2(1.0, 1.08)) - 0.5;
-    float cheeks = box(p - vec2(0.0, -0.1), vec2(0.36, 0.2), 0.12);
-    float head = min(brow, cheeks);
-    float jaw = box(p - vec2(0.0, -0.36 - 0.3 * open), vec2(0.29 - 0.03 * open, 0.13), 0.1);
-    float mouth = box(p - vec2(0.0, -0.27 - 0.14 * open), vec2(0.24, 0.05 + 0.17 * open), 0.05);
-    float d = min(head, jaw);
-    vec2 e = vec2(abs(p.x) - 0.2, p.y - 0.14);
-    float eye = length(vec2(e.x, e.y + 0.35 * e.x)) - 0.145;
-    float nose = max(abs(p.x) * 1.8 + (p.y + 0.09), -(p.y + 0.18)) - 0.07;
-    if (d < 0.0 || mouth < 0.0) {
-      tone = p.x > 0.24 || p.y < -0.42 - 0.3 * open ? shade : color;
-      if (d > -0.045) tone = PLUM;
-      if (mouth < 0.0 && head > -0.03 && jaw > -0.03) tone = PLUM * 0.6;
-      // Teeth, on both sides of the mouth.
-      float tooth = step(0.22, abs(fract(p.x * 6.5) - 0.5) * 2.0);
-      if (abs(p.x) < 0.24 && ((p.y < -0.17 && p.y > -0.28) || (p.y < -0.24 - 0.3 * open && p.y > -0.32 - 0.3 * open))) tone = tooth > 0.5 ? pale : PLUM;
-      if (nose < 0.0) tone = PLUM;
-      if (eye < 0.0) tone = length(e - vec2(-0.015, 0.0)) < 0.062 ? mix(GLOW, vec3(1.0), 0.55) : PLUM * 0.7;
-      alpha = 1.0;
-    } else {
-      float halo = max(0.0, 1.0 - max(0.0, d) / 0.36) * (1.0 - smoothstep(0.8, 1.0, length(p)));
-      tone = GLOW;
-      alpha = halo * halo * 0.55;
-    }
   } else if (shape < 3.5) {
     // A bone: a shaft, two knobs at each end.
     vec2 q = abs(p);
@@ -148,23 +119,49 @@ void main() {
   gl_FragColor = vec4(tone, alpha * vLook.y);
 }`;
 
-const SPRITES_MAX = 220;
+const SPRITES_MAX = 420;
 const GRAVITY = 14;
 // Her bell, above her feet (m).
 const BELL = 1.85;
 const TOLL_TIME = 0.55;
-const MOTHS = 5;
-const MOTH_SIZE = 0.85;
-const MOTH_FLIGHT = 0.42;
+// The stench: heavy, sickly, in three flat tones. look: picture and how much of it has worn away, alpha, age, shade.
+Effect.ShadersStore.stenchFragmentShader = `
+precision highp float;
+varying vec2 vUV;
+varying vec4 vLook;
+uniform vec3 color;
+${BILLOW_GLSL}
+void main() {
+  vec4 puff = billow(floor(vLook.x), vUV);
+  float gone = fract(vLook.x);
+  float a = puff.a * smoothstep(gone, gone + 0.35, puff.b + 0.36);
+  float light = puff.r + 0.2 * (vLook.w - 0.5);
+  vec3 tone = mix(vec3(0.17, 0.1, 0.2), color * 0.72, smoothstep(0.2, 0.4, light));
+  tone = mix(tone, color * 1.25, smoothstep(0.46, 0.62, light));
+  tone = mix(tone, vec3(0.86, 0.88, 0.42), smoothstep(0.68, 0.86, light) * (1.0 - vLook.z));
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(tone, a * vLook.y);
+}`;
+const FLIES = 30;
+const FLY_SIZE = 0.29;
+const SWOOP = 0.45;
 // Once the effect is gone they fly off; before it is known (the state follows the message), they are on their way.
-const MOTH_LEAVES = 0.6;
+const FLIES_LEAVE = 0.7;
+// The stench: how often a puff rises, how long it lasts (s).
+const REEKS_EVERY = 0.13;
+const REEK_LIFE = 1.7;
+const REEKS_MAX = 120;
 const FLARE = 0.35;
 const BLOT_EVERY = 0.7;
 const BLOT_LIFE = 2.4;
 const DREAD = "dread";
 const DREAD_CAST = 1.5;
 const TOLL_EVERY = 0.5;
-const RUSH = 0.24;
+const RUSH = 0.3;
+const SPECTRES = 2;
+const VANISH = 0.45;
+// They shriek again this often, once at it (s).
+const SHRIEK_EVERY = 1.1;
 const GOLEM_RISE = 0.55;
 const GOLEM_HEIGHT = 2.9;
 
@@ -188,7 +185,7 @@ interface Bit {
   seed: number;
 }
 
-// The moths of one target.
+// The flies of one target.
 interface Swarm {
   target: GraveActor;
   from: Vector3;
@@ -197,24 +194,35 @@ interface Swarm {
   gone: number;
   bitten: number;
   blotIn: number;
-  lastAt: Vector3;
+  reekIn: number;
 }
 
-// The skull above her as she casts Dread.
-interface Omen {
+// A puff of the stench.
+interface Reek {
+  x: number;
+  y: number;
+  z: number;
+  rise: number;
+  drift: number;
+  size: number;
+  age: number;
+  life: number;
+  tile: number;
+  tilt: number;
+  shade: number;
+}
+
+// The two spectres of a cast of Dread: round her, then on their way, then round the one who flees.
+interface Haunt {
   caster: GraveActor;
+  target: GraveActor | null;
+  spectres: Spectre[];
   age: number;
   nextToll: number;
+  // Since they were loosed, since they began to fade (below 0: not yet).
+  rushed: number;
   gone: number;
-}
-
-// The skull loosed: on its way, then behind the one who flees.
-interface Hunt {
-  target: GraveActor;
-  from: Vector3;
-  at: Vector3;
-  age: number;
-  gone: number;
+  shriekIn: number;
 }
 
 interface Grave {
@@ -230,12 +238,16 @@ interface Grave {
 
 export class GraveFx {
   private readonly sprites: SpriteLayer;
+  private readonly stench: SpriteLayer;
+  private readonly spectres: SpectreLayer;
   private tolls: Toll[] = [];
   private bits: Bit[] = [];
   private blots: { x: number; z: number; age: number; seed: number; size: number }[] = [];
   private readonly swarms = new Map<string, Swarm>();
-  private readonly omens = new Map<string, Omen>();
-  private hunts: Hunt[] = [];
+  // Those still round their caster, by its id, and those loosed.
+  private readonly omens = new Map<string, Haunt>();
+  private haunts: Haunt[] = [];
+  private reeks: Reek[] = [];
   // Last cast of Dread loosed by each caster: the spell is known a moment before the end of its cast.
   private readonly loosed = new Map<string, number>();
   private readonly graves = new Map<string, Grave>();
@@ -248,7 +260,10 @@ export class GraveFx {
     private scene: Scene,
     private bolts: BoltFx,
     private heightAt: (x: number, z: number) => number,
+    billows: RawTexture,
   ) {
+    this.stench = new SpriteLayer(scene, "stench", "stench", new Color3(0.5, 0.52, 0.13), REEKS_MAX, { name: "billows", texture: billows, round: true });
+    this.spectres = new SpectreLayer(scene, PALE);
     this.sprites = new SpriteLayer(scene, "grave", "graveSprite", BONE, SPRITES_MAX);
   }
 
@@ -259,28 +274,29 @@ export class GraveFx {
     if (abilityId === "blight" && target) {
       this.bolts.tonguesAt(BONE_PALETTE, wand, this.towards(wand, target));
       const swarm = this.swarms.get(target.sessionId);
-      // (Cast again on a target that rots: new moths come, the others make room.)
-      this.swarms.set(target.sessionId, { target, from: wand, age: 0, gone: -1, bitten: FLARE, blotIn: swarm?.blotIn ?? MOTH_FLIGHT, lastAt: feet(target) });
+      // (Cast again on a target that rots: new flies come, the others make room.)
+      this.swarms.set(target.sessionId, { target, from: wand, age: 0, gone: -1, bitten: FLARE, blotIn: swarm?.blotIn ?? SWOOP, reekIn: swarm?.reekIn ?? SWOOP });
     }
     if (abilityId === DREAD && target) {
+      const haunt = this.omens.get(caster.sessionId) ?? this.haunt(caster);
       this.omens.delete(caster.sessionId);
       this.loosed.set(caster.sessionId, caster.state.castSeq);
       this.toll(caster, 1.5);
-      this.hunts = this.hunts.filter((hunt) => hunt.target !== target);
-      const from = this.omenAt(caster);
-      this.sounds?.({ sound: "effroiCrane", volume: 1.1 }, from);
-      this.hunts.push({ target, from, at: from.clone(), age: 0, gone: -1 });
+      for (const other of this.haunts) if (other.target === target && other.gone < 0) other.gone = 0;
+      Object.assign(haunt, { target, rushed: 0, gone: -1, shriekIn: SHRIEK_EVERY + RUSH });
+      this.sounds?.({ sound: "effroiSpectres", volume: 1.1 }, middle(target));
+      this.haunts.push(haunt);
     }
     if (abilityId === "golemSent" && target) this.bolts.streak(BONE_PALETTE, wand, middle(target), 0.2, { width: 0.18, fade: 0.2 });
   }
 
-  // A bite of the rot: the moths flare, ash comes off the body.
+  // A bite of the rot: the flies close in, the stench puffs out of the body.
   onCombat(event: CombatEvent, target: GraveActor | undefined) {
     if (event.kind !== "damage" || !event.dot || event.abilityId !== "blight" || !target) return;
     const swarm = this.swarms.get(target.sessionId);
     if (swarm) swarm.bitten = 0;
     const at = middle(target);
-    for (let i = 0; i < 4; i++) this.ash(at, 0.5, 0.16);
+    for (let i = 0; i < 5; i++) this.reek(at, 1.2, 0.75);
   }
 
   // --- Each frame ---
@@ -289,11 +305,12 @@ export class GraveFx {
     this.time += dt;
     const { sprites } = this;
     sprites.begin();
+    this.spectres.begin(dt);
     for (const grave of this.graves.values()) grave.dead = true;
     for (const actor of actors) {
       if (actor.state.classId === "golem") this.follow(actor);
       else if (actor.isAlive && actor.state.castAbility === DREAD && this.loosed.get(actor.sessionId) !== actor.state.castSeq) {
-        if (!this.omens.has(actor.sessionId)) this.omens.set(actor.sessionId, { caster: actor, age: 0, nextToll: 0, gone: -1 });
+        if (!this.omens.has(actor.sessionId)) this.omens.set(actor.sessionId, this.haunt(actor));
       }
     }
     for (const blot of this.blots) {
@@ -304,9 +321,11 @@ export class GraveFx {
     this.blots = this.blots.filter((blot) => blot.age < BLOT_LIFE);
     for (const [id, grave] of this.graves) this.updateGrave(id, grave, dt);
     for (const [id, swarm] of this.swarms) this.updateSwarm(id, swarm, dt);
+    this.updateReeks(dt);
     for (const [id, omen] of this.omens) this.updateOmen(id, omen, dt);
-    for (const hunt of this.hunts) this.updateHunt(hunt, dt);
-    this.hunts = this.hunts.filter((hunt) => hunt.gone < 0.25 && !hunt.target.root.isDisposed());
+    for (const haunt of this.haunts) this.updateHaunt(haunt, dt);
+    this.haunts = this.haunts.filter((haunt) => haunt.gone < VANISH && !haunt.target?.root.isDisposed());
+    this.spectres.flush();
     for (const toll of this.tolls) {
       toll.age += dt;
       const t = Math.min(1, toll.age / TOLL_TIME);
@@ -325,106 +344,169 @@ export class GraveFx {
     swarm.bitten += dt;
     if (target.root.isDisposed()) return void this.swarms.delete(id);
     const rots = target.isAlive && has(target, "blighted");
-    if (swarm.gone < 0 && !rots && swarm.age > MOTH_FLIGHT + 0.5) swarm.gone = 0;
+    if (swarm.gone < 0 && !rots && swarm.age > SWOOP + 0.5) swarm.gone = 0;
     if (swarm.gone >= 0) {
       swarm.gone += dt;
-      if (swarm.gone > MOTH_LEAVES) return void this.swarms.delete(id);
+      if (swarm.gone > FLIES_LEAVE) return void this.swarms.delete(id);
     }
     const at = target.root.getAbsolutePosition();
     const flare = Math.max(0, 1 - swarm.bitten / FLARE);
-    for (let i = 0; i < MOTHS; i++) {
-      // Each at its own height and pace, two of them the other way round.
-      const way = i % 2 ? -1 : 1;
-      const angle = this.time * way * (2.1 + 0.35 * i) + i * 2.4;
-      const far = 0.95 + 0.14 * Math.sin(this.time * 3 + i * 1.7) - 0.3 * flare;
+    const leaves = Math.max(0, swarm.gone) / FLIES_LEAVE;
+    const { time } = this;
+    for (let i = 0; i < FLIES; i++) {
+      // Each its own way: it circles fast, darts aside, never twice alike. Lower and wider, or high about the head.
+      const a = i * 2.399963;
+      const way = i % 3 ? 1 : -1;
+      const pace = 2.6 + 1.9 * ((i * 0.618) % 1);
+      const dart = Math.sin(time * 7.3 + a * 3) * Math.sin(time * 4.1 + a);
+      const angle = way * time * pace + a + 0.7 * dart;
+      const far = (0.42 + 0.5 * ((i * 0.377) % 1) + 0.16 * dart) * (1 - 0.35 * flare) + 1.5 * leaves * leaves;
       let x = at.x + Math.sin(angle) * far;
-      let y = at.y + 0.75 + 0.33 * i + 0.16 * Math.sin(this.time * 4.3 + i * 2);
+      let y = at.y + 0.45 + 1.65 * ((i * 0.717) % 1) + 0.17 * Math.sin(time * 9.1 + a * 5) + 1.8 * leaves * leaves;
       let z = at.z + Math.cos(angle) * far;
-      // On its way: they leave one after the other, and flutter.
-      const t = Math.min(1, Math.max(0, (swarm.age - i * 0.045) / MOTH_FLIGHT));
+      // On its way: a long stream out of the wand, that swells and closes on the target.
+      const t = Math.min(1, Math.max(0, (swarm.age - i * 0.007) / (SWOOP - 0.12)));
       if (t <= 0) continue;
       if (t < 1) {
-        const ease = t * (2 - t);
-        const flutter = Math.sin(t * 11 + i * 2) * 0.35 * (1 - t);
-        x = swarm.from.x + (x - swarm.from.x) * ease + flutter;
-        y = swarm.from.y + (y - swarm.from.y) * ease + Math.sin(Math.PI * t) * (0.5 + 0.12 * i);
-        z = swarm.from.z + (z - swarm.from.z) * ease + flutter;
+        const wide = Math.sin(Math.PI * t) * 0.45;
+        x = swarm.from.x + (x - swarm.from.x) * t + Math.sin(time * 21 + a) * wide;
+        y = swarm.from.y + (y - swarm.from.y) * t + Math.sin(Math.PI * t) * 0.4 + Math.sin(time * 25 + a * 2) * wide;
+        z = swarm.from.z + (z - swarm.from.z) * t + Math.cos(time * 23 + a * 3) * wide;
       }
-      const leaves = Math.max(0, swarm.gone) / MOTH_LEAVES;
-      y += leaves * leaves * 2.2;
-      const size = MOTH_SIZE * (1 + 0.35 * flare) * (0.85 + 0.1 * (i % 3));
-      this.sprites.facing(MOTH, x, y, z, size, size, 0.5 * Math.sin(angle * 1.3 + i), 1 - leaves, flare, i + 1);
+      const size = FLY_SIZE * (0.8 + 0.5 * ((i * 0.29) % 1)) * (1 + 0.25 * flare);
+      this.sprites.facing(FLY, x, y, z, size, size, -angle + 0.6 * dart, 1 - leaves, flare, i + 1);
+    }
+    if (swarm.gone >= 0) return;
+    swarm.reekIn -= dt;
+    if (swarm.reekIn <= 0) {
+      swarm.reekIn = REEKS_EVERY;
+      this.reek(new Vector3(at.x, at.y + (Math.random() < 0.35 ? 0.2 : 1.5) + Math.random() * 0.6, at.z), 0.5, 0.8);
     }
     swarm.blotIn -= dt;
-    if (swarm.blotIn > 0 || swarm.gone >= 0) return;
+    if (swarm.blotIn > 0) return;
     swarm.blotIn = BLOT_EVERY;
     this.blots.push({ x: at.x, z: at.z, age: 0, seed: Math.random() * 6.28, size: 1.5 + Math.random() * 0.5 });
   }
 
-  private updateOmen(id: string, omen: Omen, dt: number) {
+  // --- The stench ---
+
+  private reek(at: Vector3, force: number, size: number) {
+    if (this.reeks.length >= REEKS_MAX) return;
+    const angle = Math.random() * Math.PI * 2;
+    this.reeks.push({
+      x: at.x + Math.sin(angle) * 0.4,
+      y: at.y,
+      z: at.z + Math.cos(angle) * 0.4,
+      rise: 0.55 + 0.5 * Math.random() + 0.3 * force,
+      drift: angle,
+      size: size * (0.8 + 0.5 * Math.random()),
+      age: 0,
+      life: REEK_LIFE * (0.75 + 0.5 * Math.random()),
+      tile: Math.floor(Math.random() * BILLOWS),
+      tilt: Math.random() * 6.28,
+      shade: Math.random(),
+    });
+  }
+
+  private updateReeks(dt: number) {
+    const { stench } = this;
+    stench.begin();
+    for (const puff of this.reeks) {
+      puff.age += dt;
+      puff.y += puff.rise * dt;
+      // It wreathes as it rises.
+      puff.x += (Math.sin(puff.drift) * 0.22 + 0.35 * Math.sin(this.time * 2.2 + puff.drift * 3)) * dt;
+      puff.z += (Math.cos(puff.drift) * 0.22 + 0.35 * Math.cos(this.time * 1.9 + puff.drift * 2)) * dt;
+      const t = Math.min(1, puff.age / puff.life);
+      const size = puff.size * (0.5 + 0.9 * Math.sqrt(t));
+      stench.facing(puff.tile + 0.96 * t * t, puff.x, puff.y, puff.z, size, size * 1.15, puff.tilt + puff.age * 0.5 * (puff.shade - 0.5), 0.46 * Math.min(1, puff.age * 5), t, puff.shade);
+    }
+    this.reeks = this.reeks.filter((puff) => puff.age < puff.life);
+    stench.flush(this.time);
+  }
+
+  // --- The spectres ---
+
+  private haunt(caster: GraveActor): Haunt {
+    const spectres = Array.from({ length: SPECTRES }, (_, i) => new Spectre(1 + i * 2.7));
+    return { caster, target: null, spectres, age: 0, nextToll: 0, rushed: -1, gone: -1, shriekIn: 0 };
+  }
+
+  // As she casts: they come out of her book, one after the other, and coil up round her, wider and faster.
+  private updateOmen(id: string, omen: Haunt, dt: number) {
     const { caster } = omen;
     omen.age += dt;
     if (caster.root.isDisposed()) return void this.omens.delete(id);
-    // Cut short: it falls to ash. (Loosed: onAbility took it away.)
+    // Cut short: they come undone. (Loosed: onAbility took them away.)
     if (omen.gone < 0 && (!caster.isAlive || caster.state.castAbility !== DREAD)) omen.gone = 0;
-    if (omen.gone >= 0) {
-      omen.gone += dt;
-      if (omen.gone < 0.12) this.omenSkull(omen);
-      else {
-        const at = this.omenAt(caster);
-        for (let i = 0; i < 8; i++) this.ash(at, 0.9, 0.22);
-        this.omens.delete(id);
-      }
-      return;
-    }
+    if (omen.gone >= 0) omen.gone += dt;
+    if (omen.gone >= VANISH) return void this.omens.delete(id);
     // (The last one, louder, is that of the spell itself.)
-    if (omen.age >= omen.nextToll && omen.nextToll < DREAD_CAST) {
+    if (omen.gone < 0 && omen.age >= omen.nextToll && omen.nextToll < DREAD_CAST) {
       omen.nextToll += TOLL_EVERY;
       this.toll(caster);
     }
-    this.omenSkull(omen);
+    omen.spectres.forEach((spectre, i) => {
+      this.aroundCaster(omen, i, spectre.at);
+      const t = Math.min(1, Math.max(0, (omen.age - i * 0.2) / 0.9));
+      spectre.size = 0.35 + 0.5 * t;
+      spectre.scream = 0.25 + 0.2 * Math.sin(this.time * 9 + i * 2);
+      this.show(spectre, omen, 0.85 * t);
+    });
   }
 
-  private omenSkull({ caster, age }: Omen) {
-    const t = Math.min(1, age / DREAD_CAST);
-    const at = this.omenAt(caster);
-    // It grows at each toll, and trembles as it is about to leave.
-    const size = 0.9 + 1.4 * t + 0.14 * Math.exp(-6 * (age % TOLL_EVERY)) * Math.min(1, age * 4);
-    const shiver = t > 0.7 ? 0.05 * Math.sin(this.time * 47) : 0;
-    this.sprites.facing(SKULL, at.x, at.y, at.z, size, size, shiver, 0.35 + 0.6 * t, 0.25 * t * t, 0);
+  private aroundCaster(omen: Haunt, i: number, out: Vector3): Vector3 {
+    const at = omen.caster.root.getAbsolutePosition();
+    const t = Math.min(1, omen.age / DREAD_CAST);
+    const angle = i * Math.PI + omen.age * (2.6 + 1.6 * t);
+    const far = 0.45 + 0.6 * t;
+    return out.set(at.x + Math.sin(angle) * far, at.y + 0.9 + 1.5 * t + 0.18 * Math.sin(omen.age * 3 + i * 2), at.z + Math.cos(angle) * far);
   }
 
-  private omenAt(caster: GraveActor): Vector3 {
-    return caster.root.getAbsolutePosition().add(new Vector3(0, BELL + 1.35 + 0.06 * Math.sin(this.time * 3), 0));
+  private aroundTarget(target: GraveActor, i: number, out: Vector3): Vector3 {
+    const at = target.root.getAbsolutePosition();
+    // One against the other, on two tilted rings: they cross before and behind it, now at its knees, now over its head.
+    const way = i ? -1 : 1;
+    const angle = way * this.time * 5.4 + i * 2.2;
+    const far = 0.98 + 0.14 * Math.sin(this.time * 2.3 + i);
+    return out.set(at.x + Math.sin(angle) * far, at.y + 1.4 + 0.72 * Math.sin(angle + i * 1.9 + this.time * 0.8), at.z + Math.cos(angle) * far);
   }
 
-  private updateHunt(hunt: Hunt, dt: number) {
-    const { target, at } = hunt;
+  private updateHaunt(haunt: Haunt, dt: number) {
+    const target = haunt.target!;
     if (target.root.isDisposed()) return;
-    const before = hunt.age;
-    hunt.age += dt;
-    const body = middle(target);
-    if (hunt.age < RUSH) {
-      const t = (hunt.age / RUSH) ** 1.6;
-      Vector3.LerpToRef(hunt.from, body, t, at);
-      this.sprites.facing(SKULL, at.x, at.y, at.z, 2.3 + 0.9 * t, 2.3 + 0.9 * t, 0, 1, Math.min(1, 0.3 + t), 0);
-      return;
-    }
-    if (before < RUSH) {
-      this.bolts.burst(BONE_PALETTE, body, body.subtract(hunt.from).normalize(), 1.1, false);
-      for (let i = 0; i < 6; i++) this.ash(body, 1.6, 0.2);
-      at.copyFrom(body);
-    }
+    const before = haunt.rushed;
+    haunt.age += dt;
+    haunt.rushed += dt;
     const flees = target.isAlive && has(target, "feared");
-    if (hunt.gone < 0 && !flees && hunt.age > RUSH + 0.4) hunt.gone = 0;
-    if (hunt.gone >= 0) hunt.gone += dt;
-    // At its heels: it lags behind a target that runs, above it when it cannot.
-    const heels = body.addInPlaceFromFloats(0, 1.35, 0);
-    Vector3.LerpToRef(at, heels, 1 - Math.exp(-4.5 * dt), at);
-    const snap = Math.abs(Math.sin(this.time * 8));
-    const fade = 1 - Math.max(0, hunt.gone) / 0.25;
-    const size = 1.75 * (0.75 + 0.25 * fade) + 0.12 * snap;
-    this.sprites.facing(SKULL, at.x, at.y, at.z, size, size, 0.12 * Math.sin(this.time * 5), 0.95 * fade, snap * 0.9, 0);
+    if (haunt.gone < 0 && !flees && haunt.rushed > RUSH + 0.4) haunt.gone = 0;
+    if (haunt.gone >= 0) haunt.gone += dt;
+    if (before < RUSH && haunt.rushed >= RUSH) {
+      const body = middle(target);
+      this.bolts.burst(BONE_PALETTE, body, body.subtract(haunt.spectres[0].path[0]?.at ?? body).normalize(), 1.1, false);
+    }
+    haunt.shriekIn -= dt;
+    if (haunt.shriekIn <= 0 && haunt.gone < 0) {
+      haunt.shriekIn = SHRIEK_EVERY;
+      this.sounds?.({ sound: "effroiSpectres", volume: 0.45, rate: 1.12 }, middle(target));
+    }
+    const t = Math.min(1, haunt.rushed / RUSH) ** 1.5;
+    haunt.spectres.forEach((spectre, i) => {
+      const goal = this.aroundTarget(target, i, new Vector3());
+      if (t < 1) Vector3.LerpToRef(this.aroundCaster(haunt, i, spectre.at), goal, t, spectre.at);
+      else spectre.at.copyFrom(goal);
+      // They let go upwards.
+      const lifts = Math.max(0, haunt.gone) / VANISH;
+      spectre.at.y += lifts * lifts * 1.6;
+      spectre.size = 0.85 + 0.2 * t;
+      spectre.scream = Math.min(1, 0.45 + t * 0.35 + 0.2 * Math.sin(this.time * 13 + i * 2.4));
+      this.show(spectre, haunt, 1);
+    });
+  }
+
+  private show(spectre: Spectre, { gone }: Haunt, alpha: number) {
+    spectre.alpha = alpha * (1 - Math.max(0, gone) / VANISH);
+    this.spectres.draw(spectre);
   }
 
   // --- The golem ---
@@ -530,16 +612,19 @@ export class GraveFx {
   }
 
   lights(out: SpellLight[]) {
-    for (const { caster, age } of this.omens.values()) {
+    for (const { caster, age, gone } of this.omens.values()) {
       if (caster.root.isDisposed()) continue;
       const at = caster.root.getAbsolutePosition();
-      out.push({ x: at.x, y: at.y + 2.4, z: at.z, radius: 4, intensity: 0.7 * Math.min(1, age / DREAD_CAST), color: SPECTRAL });
+      out.push({ x: at.x, y: at.y + 2, z: at.z, radius: 4, intensity: 0.7 * Math.min(1, age / DREAD_CAST) * (1 - Math.max(0, gone) / VANISH), color: SPECTRAL });
     }
-    for (const { at, gone } of this.hunts) if (gone < 0) out.push({ x: at.x, y: at.y, z: at.z, radius: 3.5, intensity: 0.6, color: SPECTRAL });
+    for (const { spectres, gone } of this.haunts) {
+      const at = Vector3.Center(spectres[0].at, spectres[1].at);
+      out.push({ x: at.x, y: at.y, z: at.z, radius: 4, intensity: 0.75 * (1 - Math.max(0, gone) / VANISH), color: SPECTRAL });
+    }
     for (const { target, bitten } of this.swarms.values()) {
       if (target.root.isDisposed()) continue;
       const at = target.root.getAbsolutePosition();
-      out.push({ x: at.x, y: at.y + 1, z: at.z, radius: 2.4, intensity: 0.2 + 0.4 * Math.max(0, 1 - bitten / FLARE), color: BONE });
+      out.push({ x: at.x, y: at.y + 1, z: at.z, radius: 2.4, intensity: 0.2 + 0.3 * Math.max(0, 1 - bitten / FLARE), color: ROT });
     }
   }
 
@@ -555,17 +640,24 @@ export class GraveFx {
     this.tolls = [];
     this.bits = [];
     this.blots = [];
-    this.hunts = [];
+    this.haunts = [];
+    this.reeks = [];
     this.sprites.clear();
+    this.stench.clear();
+    this.spectres.clear();
   }
 
   dispose() {
     this.clear();
     this.sprites.dispose();
+    this.stench.dispose();
+    this.spectres.dispose();
   }
 }
 
-const SPECTRAL = new Color3(0.66, 0.34, 1);
+const SPECTRAL = new Color3(0.6, 0.36, 1);
+const PALE = new Color3(0.72, 0.66, 0.98);
+const ROT = new Color3(0.6, 0.66, 0.18);
 const middle = (actor: GraveActor) => actor.root.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
 const feet = (actor: GraveActor) => actor.root.getAbsolutePosition().clone();
 function has(actor: GraveActor, kind: string): boolean {

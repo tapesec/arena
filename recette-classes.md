@@ -189,7 +189,7 @@ npx tsx scripts/balance-skirmish-teams.mts gardien,pretre,arcaniste lame,pretre,
 ## Volume des sons (2026-12-30)
 
 Les fichiers sont ramenés à la même crête : un claquement bref y paraît très faible. Viser, pour un tir, environ -17 LUFS (momentané, `ffmpeg ebur128`), -12 pour une détonation, avec de la matière au-dessus de 250 Hz
-(haut-parleurs d'ordinateur et de téléphone ; filtrer une prise toute en graves, comme les papillons de la Flétrissure). Prise très crêtée, donc faible : la monter puis `alimiter` avant `build-sounds.mjs --only=<groupes>` ; puis vérifier dans une partie avec `film-ability.mts … sound=`.
+(haut-parleurs d'ordinateur et de téléphone ; filtrer une prise toute en graves, comme celles de la Flétrissure). Prise très crêtée, donc faible : la monter puis `alimiter` avant `build-sounds.mjs --only=<groupes>` ; puis vérifier dans une partie avec `film-ability.mts … sound=`.
 
 Un son lié à un objet du décor (pilier, dynamite, filet, golem, cloche) part de l'endroit où l'objet est dessiné (`sounds` de `worksFx.ts` et `graveFx.ts`, branché sur `GameAudio.heard`), pas de la liste des compétences. Les prises : ElevenLabs
 `eleven_text_to_sound_v3`, quatre essais par son pour 2 crédits l'essai environ.

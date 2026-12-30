@@ -457,6 +457,8 @@ export class PlayerVisual {
     return () => {
       const nose = this.muzzle("l", target.root);
       if (nose) return nose;
+      const tip = this.model?.wand?.tip(new Vector3());
+      if (tip) return tip;
       const hand = this.shots?.basic?.hand;
       if (hand && !hand.isDisposed()) return liveBonePosition(hand);
       return this.root.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
@@ -475,6 +477,7 @@ export class PlayerVisual {
     gesture.play(aim);
     this.whirlsUntil = gesture.whirls ? performance.now() + VOLLEY_ENDS * 1000 : 0;
     this.model?.guns?.point(gesture.side, aim, gesture.length, gesture);
+    if (gesture.side === "r") this.model?.wand?.throws(gesture.length, gesture.whip);
     if (gesture.side === "r") this.model?.sling?.throws(gesture.length, gesture.whip, gesture.whirls, gesture.whirls ? VOLLEY_ENDS : AUTO_SHOT_RELEASE);
   }
 
@@ -502,6 +505,9 @@ export class PlayerVisual {
   // Where a hand is now, or else its chest: the free one (that throws the bolts, the left but for the
   // left-handed), or the one holding the staff (raised as a spell is cast).
   handPosition(out: Vector3, which: "free" | "staff" = "free"): Vector3 {
+    // (All of Tolla's magic leaves her wand.)
+    const tip = this.model?.wand?.tip(out);
+    if (tip) return tip;
     const hand = which === "free" ? this.shots?.basic?.hand : this.model?.bones.get(this.model.throwsWith === "r" ? "hand_l" : "hand_r");
     if (hand && !hand.isDisposed()) return out.copyFrom(liveBonePosition(hand));
     return out.copyFrom(this.root.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
@@ -860,7 +866,7 @@ export class PlayerVisual {
     const alive = this.isAlive;
     this.body.rotation.x = alive ? 0 : Math.PI / 2;
     this.body.position.y = alive ? BODY_HEIGHT / 2 : 0.5;
-    this.nose.setEnabled(alive);
+    this.nose.setEnabled(alive && this.body.visibility > 0);
     this.material.diffuseColor = alive ? this.aliveColor : DEAD_COLOR;
   }
 }

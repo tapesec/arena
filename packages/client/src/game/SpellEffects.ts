@@ -214,7 +214,7 @@ export class SpellEffects {
     this.dawn = new DawnFx(scene, this.bolts, heightAt);
     this.arcane = new ArcaneFx(scene, this.bolts, this.fxMarks);
     this.marksman = new MarksmanFx(scene, this.bolts, this.fxMarks, this.grapples, heightAt);
-    this.grave = new GraveFx(scene, this.bolts, heightAt);
+    this.grave = new GraveFx(scene, this.bolts, heightAt, this.marksman.billows);
     this.disarms = new DisarmFx(scene, this.fxMarks, heightAt);
     this.particles.ground = heightAt;
     this.particles.prewarm(P.RECIPES);

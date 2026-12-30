@@ -760,11 +760,12 @@ class Stage {
     if (this.shot) {
       this.instance?.guns?.point(this.shot.side, at, this.shot.length, this.shot);
       if (this.shot.side === "r") this.instance?.sling?.throws(this.shot.length, this.shot.whip, this.shot.whirls);
+      if (this.shot.side === "r") this.instance?.wand?.throws(this.shot.length, this.shot.whip);
     }
     const hand = this.shot?.hand;
     // Without a hand bone, from the caster's chest (as in the game).
     const chest = () => this.holder.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
-    this.codeFx.basicBolt(this.classId, () => instance.guns?.muzzle("l", new Vector3()) ?? (hand ? liveBonePosition(hand) : chest()), target, this.camp, "");
+    this.codeFx.basicBolt(this.classId, () => instance.guns?.muzzle("l", new Vector3()) ?? instance.wand?.tip(new Vector3()) ?? (hand ? liveBonePosition(hand) : chest()), target, this.camp, "");
   }
 
   private ensureShot(instance: CharacterInstance) {

@@ -21,6 +21,8 @@ uniform float time;
 uniform float rift;
 // 1: a disc (a mirror of the Mirage).
 uniform float disc;
+// 1: it cannot go there (red).
+uniform float refused;
 void main() {
   // Meters from the edge of the zone (below 0: inside), the square being a little larger than it.
   vec2 at = (vUV - 0.5) * size;
@@ -35,6 +37,7 @@ void main() {
   float run = smoothstep(0.75, 1.0, fract(mix(abs(at.x), at.x, rift) * 0.3 - time * 0.9));
   vec3 rgb = mix(mix(vec3(0.05, 0.2, 0.55), vec3(0.4, 0.14, 0.02), rift), mix(vec3(0.35, 0.78, 1.0), vec3(1.0, 0.66, 0.24), rift), inside);
   rgb = mix(rgb, vec3(0.93, 0.99, 1.0), max(rim, run * inside * 0.6));
+  rgb = mix(rgb, vec3(0.95, 0.12, 0.08) * (0.55 + 0.6 * rim), refused);
   float alpha = max(rim, max(inside * (0.5 + 0.15 * pulse), halo * 0.55));
   gl_FragColor = vec4(rgb, alpha);
 }`;
@@ -98,6 +101,8 @@ export interface WallAim {
   rift: boolean;
   // A mirror of the Mirage: a warm disc as wide as `length`, the line curving over to it.
   disc: boolean;
+  // It would be refused there.
+  refused: boolean;
 }
 
 export class WallAimFx {
@@ -130,6 +135,7 @@ export class WallAimFx {
     ground.setFloat("time", time);
     ground.setFloat("rift", aim.rift || aim.disc ? 1 : 0);
     ground.setFloat("disc", aim.disc ? 1 : 0);
+    ground.setFloat("refused", aim.refused ? 1 : 0);
     const reach = Math.hypot(aim.at.x - aim.from.x, aim.at.z - aim.from.z);
     const line = arc.material as ShaderMaterial;
     line.setVector3("from", this.hands.set(aim.from.x, aim.from.y + HANDS, aim.from.z));
@@ -141,7 +147,7 @@ export class WallAimFx {
   }
 
   private buildZone(): Mesh {
-    const material = this.material("wall-aim-zone", { vertex: "fxMark", fragment: "wallAimZone" }, ["position", "uv"], ["worldViewProjection", "size", "zone", "time", "rift", "disc"]);
+    const material = this.material("wall-aim-zone", { vertex: "fxMark", fragment: "wallAimZone" }, ["position", "uv"], ["worldViewProjection", "size", "zone", "time", "rift", "disc", "refused"]);
     material.zOffset = -2;
     return this.dress(CreateGround("wall-aim-zone", { width: 1, height: 1 }, this.scene), material);
   }

@@ -28,6 +28,11 @@ import {
   COMBO_WINDOW,
   canSee,
   dynamiteOf,
+  netOf,
+  NET_FOOT,
+  netPlace,
+  hasClearPath,
+  wallBlocks,
   pillarOf,
   toppleOf,
   wallHolds,
@@ -1575,7 +1580,7 @@ export class Game {
   // at: where its middle would be. dragged: the thumb has left the dead zone at least once (then lifting it casts at
   // the last direction, even back over the button). stage: the phase and round it began in (a new one gives it up).
   private aiming: { abilityId: string; angle: number; at: Position; touch: { dx: number; dy: number; dragged: boolean } | null; stage: string } | null = null;
-  private readonly aimTrace = { from: new Vector3(), at: new Vector3(), angle: 0, length: 10, thickness: 0.8, rift: false, disc: false };
+  private readonly aimTrace = { from: new Vector3(), at: new Vector3(), angle: 0, length: 10, thickness: 0.8, rift: false, disc: false, refused: false };
   private readonly aimRay = new Ray(Vector3.Zero(), Vector3.Forward(), 1);
   private readonly identity = Matrix.Identity();
 
@@ -1647,11 +1652,12 @@ export class Game {
     const rift = riftOf(getAbility(aiming.abilityId)) ?? (fall && { length: fall.length, thickness: 2 });
     const thrown = boomerangOf(getAbility(aiming.abilityId));
     const mirror = placeMirrorOf(getAbility(aiming.abilityId)) ?? pillarOf(getAbility(aiming.abilityId)) ?? dynamiteOf(getAbility(aiming.abilityId));
+    const net = netOf(getAbility(aiming.abilityId));
     const swaps = !!getAbility(aiming.abilityId)?.effects.some((e) => e.type === "swapMirror");
-    if (!wall && !rift && !thrown && !mirror && !swaps) return this.cancelAim();
+    if (!wall && !rift && !thrown && !mirror && !net && !swaps) return this.cancelAim();
     const from = self.root.position;
     // (A rift, or an umbrella thrown, always goes from the feet: only its direction is aimed.)
-    const reach = wall?.reach ?? mirror?.reach ?? (swaps ? { min: 0, max: PASSAGE_REACH, usual: 0 } : { min: 0, max: 1, usual: 1 });
+    const reach = wall?.reach ?? mirror?.reach ?? net?.reach ?? (swaps ? { min: 0, max: PASSAGE_REACH, usual: 0 } : { min: 0, max: 1, usual: 1 });
     let distance = reach.usual;
     if (!aiming.touch) {
       const point = this.groundUnder(this.scene.pointerX, this.scene.pointerY, from.y);
@@ -1679,6 +1685,7 @@ export class Game {
     trace.angle = aiming.angle;
     trace.rift = !!rift || !!thrown;
     trace.disc = !!mirror || swaps;
+    trace.refused = false;
     if (rift || thrown) {
       const clear = (at: { x: number; z: number }) => canSee(from, at, this.pillars());
       const reach = thrown ? umbrellaReach(from, aiming.angle, thrown.length, clear) : 0;
@@ -1692,6 +1699,15 @@ export class Game {
     } else if (wall) {
       trace.length = wall.length;
       trace.thickness = wall.thickness;
+    } else if (net) {
+      // (As the server stretches it: not past what is in the way, narrower beside a wall.)
+      const solid = this.solidLines();
+      const { line, walks } = netPlace(from, { angle: aiming.angle, at: aiming.at }, net, (a, b) => hasClearPath(a, b, NET_FOOT) && !solid.some((wall) => wallBlocks(a, b, wall, NET_FOOT)));
+      const [x, z] = [(line.x1 + line.x2) / 2, (line.z1 + line.z2) / 2];
+      trace.at.set(x, heightAt(x, z), z);
+      trace.length = Math.max(1, Math.hypot(line.x2 - line.x1, line.z2 - line.z1));
+      trace.refused = !walks;
+      trace.thickness = 0.6;
     } else if (mirror) {
       // (Against the first wall on the way, as the server has it.)
       const reached = umbrellaReach(from, aiming.angle, kept, (at) => canSee(from, at, placeMirrorOf(getAbility(aiming.abilityId)) ? this.pillars() : []));
@@ -1848,6 +1864,12 @@ export class Game {
   }
 
   // The pillars standing: they cut the sight.
+  // What stops everyone, a net included.
+  private solidLines(): readonly WallLine[] {
+    this.wallLines();
+    return this.solidCache;
+  }
+
   private pillars(): readonly WallLine[] {
     this.wallLines();
     return this.pillarCache;
@@ -1869,6 +1891,7 @@ export class Game {
       const line = ({ x1, z1, x2, z2, half }: IceWallView) => ({ x1, z1, x2, z2, half });
       this.netWalks = standing.some((wall) => wall.kind === "net");
       this.wallCache = standing.filter((wall) => wallHolds(wall, this.team ?? 0)).map(line);
+      this.solidCache = standing.filter((wall) => wall.kind !== "shadow" && wall.kind !== "net").map(line);
       this.pillarCache = standing.filter((wall) => wall.kind === "pillar").map(line);
     }
     return this.wallCache;
@@ -1876,6 +1899,7 @@ export class Game {
   private wallIds: string[] = [];
   private wallCache: WallLine[] = [];
   private pillarCache: WallLine[] = [];
+  private solidCache: WallLine[] = [];
   private netWalks = false;
 
   // État de la partie synchronisé par le serveur, typé (voir MatchStateView).

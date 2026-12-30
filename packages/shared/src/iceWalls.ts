@@ -5,6 +5,7 @@
 import { GOLEM } from "./combat";
 import { PLAYER_RADIUS } from "./constants";
 import { forwardOf, normalizeAngle, type Position } from "./movement";
+import { umbrellaReach } from "./umbrellas";
 
 // A wall on the ground: from (x1, z1) to (x2, z2), along its middle line, half meters thick on each side.
 export interface WallLine {
@@ -247,6 +248,60 @@ export function netLine(center: Position, angle: number, width: number, clear: (
   };
   const [a, b] = [side(1), side(-1)];
   return { x1: a.x, z1: a.z, x2: b.x, z2: b.z, half: NET_HALF };
+}
+
+// Half a skeleton (m): what the net needs on its way.
+export const NET_FOOT = 0.3;
+// Narrower than this (m), there is no net: the skeletons would walk on each other's feet.
+export const NET_LEAST = 2;
+// It is stretched only where it can walk this far (m).
+const NET_FIRST_STEPS = 1;
+
+// Whether half a skeleton can go straight from one point to the other.
+export type NetWay = (from: Position, to: Position) => boolean;
+
+const widthOf = (line: WallLine) => Math.hypot(line.x2 - line.x1, line.z2 - line.z1);
+
+// The widest part of a net that can walk on by "step" meters, as it stands before it does; null: too little of it.
+// least: how wide it has to stay (m).
+export function netPart(net: WallLine, angle: number, step: number, least: number, clear: NetWay): WallLine | null {
+  const f = forwardOf(angle);
+  const width = widthOf(net);
+  const count = Math.max(1, Math.ceil(width / 0.5));
+  const spot = (i: number) => ({ x: net.x1 + ((net.x2 - net.x1) * i) / count, z: net.z1 + ((net.z2 - net.z1) * i) / count });
+  // The longest row of points that can go on.
+  let [first, last, start] = [0, -1, 0];
+  for (let i = 0; i <= count; i++) {
+    const from = spot(i);
+    if (!clear(from, { x: from.x + f.x * step, z: from.z + f.z * step })) start = i + 1;
+    else if (i - start > last - first) [first, last] = [start, i];
+  }
+  if (last <= first || ((last - first) * width) / count < least - 1e-6) return null;
+  const [a, b] = [spot(first), spot(last)];
+  return { x1: a.x, z1: a.z, x2: b.x, z2: b.z, half: net.half };
+}
+
+export interface NetPlace {
+  line: WallLine;
+  // How far from her its middle is (m).
+  ahead: number;
+  // Under this width (m), it falls.
+  least: number;
+  // It has room to stand, and to take its first steps: else it is not cast at all.
+  walks: boolean;
+}
+
+// Where a net aimed from there is stretched: never on the other side of what is in the way. The server and the preview of
+// who aims use the same calculation. aim: its point already brought back within reach, if it has one.
+export function netPlace(from: Position, aim: GroundAim, net: { reach: WallReach; width: number }, clear: NetWay): NetPlace {
+  const { angle } = aim;
+  const f = forwardOf(angle);
+  const wanted = keepAhead(from, aim.at ?? wallCenter(from, aim, net.reach), angle, net.reach.min);
+  const ahead = umbrellaReach(from, angle, Math.hypot(wanted.x - from.x, wanted.z - from.z), (at) => clear(from, at));
+  const middle = { x: from.x + f.x * ahead, z: from.z + f.z * ahead };
+  const line = netLine(middle, angle, net.width, (at) => clear(middle, at));
+  const least = Math.max(NET_LEAST, widthOf(line) / 2);
+  return { line, ahead, least, walks: !!netPart(line, angle, NET_FIRST_STEPS, least, clear) };
 }
 
 // Where a net that has just walked towards "angle" pushes someone it touches: right ahead of it. Null: not touched, or

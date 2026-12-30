@@ -334,6 +334,7 @@ export const en = {
   "error.needBleed": "Your target isn't bleeding from your blows",
   "error.needMirror": "None of your mirrors is standing",
   "error.needPillar": "None of your pillars is beside you",
+  "error.noRoom": "No room for the net to walk",
   "error.weaponAway": "Your pickaxe is not back yet",
   "error.smoke": "The smoke hides the target",
   "error.needGlint": "No Glint to spend: punish a target that attacks, or stop a blow",

@@ -42,6 +42,7 @@ import { LOOK_UPS, lookUp } from "./lookUp";
 import { getClass } from "@arena/shared";
 import { CAST_LOOP, playedAnimations, relaxedAnimations } from "./CharacterAnimator";
 import { GUNS, PICKAXE, SLING, SWAYING, mountGuns, mountPickaxe, mountSling, mountSway, type Guns, type Sails, type Sling } from "./marksmanGear";
+import { GRIMOIRE, WAND, mountGrimoire, mountWand, type Wand } from "./ringerGear";
 import { MODEL_SHOTS, SHOT_CLIP, shotClips } from "./shotGesture";
 import { shootsBolts } from "./spellFx";
 import { gameCharacter, gameCharacterFilesByClass } from "./gameAppearances";
@@ -615,6 +616,7 @@ export interface CharacterInstance {
   umbrellas?: HeldUmbrellas | null;
   // The Marksmen's (see marksmanGear.ts).
   sling?: Sling | null;
+  wand?: Wand | null;
   guns?: Guns | null;
   sails?: Sails | null;
   // Key of CUSTOM_MODELS ("" for the others).
@@ -1066,7 +1068,12 @@ export class CharacterAssets {
     const guns = gunLeft || gunRight ? mountGuns(this.scene, { l: gunLeft, r: gunRight }, parent, nodes.get("pelvis") ?? null, bones) : null;
     const pickNode = itemAt(`${PICKAXE}@right`);
     const pickaxe = pickNode ? mountPickaxe(this.scene, pickNode, parent, bones) : null;
-    for (const gear of [sling, guns, pickaxe]) if (gear) lights.push(gear);
+    // Tolla's.
+    const bookNode = itemAt(`${GRIMOIRE}@left`);
+    const book = bookNode ? mountGrimoire(this.scene, bookNode, parent, bones) : null;
+    const wandNode = itemAt(`${WAND}@right`);
+    const wand = wandNode ? mountWand(this.scene, wandNode, parent) : null;
+    for (const gear of [sling, guns, pickaxe, book, wand]) if (gear) lights.push(gear);
     let sails: Sails | null = null;
     for (const { key, node } of attachments) {
       if (!SWAYING.has(key.replace(/@[^@]*$/, ""))) continue;
@@ -1210,7 +1217,7 @@ export class CharacterAssets {
     const removeTwist = twistWrists(this.scene, bones, validWristTwist(appearance.wristRight) ?? 0, validWristTwist(appearance.wristLeft) ?? 0);
     if (removeTwist) cleanup.push(removeTwist);
 
-    for (const gear of [paired, sling, guns, pickaxe]) gear?.follow(animations, editSources);
+    for (const gear of [paired, sling, guns, pickaxe, book, wand]) gear?.follow(animations, editSources);
     this.shadows?.cast(meshes.filter((mesh) => !NO_SHADOW_PIECES.test(mesh.name)));
     outline(meshes);
     // They stand out in the dark.
@@ -1241,6 +1248,7 @@ export class CharacterAssets {
       starHorn,
       umbrellas,
       sling,
+      wand,
       sails,
       guns,
       model,

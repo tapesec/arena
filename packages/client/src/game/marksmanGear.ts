@@ -471,18 +471,20 @@ const LETS_GO = 0.16;
 const FREED = 0.1;
 
 // An arm laid over whatever the clip does with it: the elbow bends as it must to bring the hand somewhere.
-function layArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode) {
+// fingers: laid by the caller, given back with the rest.
+export function layArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode, fingers: readonly TransformNode[] = []) {
   const [upper, fore, hand, index, pinky, middle] = ["upperarm", "lowerarm", "hand", "index_01", "pinky_01", "middle_01"].map((name) => bones.get(`${name}_${side}`));
   if (!upper || !fore || !hand || !index || !pinky || !middle) return null;
   const chain = [upper, fore, hand];
   // Which side of the body it is on: known at rest (his chest may turn past a quarter as he steps aside).
   const out = Math.sign(Vector3.TransformCoordinates(refreshWorld(upper).getTranslation(), Matrix.Invert(refreshWorld(body))).x) || 1;
-  const kept = chain.map(() => new Quaternion());
+  const laid = [...chain, ...fingers];
+  const kept = laid.map(() => new Quaternion());
   let written = false;
   // Put back before the clips play (a bone that the next clip leaves alone would keep it).
   let before: Observer<Scene> | null = null;
   const restore = () => {
-    if (written) chain.forEach((bone, i) => bone.rotationQuaternion!.copyFrom(kept[i]));
+    if (written) laid.forEach((bone, i) => bone.rotationQuaternion!.copyFrom(kept[i]));
     written = false;
   };
   const placed = (bone: TransformNode) => refreshWorld(bone).getTranslation();
@@ -497,13 +499,15 @@ function layArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: S
   const swing = (bone: TransformNode, from: Vector3, to: Vector3) => turnBone(bone, Quaternion.FromUnitVectorsToRef(from.normalizeToNew(), to.normalizeToNew(), new Quaternion()));
   return {
     upper, hand, index, pinky, middle, placed, out,
+    // From the shoulder to the wrist (world).
+    length: () => Vector3.Distance(placed(upper), placed(fore)) + Vector3.Distance(placed(fore), placed(hand)),
     // What was laid at the last image is taken off, and this one's pose kept.
     begin() {
       // (Added last, it is the first to put back: the other gestures then find what the clip and they had left.)
       before ??= scene.onBeforeAnimationsObservable.add(restore, undefined, true);
       // (No clip has played since the last image.)
       restore();
-      chain.forEach((bone, i) => kept[i].copyFrom((bone.rotationQuaternion ??= Quaternion.FromEulerVector(bone.rotation))));
+      laid.forEach((bone, i) => kept[i].copyFrom((bone.rotationQuaternion ??= Quaternion.FromEulerVector(bone.rotation))));
       written = true;
     },
     // The wrist goes to goal, w of the way; the elbow down, and that much outwards.
@@ -587,7 +591,28 @@ const CARRY: Carry = { at: [0.3, -0.4, 0.4], points: [-0.85, 0.3, 0.45], follows
 const CARRY_IN = 0.2;
 const CARRY_OUT = 0.1;
 // Standing as well as running, slowed, stunned or hit; not in the gestures of the whole body, nor in an emote.
-const CARRIES = /^(Idle_Loop$|Idle_No_Loop$|Jog|Walk|Sprint|Zombie_(Idle|Walk|Run)|Hit_(Chest|Head)$|Sword_Block$)/;
+export const CARRIES = /^(Idle_Loop$|Idle_No_Loop$|Jog|Walk|Sprint|Zombie_(Idle|Walk|Run)|Hit_(Chest|Head)$|Sword_Block$)/;
+
+// A frame at the middle of the shoulders, that turns with their mean and with only a share of each sway. arm: of the side
+// that counts as outwards; other: the other upper arm. The function it gives: once a frame, first: when it begins again.
+export function levelled(arm: { upper: TransformNode; out: number; placed(bone: TransformNode): Vector3 }, other: TransformNode, body: TransformNode, how: { follows: number; settles: number }) {
+  // Which way the shoulders go, on average (from the body).
+  const mean = new Vector3();
+  return (dt: number, first: boolean) => {
+    const own = refreshWorld(body);
+    const shoulder = arm.placed(arm.upper);
+    const middle = Vector3.Lerp(shoulder, arm.placed(other), 0.5);
+    const back = Matrix.Invert(own);
+    const shoulders = shoulder.subtract(middle);
+    shoulders.y = 0;
+    const now = Vector3.TransformNormal(shoulders.normalize(), back).normalize();
+    if (first) mean.copyFrom(now);
+    else Vector3.LerpToRef(mean, now, 1 - Math.exp(-how.settles * dt), mean);
+    const outwards = Vector3.TransformNormal(Vector3.Lerp(mean, now, how.follows), own).normalize();
+    const front = Vector3.Cross(outwards, Vector3.UpReadOnly).scaleInPlace(arm.out);
+    return { middle, back, aim: (x: number, y: number, z: number) => outwards.scale(x).addInPlaceFromFloats(0, y, 0).addInPlace(front.scale(z)) };
+  };
+}
 
 function carryArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode, how = CARRY) {
   const arm = layArm(scene, bones, side, body);
@@ -595,8 +620,7 @@ function carryArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side:
   if (!arm || !other) return null;
   const { out } = arm;
   let weight = 0;
-  // Which way his shoulders go, on average (from the body).
-  const mean = new Vector3();
+  const level = levelled(arm, other, body, how);
   // How the gun sits in the fist: once knocked out of it, it spins on its own.
   const held = new Quaternion();
   return {
@@ -606,20 +630,9 @@ function carryArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side:
       if (!(weight > 0)) return null;
       arm.begin();
       const w = eased(weight);
-      const own = refreshWorld(body);
-      const shoulder = arm.placed(arm.upper);
-      const middle = Vector3.Lerp(shoulder, arm.placed(other), 0.5);
-      const back = Matrix.Invert(own);
-      const shoulders = shoulder.subtract(middle);
-      shoulders.y = 0;
-      const now = Vector3.TransformNormal(shoulders.normalize(), back).normalize();
-      if (weight <= dt / CARRY_IN) mean.copyFrom(now);
-      else Vector3.LerpToRef(mean, now, 1 - Math.exp(-how.settles * dt), mean);
-      const outwards = Vector3.TransformNormal(Vector3.Lerp(mean, now, how.follows), own).normalize();
-      const front = Vector3.Cross(outwards, Vector3.UpReadOnly).scaleInPlace(out);
-      const aim = (x: number, y: number, z: number) => outwards.scale(x).addInPlaceFromFloats(0, y, 0).addInPlace(front.scale(z));
+      const { middle, back, aim } = level(dt, weight <= dt / CARRY_IN);
       // (Smaller in the back row of the lobby.)
-      const size = Vector3.TransformNormal(Vector3.UpReadOnly, own).length();
+      const size = Vector3.TransformNormal(Vector3.UpReadOnly, refreshWorld(body)).length();
       arm.reach(middle.add(aim(...how.at).scaleInPlace(size)), w, 0.8);
       // The wrist turns with the gun, held as it is at rest (its x goes from the barrel to the grip: down).
       if (on) held.copyFrom((gun.metadata as { unaimed(): Quaternion }).unaimed());
@@ -676,7 +689,7 @@ export function mountPickaxe(scene: Scene, holder: TransformNode, body: Transfor
 }
 
 // The turn (of the world) that takes a first way to another, and a second one, square to it, as near as it goes.
-function between(first: Vector3, second: Vector3, toFirst: Vector3, toSecond: Vector3): Quaternion {
+export function between(first: Vector3, second: Vector3, toFirst: Vector3, toSecond: Vector3): Quaternion {
   const frameOf = (a: Vector3, b: Vector3) => {
     const x = a.normalizeToNew();
     const y = b.subtract(x.scale(Vector3.Dot(b, x))).normalize();

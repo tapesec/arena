@@ -16,6 +16,8 @@ useArena(testArenaMap());
 const X = 0;
 const Z = 20;
 const LIFE = 10_000;
+// Right in front of her, towards the enemy.
+const NET_AIM: GroundAim = { angle: 0, at: { x: X, z: Z + 1.5 } };
 
 class World {
   events: CombatEvent[] = [];
@@ -117,7 +119,7 @@ describe("the Necromancer", () => {
   it("pushes the enemies ahead of the net without hurting them, and lets her allies through", () => {
     const ally = world.spawn("a", "gardien", 1, 2, 4);
     place(foe, 0, 4);
-    world.use(necromancer, "net", foe);
+    world.use(necromancer, "net", undefined, NET_AIM);
     world.run(3.8);
     assert.ok(foe.state.z > Z + 18, `pushed to ${foe.state.z - Z}`);
     assert.equal(lost(foe), 0);
@@ -130,7 +132,7 @@ describe("the Necromancer", () => {
     for (const gap of [0.4, 0.8, 1.2]) {
       necromancer.cooldowns.clear();
       place(foe, 0, gap);
-      world.use(necromancer, "net", foe);
+      world.use(necromancer, "net", undefined, NET_AIM);
       world.run(3.8);
       assert.ok(foe.state.z > Z + 18, `from ${gap} m: pushed to ${foe.state.z - Z}`);
       world.run(0.4);
@@ -150,20 +152,54 @@ describe("the Necromancer", () => {
     place(foe, 0, 4);
     world.use(foe, "firebolt", necromancer);
     assert.ok(foe.state.castAbility);
-    world.use(necromancer, "net", foe);
+    world.use(necromancer, "net", undefined, NET_AIM);
     world.run(1);
     assert.equal(foe.state.castAbility, "");
     near(aside.state.z, Z + 4, "beside it");
   });
 
-  it("has its net stopped by a pillar", () => {
+  it("raises the net where she aims, and has it walk straight on that way", () => {
+    place(foe, 0, 3);
+    const far = world.spawn("far", "pretre", 0, 8, 1);
+    world.use(necromancer, "net", undefined, { angle: Math.PI / 2, at: { x: X + 6, z: Z } });
+    world.run(2);
+    near(foe.state.z, Z + 3, "who stands aside");
+    assert.ok(far.state.x > X + 14, `pushed to ${far.state.x - X}`);
+    near(far.state.z, Z + 1, "straight on");
+  });
+
+  it("has its net stopped by a pillar in its middle", () => {
     const builder = world.spawn("b", "batisseur", 0, 8, 6, 0, ["pillar"]);
-    world.use(builder, "pillar", undefined, { angle: 0, at: { x: X + 2, z: Z + 6 } });
+    world.use(builder, "pillar", undefined, { angle: 0, at: { x: X, z: Z + 6 } });
     place(foe, -2, 10);
-    world.use(necromancer, "net", foe);
+    world.use(necromancer, "net", undefined, NET_AIM);
     world.run(3);
     assert.deepEqual(world.combat.walls.map((wall) => wall.half), [1]);
     near(foe.state.z, Z + 10, "the foe");
+  });
+
+  it("refuses a net that could not walk, and spends nothing", () => {
+    const builder = world.spawn("b", "batisseur", 0, 7, 3, 0, ["pillar"]);
+    world.use(builder, "pillar", undefined, { angle: 0, at: { x: X, z: Z + 3 } });
+    // Aimed beyond the pillar: it would be stretched against it.
+    world.use(necromancer, "net", undefined, { angle: 0, at: { x: X, z: Z + 8 } });
+    assert.deepEqual(world.errors, ["noRoom"]);
+    assert.equal(world.combat.walls.filter((wall) => wall.half < 1).length, 0);
+    assert.ok(necromancer.isReady("net", world.combat.now));
+    world.use(necromancer, "net", undefined, { angle: Math.PI, at: null });
+    assert.equal(world.combat.wallsFor(foe).filter((wall) => wall.half < 1).length, 1);
+  });
+
+  it("has its skeletons close up when a pillar catches an end of the net", () => {
+    const builder = world.spawn("b", "batisseur", 0, 8, 6, 0, ["pillar"]);
+    world.use(builder, "pillar", undefined, { angle: 0, at: { x: X + 4, z: Z + 6 } });
+    place(foe, -2, 8);
+    world.use(necromancer, "net", undefined, NET_AIM);
+    world.run(3);
+    const net = world.combat.wallsFor(foe).find((wall) => wall.half < 1)!;
+    const width = Math.hypot(net.x2 - net.x1, net.z2 - net.z1);
+    assert.ok(width >= 4 && width < 7.5, `${width} m wide`);
+    assert.ok(foe.state.z > Z + 14, `pushed to ${foe.state.z - Z}`);
   });
 
   it("raises a golem that catches up with its target, strikes it and slows it", () => {
@@ -235,7 +271,7 @@ describe("the Necromancer", () => {
 
   it("loses the golem and the net when she dies", () => {
     raise();
-    world.use(necromancer, "net", foe);
+    world.use(necromancer, "net", undefined, NET_AIM);
     world.combat.fell("n");
     world.run(0.1);
     assert.equal(golem(), undefined);

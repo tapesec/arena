@@ -53,7 +53,7 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   // The Builder's pickaxe (the rest of his works, and the bell and the dead of the Necromancer, are heard where they are drawn:
   // see worksFx.ts and graveFx.ts).
   thrownPickaxe: { cast: [{ sound: "piocheVole", delay: 0.3, volume: 0.9 }], impact: [{ sound: "piocheFrappe", delay: 0.3 }, { sound: "piocheVole", delay: 0.4, volume: 0.5, rate: 1.1 }] },
-  blight: { cast: [{ sound: "papillons", delay: 0.1 }] },
+  blight: { cast: [{ sound: "mouches", delay: 0.05, volume: 1.6 }] },
   mirrorImage: { cast: [{ sound: "spellFantasy1", rate: 1.2 }] },
   mirrorReturn: { cast: [{ sound: "spellFantasy1", rate: 1.5 }] },
   toad: { impact: [{ sound: "spellFantasy2", rate: 1.3 }] },

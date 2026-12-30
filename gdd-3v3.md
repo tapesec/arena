@@ -527,7 +527,7 @@ pendue au bout du manche.
 
 | Compétence | Effet | Règles | Recharge |
 |---|---|---|---|
-| **Filet** | Deux squelettes avancent vers la cible, un filet tendu entre eux : il pousse les ennemis | 8 m de large, 4 s, 5 m/s. On ne peut pas frapper les squelettes : on contourne, on passe par-dessus (bond, téléportation), ou un Mur de glace ou un pilier l'arrête | 12 s |
+| **Filet** | Visé et posé comme le Mur de glace (de 1,5 à 10 m, 4 m au toucher), puis les deux squelettes marchent **tout droit**, le filet tendu entre eux : il pousse les ennemis (demande du concepteur, 2026-12-30) | 8 m de large, 4 s, 5 m/s. On ne peut pas frapper les squelettes : on contourne, on passe par-dessus (bond, téléportation), ou un Mur de glace ou un pilier l'arrête | 12 s |
 | **Golem** | Fonce sur la cible, bloque le passage aux ennemis (pas aux alliés), 30 dégâts et ralentissement bref | 450 PV, un seul à la fois, jusqu'à sa mort ; peut être soigné. Cible morte : celle du Nécromancien, sinon l'ennemi le plus proche du Golem. Rappuyer l'envoie sur une autre cible, sans recharge | 15 s après sa mort |
 | **Flétrissure** | 240 dégâts magiques en 8 s | Instantanée, 25 m, une par cible ; relancée, elle repart de zéro | 2 s |
 | **Effroi** | La cible fuit 3 s sans contrôle | 1,5 s d'incantation, 20 m. Les dégâts ne le brisent pas. Suit la règle des contrôles répétés | 15 s |
@@ -545,8 +545,8 @@ pendue au bout du manche.
 - **Choix faits en codant** (les trois premiers validés par le concepteur le 2026-12-30 : chute imparable, troisième pilier, dynamite sur tous les piliers à 4 m ; les autres proposés) : la chute d'un pilier ne s'esquive, ne se bloque et ne se pare pas, on sort de l'ombre. L'explosion de la dynamite est arrêtée
   par une ombrelle tournée vers elle (250 renvoyés) et par un pilier debout, pas par la Garde ; perdue après 15 s, elle se recharge aussi. Pioche lancée : l'ombrelle la
   pare, la Garde non ; pas d'Abattre avant son retour. Coup du Golem : un coup de mêlée, arrêté par la Garde et l'ombrelle. Le Golem empêche d'avancer mais ne pousse
-  personne, et arrête une Charge dont il n'est pas la cible. Filet et Golem se lancent à 25 m, sans incantation ; le filet va tout droit, coupe l'incantation de qui il pousse, et tombe
-  si quelqu'un est coincé contre un mur. Effroi : magique, le Cri de ralliement en protège ; il fait tomber ombrelle et Rempart.
+  personne, et arrête une Charge dont il n'est pas la cible. Le Golem se lance à 25 m, le Filet se vise ; tous deux sans incantation. Le filet va tout droit, coupe l'incantation de qui il pousse,
+  et passe quand quelqu'un est coincé contre un mur. Effroi : magique, le Cri de ralliement en protège ; il fait tomber ombrelle et Rempart.
 - **Nouveau dans le code** : obstacles temporaires qui coupent la vue, charges d'une compétence, corps qui bloquent, obstacle mobile, soin d'une invocation, fuite forcée.
 
 ## Choisir ses compétences (2026-12-29)
@@ -730,7 +730,7 @@ Elles priment sur ce qui est marqué « proposé » plus haut.
   - Contrat : ne compte que la vie vraiment perdue (pas ce qu'un bouclier absorbe) ; s'efface si le Nightrunner meurt ; ne se pose pas sur une invocation.
   - Contre l'Ombrelle : la rafale de billes donne un seul Éclat et ses rayons aucun, chaque bille parée repart avec ses 40 dégâts, Plein midi un seul en tout ; un rayon renvoyé casse son miroir.
 - **Dynamite** : posée à 8 m au plus, perdue après 15 s sans explosion ; la recharge part à l'explosion.
-- **Filet** : 8 m de large ; contre un mur ou une Faille, il s'arrête et tombe.
+- **Filet** : 8 m de large. Un bout accroché par un mur, un pilier ou une Faille lâche : les squelettes se resserrent sur la partie qui passe. Il ne tombe que si moins de la moitié peut avancer (avant le 2026-12-30, il tombait au premier contact, d'où des arrêts immédiats). Un ennemi coincé contre un mur ne l'arrête plus : le filet passe. Visé là où il ne pourrait pas avancer d'un mètre (contre un mur, un Mur de glace, un pilier, une Faille, ou sur moins de 2 m de large), il est refusé sans recharge et l'aperçu est rouge (`netPlace` dans `iceWalls.ts`, partagé par le serveur, l'aperçu et les bots).
 
 ## Ciblage (2026-12-16)
 

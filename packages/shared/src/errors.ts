@@ -39,6 +39,8 @@ export type GameErrorCode =
   // The Builder: none of his pillars beside him (Topple); his pickaxe is not back.
   | "needPillar"
   | "weaponAway"
+  // The Necromancer: her net could not walk from there.
+  | "noRoom"
   // A cloud of smoke hides the target.
   | "smoke"
   // Combo : ne part que juste après une autre technique (son identifiant est envoyé avec le code).
