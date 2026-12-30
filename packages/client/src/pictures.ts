@@ -1,4 +1,4 @@
-import { getClass, SKIRMISH_CLASSES, skirmishClasses, starterAbilities } from "@arena/shared";
+import { getClass, SKIRMISH_CLASSES, skirmishCatalogue, skirmishClasses } from "@arena/shared";
 import { assetUrl } from "./assets";
 
 // The pictures of the game, made for it: public/pictures/, out of git like the models and the sounds, and published with
@@ -28,7 +28,7 @@ const facePath = (classId: string, camp: number) => `pictures/faces/${classId}-$
 const fighterPath = (classId: string, camp: number) => `pictures/fighters/${classId}-${camp}.webp`;
 const abilityPath = (id: string) => `pictures/abilities/${id}.webp`;
 const PAINTED_CLASSES = new Set<string>(SKIRMISH_CLASSES);
-const PAINTED_ABILITIES = new Set(["attack", "spellAttack", ...[0, 1].flatMap((camp) => skirmishClasses(camp).flatMap((id) => starterAbilities(id, camp)))]);
+const PAINTED_ABILITIES = new Set(["attack", "spellAttack", ...[0, 1].flatMap((camp) => skirmishClasses(camp).flatMap((id) => skirmishCatalogue(id, camp)))]);
 
 // Lobby: the painted backdrop of each camp, and the material of its plates.
 const LOBBY = ["dawn", "dusk", "nacre", "obsidian"] as const;

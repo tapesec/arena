@@ -104,7 +104,8 @@ Lire d'abord `direction-artistique-sorts.md`.
 | `game/characterAssets.ts` | le geste de chaque compétence (`CLASS_ANIMATIONS`) ; calage dans `animation-lab.html`, enregistré dans `animationTuning.json` |
 | `game/abilityAnimations.ts` | l'état laissé par un nouveau type d'effet |
 | `game/hudFrames.ts` | le nombre affiché sur l'icône d'un état qui se compte |
-| `icons/<compétence>.svg`, `icons/SOURCES.txt`, `effectIconMap.ts` | icône de game-icons.net, en `currentColor`, source notée |
+| `icons/<compétence>.svg`, `icons/SOURCES.txt`, `effectIconMap.ts` | icône de game-icons.net, en `currentColor`, source notée (icônes d'état, barre d'incantation au-dessus des têtes) |
+| `public/pictures/abilities/<compétence>.webp`, `scripts/pack-interface.mjs` | icône peinte (bouton, salon, annonce d'élimination, récapitulatif de mort) : `illustrations.md`, « Icônes des compétences ». Demandée pour **toute** compétence du catalogue (`pictures.ts`) : sans son fichier, la case est vide |
 | `i18n/content.en.ts`, `fr.ts`, `en.ts` | textes anglais des compétences et des états, refus, mots flottants (le français des compétences est dans `shared`) |
 | `game/GameAudio.ts`, `commonSounds.ts` (`MELEE_ABILITIES`), `codeSounds.ts` | sons ; réglés dans `animation-lab.html`, puis `node scripts/build-sounds.mjs --tuned` |
 | `public/pictures/cards/<classe>-<camp>.webp` et `-buste.webp` | portraits du salon (432×592 et 300×354) |

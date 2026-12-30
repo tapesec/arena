@@ -45,8 +45,11 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      Ces fichiers et leurs sources (`assets-source/`) sont hors git, sur ce Mac seulement ; `npm run assets:push` n'a pas été lancé.
    - Sons : `build-sounds.mjs --only=<groupe>` fabrique un groupe seul, `--tuned` les sons des compétences. Un son qui n'est ni dans un groupe ni réglé s'ajoute à `soundCatalog.json`, avec sa copie dans `public/dev-sounds` pour le jeu en développement.
    - Reste ouvert : vrai téléphone jamais essayé ; la page de réglage des animations ne montre pas le swing.
-   - **Ensuite** : décider si les deux traits de l'Arcaniste ensemble sont trop forts (69 % entre bots) ;
-     icônes peintes et effets définitifs des 20 (repli actuel : dessin teinté) ; équilibrage, trio de stuns du Gardien en premier.
+   - **Icônes peintes des 20 : FAITES le 2026-12-30, à valider par le concepteur** (vues dans le salon pour le Gardien, à 48 px pour toutes). Recette et prompt : `illustrations.md`, « Icônes des compétences ». Sources :
+     `~/devProject/tripo-out/interface-3v3/icones-2026-12-30/`. **À publier à la mise en ligne** avec les autres assets : 20 fichiers `pictures/abilities/`, sinon icônes vides en ligne.
+   - Décidé par le concepteur le 2026-12-30 : les deux traits de l'Arcaniste ensemble ne sont pas trop forts, on n'y touche pas.
+   - Effets : 18 des 20 ont le leur. La Riposte (coup de mêlée commun, armes éjectées) et le Renouveau (traînée verte commune aux soins) n'ont pas d'effet propre : à demander au concepteur s'il en veut un.
+   - **Ensuite** : équilibrage, trio de stuns du Gardien en premier.
    - Maquette : `~/devProject/tripo-out/interface-3v3/choix-competences-2026-12-29/`.
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
 4. **Bâtisseur** (Aube seulement) et **Nécromancien** (Crépuscule seulement), livrés ensemble.

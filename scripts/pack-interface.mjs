@@ -20,6 +20,16 @@ const ABILITIES = [
   "attack", "batSwarm", "bite", "bloodMoon", "charge", "fireElementals", "firebolt", "frostNova", "guard", "heal", "holyShockwave",
   "iceWall", "lacerate", "lightStep", "parasol", "powerStrike", "shieldBash", "smite", "soar", "spellAttack", "sunstroke", "thrust",
 ];
+// Painted four to a picture (two by two, a white line between them), cut here.
+const SHEETS = "icones-2026-12-30";
+const ON_SHEETS = {
+  "planche-gardien": ["riposte", "batteringRam", "rift", "idol"],
+  "planche-pretre": ["divineShield", "lightPillar", "faithCall", "renew"],
+  "planche-arcaniste": ["frostbolt", "mirrorImage", "bubble", "toad"],
+  "planche-lame-crepuscule": ["stalk", "bloodPact", "openWound", "bloodCall"],
+  "planche-lame-aube": ["thrownParasol", "backlight", "plantedParasol", "daybreak"],
+};
+const ICON_SIZE = 168;
 
 const LOBBY = { dawn: "fond-aube", dusk: "fond-crepuscule", nacre: "nacre", obsidian: "obsidian" };
 
@@ -39,3 +49,17 @@ for (const [classId, { face, size: sizes }] of Object.entries(FIGHTERS)) {
 for (const [name, picture] of Object.entries(LOBBY)) copyFileSync(path.join(FROM, `${picture}.webp`), path.join(TO, "lobby", `${name}.webp`));
 copyFileSync(path.join(FROM, "accueil-affiche.webp"), path.join(TO, "home/fight.webp"));
 for (const id of ABILITIES) copyFileSync(path.join(FROM, `i-${id}.webp`), path.join(TO, "abilities", `${id}.webp`));
+for (const [sheet, ids] of Object.entries(ON_SHEETS)) {
+  const picture = path.join(FROM, SHEETS, `${sheet}.png`);
+  const { width } = await sharp(picture).metadata();
+  // (Past the white line and the soft edge along it.)
+  const margin = Math.round(width / 85);
+  const size = width / 2 - 2 * margin;
+  for (const [i, id] of ids.entries()) {
+    await sharp(picture)
+      .extract({ left: (i % 2) * (width / 2) + margin, top: Math.floor(i / 2) * (width / 2) + margin, width: size, height: size })
+      .resize(ICON_SIZE)
+      .webp({ quality: 86 })
+      .toFile(path.join(TO, "abilities", `${id}.webp`));
+  }
+}

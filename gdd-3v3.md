@@ -569,12 +569,12 @@ l'équilibrage et les recharges. Tous les ralentissements sont de 40 %.
   47 %). Victoires du Crépuscule : Gardien à trois stuns 38 % (44 % avec le bélier à 13 m, 450 manches, contre 35 % à 8 m le même jour), avec Riposte à la place du Coup puissant 35 % ; Prêtre Soin, Châtiment, Renouveau, Bouclier 57 %, sans Soin ni Châtiment 48 % (61 % sur 150 manches après
   retouche de ses bots, à remesurer) ;
   Arcaniste **avec les deux traits (sans Mur de glace) 69 %**, Trait de givre à la place de la Boule de feu 23 %. À lire avec prudence : les bots jouent mal certaines compétences, et un joueur se
-  sert mieux du Mur. À surveiller : les deux traits ensemble.
+  sert mieux du Mur. Les deux traits ensemble ne sont pas trop forts : on n'y touche pas (décidé par le concepteur le 2026-12-30).
 
 ### Nouvelles compétences des classes actuelles (2026-12-29)
 
 Liste validée par le concepteur : **quatre de plus par classe**, soit huit pour quatre cases. Chiffres provisoires. « Codée » : au catalogue du jeu
-depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs à faire.
+depuis le 2026-12-29, avec ces chiffres ; icônes peintes le 2026-12-30.
 
 | Classe | Compétence | Effet | Recharge |
 |---|---|---|---|
