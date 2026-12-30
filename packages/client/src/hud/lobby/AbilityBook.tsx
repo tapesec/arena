@@ -37,14 +37,15 @@ export function AbilityBook({ camp, box, catalogue, bar, picked, recharge, onPic
     return () => window.removeEventListener("keydown", close);
   }, [onClose]);
   // (Said, not forbidden.)
-  const idle = idleAbilities(bar);
+  const { bleed, glint } = idleAbilities(bar);
+  const idle = bleed.length ? bleed : glint;
   return (
     <Plate kind="panel" camp={camp} box={box} className="lb-book">
       <div className="lb-book-head">
         <h2 className="lb-title">{t("skirmish.book")}</h2>
         {idle.length > 0 && (
           <p className="lb-book-idle" role="status">
-            {t("skirmish.idle", { abilities: idle.map(abilityName).join(", ") })}
+            {t(bleed.length ? "skirmish.idleBleed" : "skirmish.idleGlint", { abilities: idle.map(abilityName).join(", ") })}
           </p>
         )}
         {onReset && (

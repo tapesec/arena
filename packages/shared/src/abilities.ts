@@ -47,6 +47,15 @@ export type AbilityEffect =
   | { type: "spendGlints"; amount: number; blind: number }
   // Once the caster's leap has landed, the enemies within radius meters are slowed.
   | { type: "landingSnare"; radius: number; slow: number; duration: number }
+  // Her umbrella flies straight ahead, where she aims, length meters at speed m/s (less against an obstacle), then comes
+  // back to her: amount damage to each enemy within radius meters of its way, once going and once coming back, and one
+  // Glint for each caught in the act (as by "punish"). See umbrellas.ts.
+  | { type: "boomerang"; amount: number; length: number; radius: number; speed: number }
+  // An umbrella planted where she stands, for duration seconds: the enemy projectiles that come into the zone (radius
+  // meters) from outside are lost at its edge.
+  | { type: "shelter"; radius: number; duration: number }
+  // Spends all the caster's Glints: amount life back for each.
+  | { type: "healGlints"; amount: number }
   | { type: "heal"; amount: number }
   // Soin réparti entre les personnes touchées au prorata des points de vie qui leur manquent (le surplus est perdu).
   | { type: "splitHeal"; amount: number }
@@ -194,12 +203,12 @@ export interface AbilityDef {
   // gives more. cooldown: its cooldown is multiplied by this; quicken: the caster's next spell with a cast is instant for that
   // long (s); snare: the one stopped is slowed that long (s). (Thrust and Bat Swarm have rules of their own.)
   timely?: { against: "cast" | "charge"; cooldown?: number; quicken?: number; snare?: number };
-  // Aimed by the player (the Ice Wall): a point on the ground chosen before casting (held thumb on mobile, a click on
+  // Aimed by the player (the Ice Wall, the Rift, the Thrown Parasol): a point on the ground chosen before casting (held thumb on mobile, a click on
   // desktop), sent with the ability; without one, straight ahead at its usual distance.
   aimed?: boolean;
   // Only on a target bleeding from the caster (Bite).
   needsBleed?: boolean;
-  // Only with a Glint at least (Sunstroke).
+  // Only with a Glint at least (Sunstroke, Daybreak).
   needsGlint?: boolean;
   // Needs the weapon in hand: refused while disarmed (melee techniques are too).
   weapon?: boolean;
@@ -1195,6 +1204,58 @@ const list: AbilityDef[] = [
       { type: "landingSnare", radius: 4, slow: 0.4, duration: 2.5 },
     ],
   },
+  // The four more of her catalogue (2026-12-30, gdd-3v3.md).
+  {
+    id: "thrownParasol",
+    name: "Ombrelle lancée",
+    description:
+      "Votre ombrelle part tout droit sur 12 m, puis revient vers vous : 120 dégâts à chaque passage. Vous gagnez un Éclat par ennemi pris pendant qu'il incante, ou juste après avoir frappé ou lancé un sort.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 8,
+    target: "self",
+    weapon: true,
+    aimed: true,
+    release: 0.25,
+    effects: [{ type: "boomerang", amount: 120, length: 12, radius: 1.2, speed: 18 }],
+  },
+  {
+    id: "backlight",
+    name: "Contre-jour",
+    description: "Un éclair éblouit un ennemi, à 10 m au plus : pendant 2 s, il ne peut ni frapper ni lancer de sort, mais peut bouger. Coupe son incantation ou sa Charge.",
+    castTime: 0,
+    nature: "magic",
+    range: 10,
+    cooldown: 12,
+    target: "enemy",
+    effects: [{ type: "pacify", duration: 2 }],
+  },
+  {
+    id: "plantedParasol",
+    name: "Ombrelle plantée",
+    description:
+      "Plante une ombrelle à vos pieds pendant 4 s : elle arrête les projectiles ennemis qui entrent dans un cercle de 4 m autour d'elle. Un ennemi entré dans le cercle peut y tirer, et les sorts qui ne volent pas passent.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 15,
+    target: "self",
+    weapon: true,
+    effects: [{ type: "shelter", radius: 4, duration: 4 }],
+  },
+  {
+    id: "daybreak",
+    name: "Aurore",
+    description: "Dépense tous vos Éclats : 100 points de vie rendus pour chacun.",
+    castTime: 0,
+    nature: "magic",
+    range: 0,
+    cooldown: 8,
+    target: "self",
+    needsGlint: true,
+    effects: [{ type: "healGlints", amount: 100 }],
+  },
   {
     id: "rage",
     ultimate: true,
@@ -1394,6 +1455,11 @@ export function spendGlintsOf(ability: AbilityDef | undefined): Extract<AbilityE
   return ability?.effects.find((effect) => effect.type === "spendGlints");
 }
 
+// What Daybreak gives back for each.
+export function healGlintsOf(ability: AbilityDef | undefined): Extract<AbilityEffect, { type: "healGlints" }> | undefined {
+  return ability?.effects.find((effect) => effect.type === "healGlints");
+}
+
 // Leap of an ability, if it has one.
 export function leapOf(ability: AbilityDef | undefined): Leap | undefined {
   return ability?.effects.find((effect): effect is Leap => effect.type === "leap");
@@ -1468,6 +1534,22 @@ export function needsFreeFeet(ability: AbilityDef): boolean {
 // none of the first has an ability that never goes off.
 export function opensBleeds(ability: AbilityDef | undefined): boolean {
   return !!ability?.effects.some((effect) => effect.type === "bleed" || effect.type === "batSwarm");
+}
+
+// The same for the Glints of the Dawn Blade (AbilityDef.needsGlint).
+export function givesGlints(ability: AbilityDef | undefined): boolean {
+  return !!ability?.effects.some((effect) => effect.type === "punish" || effect.type === "parasol" || effect.type === "boomerang");
+}
+
+type Boomerang = Extract<AbilityEffect, { type: "boomerang" }>;
+type Shelter = Extract<AbilityEffect, { type: "shelter" }>;
+
+export function boomerangOf(ability: AbilityDef | undefined): Boomerang | undefined {
+  return ability?.effects.find((effect): effect is Boomerang => effect.type === "boomerang");
+}
+
+export function shelterOf(ability: AbilityDef | undefined): Shelter | undefined {
+  return ability?.effects.find((effect): effect is Shelter => effect.type === "shelter");
 }
 
 // Spell with a cast time: the fervour of Smite makes the next one instant.

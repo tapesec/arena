@@ -115,6 +115,8 @@ export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ran
       else if (effect.type === "drinkBleeds") damage += effect.amount * 2;
       // (About two Glints to spend each time.)
       else if (effect.type === "spendGlints") damage += effect.amount * 2;
+      // (One of its two ways lands, or both.)
+      else if (effect.type === "boomerang") damage += effect.amount * 1.5;
       else if (effect.type === "strikes") damage += effect.amount * effect.count;
       else if (effect.type === "charge" || effect.type === "eruption") damage += effect.damage;
     }

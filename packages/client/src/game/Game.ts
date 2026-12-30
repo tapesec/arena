@@ -56,6 +56,9 @@ import {
   iceWallOf,
   riftLine,
   riftOf,
+  boomerangOf,
+  umbrellaReach,
+  type UmbrellaThrown,
   isIncapacitated,
   type GroundAim,
   type WallLine,
@@ -139,6 +142,7 @@ const INFO_LABELS: Partial<Record<CombatEvent["kind"], TextKey>> = {
   blocked: "float.blocked",
   evaded: "float.evaded",
   parried: "float.parried",
+  sheltered: "float.sheltered",
   absorbed: "float.absorbed",
   intercepted: "float.intercepted",
   reflected: "float.reflected",
@@ -1045,6 +1049,10 @@ export class Game {
       if (event.kind === "damage" || event.kind === "absorbed") this.spellEffects.fireball.onHit(event.abilityId, this.players.get(event.sourceId), this.players.get(event.targetId));
       if (event.kind === "parried") this.spellEffects.fireball.onParried(event.abilityId, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.dawn.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
+      if (event.kind === "sheltered") {
+        const [shooter, target] = [this.players.get(event.sourceId), this.players.get(event.targetId)];
+        if (shooter && target) this.spellEffects.sheltered(event.abilityId, shooter, target);
+      }
       this.playReaction(event);
       this.spellEffects.arcane.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       // A Divine Shield bursts once used up.
@@ -1073,6 +1081,9 @@ export class Game {
         const target = this.players.get(event.targetId);
         if (target) this.spellEffects.revived(event.abilityId, target.root);
       }
+    });
+    this.room.onMessage("umbrella", (message: UmbrellaThrown) => {
+      if (!behindLoading()) this.spellEffects.dawn.onThrown(message, this.players.get(message.casterId));
     });
     this.room.onMessage("kill", (event: KillEvent) => {
       if (behindLoading()) return;
@@ -1107,7 +1118,7 @@ export class Game {
         const target = this.players.get(event.targetId);
         if (!shooter || !target) return;
         const hand = shooter.playShot(target);
-        this.spellEffects.basicBolt(shooter.state.classId, hand, target.root, shooter.camp);
+        this.spellEffects.basicBolt(shooter.state.classId, hand, target.root, shooter.camp, shooter.sessionId);
         this.gameAudio.onShot(shooter);
         return;
       }
@@ -1115,7 +1126,7 @@ export class Game {
       if (event.abilityId === "elementalBolt") {
         const shooter = this.players.get(event.casterId);
         const target = this.players.get(event.targetId);
-        if (shooter && target) this.spellEffects.basicBolt("flamme", () => shooter.elementalMouth, target.root, shooter.camp);
+        if (shooter && target) this.spellEffects.basicBolt("flamme", () => shooter.elementalMouth, target.root, shooter.camp, shooter.sessionId);
         return;
       }
       this.players.get(event.casterId)?.playAbility(event.abilityId);
@@ -1581,9 +1592,10 @@ export class Game {
     if (!self?.isAlive || aiming.stage !== this.aimStage()) return this.cancelAim();
     const wall = iceWallOf(getAbility(aiming.abilityId));
     const rift = riftOf(getAbility(aiming.abilityId));
-    if (!wall && !rift) return this.cancelAim();
+    const thrown = boomerangOf(getAbility(aiming.abilityId));
+    if (!wall && !rift && !thrown) return this.cancelAim();
     const from = self.root.position;
-    // (A rift always runs from the feet: only its direction is aimed.)
+    // (A rift, or an umbrella thrown, always goes from the feet: only its direction is aimed.)
     const reach = wall?.reach ?? { min: 0, max: 1, usual: 1 };
     let distance = reach.usual;
     if (!aiming.touch) {
@@ -1610,15 +1622,17 @@ export class Game {
     const heightAt = (x: number, z: number) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z);
     trace.at.set(aiming.at.x, heightAt(aiming.at.x, aiming.at.z), aiming.at.z);
     trace.angle = aiming.angle;
-    trace.rift = !!rift;
-    if (rift) {
-      const line = riftLine(from, aiming.angle, rift, (at) => hasLineOfSight(from, at));
+    trace.rift = !!rift || !!thrown;
+    if (rift || thrown) {
+      const clear = (at: { x: number; z: number }) => hasLineOfSight(from, at);
+      const reach = thrown ? umbrellaReach(from, aiming.angle, thrown.length, clear) : 0;
+      const line = rift ? riftLine(from, aiming.angle, rift, clear) : { x1: from.x, z1: from.z, x2: from.x + Math.sin(aiming.angle) * reach, z2: from.z + Math.cos(aiming.angle) * reach };
       const middle = { x: (line.x1 + line.x2) / 2, z: (line.z1 + line.z2) / 2 };
       trace.at.set(middle.x, heightAt(middle.x, middle.z), middle.z);
       // (The zone's length runs a quarter turn from its angle.)
       trace.angle = aiming.angle - Math.PI / 2;
       trace.length = Math.hypot(line.x2 - line.x1, line.z2 - line.z1);
-      trace.thickness = rift.thickness;
+      trace.thickness = rift ? rift.thickness : thrown!.radius * 2;
     } else if (wall) {
       trace.length = wall.length;
       trace.thickness = wall.thickness;
@@ -1838,6 +1852,7 @@ export class Game {
     this.spellEffects.melee.update(dt, this.players.values());
     this.spellEffects.guard.update(dt, this.players.values());
     this.spellEffects.blood.update(dt, this.players.values());
+    this.spellEffects.dawn.sync(this.matchState.shelters);
     this.spellEffects.dawn.update(dt, this.players.values());
     this.spellEffects.arcane.update(dt, this.players.values());
     // Les effets d'état réglés d'abord : ils décident si les particules d'état du code sont jouées.

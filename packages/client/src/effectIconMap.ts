@@ -42,6 +42,8 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   bloodMoon: "bloodMoon",
   glint: "sunstroke",
   parasol: "parasol",
+  pacified: "backlight",
+  immunePacified: "backlight",
   poisoned: "poisonBlade",
   gangrene: "gangrene",
   openWound: "openWound",
@@ -56,5 +58,4 @@ export const OWN: Partial<Record<EffectKind, { icon: string; color: string }>> =
   immuneRoot: { icon: "root", color: "#7fd0ff" },
   snare: { icon: "snare", color: "#9fd27a" },
   blinded: { icon: "blinded", color: "#ffe066" },
-  pacified: { icon: "pacified", color: "#ffe066" },
 };

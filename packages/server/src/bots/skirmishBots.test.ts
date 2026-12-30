@@ -336,4 +336,76 @@ describe("3v3 bots: human errors", () => {
     assert.ok(used.includes("bloodCall"), used.join(" "));
     assert.equal(priest.state.castAbility, "");
   });
+
+  // A Dawn Blade alone with these fighters, at her best.
+  const dawnBlade = (t: { after(run: () => void): void }, bar: string[], ...others: Parameters<typeof fight>[0]) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    return fight([{ classId: "lame", team: 0, x: 0, z: 0, bar }, ...others]);
+  };
+
+  it("a Dawn Blade throws her umbrella down the line that strikes the most, never through a toad", (t) => {
+    const bar = ["thrownParasol", "sunstroke", "backlight", "soar"];
+    const { bot, all, run } = dawnBlade(t, bar, { classId: "gardien", team: 1, x: 7, z: 0 }, { classId: "pretre", team: 1, x: 0, z: 5 }, { classId: "arcaniste", team: 1, x: 0, z: 9 });
+    bot.reading = { ...calm, focus: "p1" };
+    run(1.2);
+    const lost = all.map((p) => p.state.maxHp - p.state.hp);
+    assert.ok(lost[2] >= 120 && lost[3] >= 120, lost.join(" "));
+
+    const other = dawnBlade(t, bar, { classId: "gardien", team: 1, x: 0, z: 9 }, { classId: "pretre", team: 1, x: 0, z: 6 });
+    other.bot.reading = { ...calm, focus: "p1" };
+    addEffect(other.all[2], "toad", 6, "p0");
+    other.run(0.8);
+    assert.ok(!other.used.includes("thrownParasol"), other.used.join(" "));
+
+    const bats = dawnBlade(t, bar, { classId: "pretre", team: 1, x: 0, z: 9 }, { classId: "lame", team: 1, x: 0, z: 5 });
+    bats.bot.reading = { ...calm, focus: "p1" };
+    addEffect(bats.all[2], "batSwarm", 6, "p2");
+    bats.run(0.8);
+    assert.ok(!bats.used.includes("thrownParasol"), bats.used.join(" "));
+  });
+
+  it("a Dawn Blade dazzles whoever casts within her reach", (t) => {
+    const { bot, all: [, priest], run, combat, used } = dawnBlade(t, ["thrust", "parasol", "sunstroke", "backlight"], { classId: "pretre", team: 1, x: 0, z: 9, life: 0.5 });
+    bot.reading = { ...calm, focus: "p1" };
+    combat.useAbility("p1", "heal");
+    run(1.2);
+    assert.ok(used.includes("backlight"), used.join(" "));
+    assert.equal(priest.state.castAbility, "");
+  });
+
+  it("a Dawn Blade parries the spell meant for her rather than dazzle its author", (t) => {
+    const { bot, run, combat, used } = dawnBlade(t, ["thrust", "parasol", "sunstroke", "backlight"], { classId: "arcaniste", team: 1, x: 0, z: 9 });
+    bot.reading = calm;
+    combat.setTarget("p1", "p0");
+    combat.useAbility("p1", "firebolt");
+    run(2);
+    assert.ok(used.includes("parasol") && !used.includes("backlight"), used.join(" "));
+  });
+
+  it("a Dawn Blade plants her umbrella when an ally near her is shot at from outside, not from inside", (t) => {
+    const planted = (z: number) => {
+      const { bot, all: [, , mage], run, combat, used } = dawnBlade(t, ["thrust", "parasol", "sunstroke", "plantedParasol"], { classId: "pretre", team: 0, x: 2, z: 0, life: 0.5 }, { classId: "arcaniste", team: 1, x: 0, z });
+      bot.reading = { ...calm, offense: 0 };
+      combat.setTarget(mage.id, "p1");
+      mage.state.attacking = true;
+      run(0.8);
+      return used.includes("plantedParasol");
+    };
+    assert.ok(planted(12));
+    assert.ok(!planted(4));
+  });
+
+  it("a Dawn Blade keeps her Glints for Sunstroke, but takes them as life once low", (t) => {
+    const healed = (life: number) => {
+      const { bot, all: [blade], run, used } = dawnBlade(t, ["thrust", "parasol", "sunstroke", "daybreak"], { classId: "gardien", team: 1, x: 0, z: 18 });
+      bot.reading = calm;
+      blade.state.hp = Math.round(blade.state.maxHp * life);
+      addEffect(blade, "glint", 12, blade.id, { value: 2 });
+      run(0.6);
+      return used.includes("daybreak");
+    };
+    assert.ok(healed(0.3));
+    assert.ok(!healed(0.7));
+  });
 });

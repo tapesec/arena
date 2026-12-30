@@ -5,7 +5,7 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
-import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, chargeRun, distance, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, iceWallLine, riftLine, riftOf, idolOf, iceWallOf, spendGlintsOf, spellRange, wallBlocks, type Position } from "@arena/shared";
+import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, hasLineOfSight, healGlintsOf, iceWallLine, riftLine, riftOf, idolOf, iceWallOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, wallBlocks, type Position } from "@arena/shared";
 import { CHARGE_STOP_DISTANCE, type CombatSystem } from "../CombatSystem";
 import { isImage, type PlayerRuntime } from "../PlayerRuntime";
 import { idolSpot } from "../combat/Summons";
@@ -125,6 +125,16 @@ const SUNSTROKE = spendGlintsOf(getAbility("sunstroke"))?.amount ?? 170;
 const THRUST_REACH = getAbility("thrust")?.range ?? 5;
 const SOAR_REACH = { min: 6, max: getAbility("soar")?.range ?? 12 };
 const PARRY_CAST = 1.1;
+// Her other abilities: the Thrown Parasol at those a little closer than it goes (its two ways then strike), a few
+// directions tried; the Backlight's reach; the Planted Parasol for whoever stands well within its zone, against shooters
+// further than that; Daybreak under this share of her life, when Sunstroke could use the Glints.
+const THROW = boomerangOf(getAbility("thrownParasol"))!;
+const THROW_REACH = THROW.length - 1.5;
+const BACKLIGHT_REACH = getAbility("backlight")?.range ?? 10;
+const SHELTER = shelterOf(getAbility("plantedParasol"))!.radius;
+const SHELTERED = SHELTER - 1;
+const DAYBREAK = healGlintsOf(getAbility("daybreak"))?.amount ?? 100;
+const DAYBREAK_LIFE = 0.4;
 // Ice Wall: its shape, and the melee enemies it is raised against: between this many meters of the ally they run at
 // (closer, at blows, the wall raised between them parts them; further, there is time).
 const ICE_WALL = iceWallOf(getAbility("iceWall"))!;
@@ -238,7 +248,8 @@ export function createSkirmishBrain(player: PlayerRuntime, combat: CombatSystem,
   if (player.classDef.id === "pretre") return new SkirmishPretre(player, combat, pathfinder);
   if (player.classDef.id === "arcaniste") return new SkirmishArcaniste(player, combat, pathfinder);
   // (Each camp has its own Blade: known by its bar.)
-  if (player.classDef.abilities.includes("thrust")) return new SkirmishDawnLame(player, combat, pathfinder);
+  const dawn = skirmishCatalogue("lame", 0);
+  if (player.classDef.id === "lame" && player.classDef.abilities.some((id) => dawn.includes(id))) return new SkirmishDawnLame(player, combat, pathfinder);
   if (player.classDef.id === "lame") return new SkirmishLame(player, combat, pathfinder);
   return new SkirmishGardien(player, combat, pathfinder);
 }
@@ -1079,7 +1090,9 @@ class SkirmishLame extends SkirmishBot {
 // --- Dawn Blade (2026-12-25): she waits, then she punishes. Her umbrellas open when a spell is about to land on her or
 // when she is struck; Thrust when the target gives itself away (it casts, it has just struck); Sunstroke with three
 // Glints, or sooner to kill or before they fade; Soar to reach the target or whoever is killing an ally, or, losing,
-// to an ally far from the enemies. ---
+// to an ally far from the enemies. Of the four more of her catalogue: the Thrown Parasol down the line that strikes the
+// most, best of all on those who give themselves away; the Backlight stops a cast, or whoever is killing an ally or her;
+// the Planted Parasol when shooters aim at those around her; Daybreak when her life matters more than a Sunstroke. ---
 
 class SkirmishDawnLame extends SkirmishLame {
   // Her prey as last chosen: behind her umbrellas she targets whom she stops, and comes back to it.
@@ -1113,7 +1126,7 @@ class SkirmishDawnLame extends SkirmishLame {
         urgentOnly,
       );
     }
-    const parasol = !!threat && this.has("parasol") && this.isReady("parasol");
+    const parasol = this.has("parasol") && this.isReady("parasol");
     const struck = this.has("sunstroke") && this.isReady("sunstroke") && glints > 0 ? this.sunstruck(enemies, target) : undefined;
     const soar = this.has("soar") && this.isReady("soar");
     const reach = (p: PlayerRuntime) => this.distanceTo(p) >= SOAR_REACH.min && this.distanceTo(p) <= SOAR_REACH.max && hasLineOfSight(self.state, p.state);
@@ -1122,12 +1135,29 @@ class SkirmishDawnLame extends SkirmishLame {
     const refuge = soar && losing ? this.otherAllies().filter(reach).sort((a, b) => this.clear(b, enemies) - this.clear(a, enemies))[0] : undefined;
     const pest = this.elemental(ELEMENTAL_WALK);
     const stray = this.strayed();
+    const armed = !self.has("disarmed");
+    const line = armed && this.has("thrownParasol") && this.isReady("thrownParasol") ? this.throwLine(enemies) : undefined;
+    const flash = this.has("backlight") && this.isReady("backlight");
+    const dazzles = (e: PlayerRuntime) => this.distanceTo(e) <= BACKLIGHT_REACH && !e.has("pacified") && !e.has("immunePacified") && hasLineOfSight(self.state, e.state);
+    const casters = flash ? enemies.filter((e) => this.stoppable(e) && dazzles(e)) : [];
+    // (A spell meant for her: her umbrellas, if ready, send it back and win a Glint.)
+    const parries = (e: PlayerRuntime) => parasol && e.state.castTarget === self.id;
+    const caster = casters.find((e) => !parries(e)) ?? casters[0];
+    const striker = flash && losing ? this.nearest(enemies.filter((e) => e.targetId === self.id && e.state.attacking && dazzles(e))) : undefined;
+    const fire = armed && this.has("plantedParasol") && this.isReady("plantedParasol") ? this.underFire(enemies) : 0;
+    const dawn = this.has("daybreak") && this.isReady("daybreak") && glints > 0 ? this.daybreakScore(glints, life) : 0;
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
         weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
+        caster && { name: "éblouit qui incante", score: parries(caster) ? 40 : 90, urgent: true, act: () => this.useAside("backlight", caster) },
+        striker && { name: "éblouit qui la frappe", score: 89, urgent: true, act: () => this.useAside("backlight", striker) },
+        flash && attacker && dazzles(attacker) && { name: "éblouit qui tue un allié", score: 44 + 45 * saving!.urgency, act: () => this.useAside("backlight", attacker) },
+        line && { name: "lance son ombrelle", score: 46 + 40 * offense + 6 * line.worth, act: () => this.tryUse("thrownParasol", undefined, { angle: line.angle, at: null }) },
+        fire > 0 && { name: "plante son ombrelle", score: Math.min(91, 72 + 25 * fire), act: () => this.tryUse("plantedParasol") },
+        dawn > 0 && { name: "se soigne de ses Éclats", score: dawn, urgent: dawn > 80, act: () => this.tryUse("daybreak") },
         struck && { name: "frappe d'un coup de soleil", score: this.sunstrokeScore(struck, glints), act: () => this.tryUse("sunstroke", struck) },
-        parasol && { name: "ouvre ses ombrelles", score: 58 + 10 * threat.weight + 4 * (GLINTS_MAX - glints) + 15 * (1 - life), urgent: true, act: () => this.open(threat.from) },
+        parasol && threat && { name: "ouvre ses ombrelles", score: 58 + 10 * threat.weight + 4 * (GLINTS_MAX - glints) + 15 * (1 - life), urgent: true, act: () => this.open(threat.from) },
         refuge && { name: "s'envole vers un allié", score: 84, urgent: true, act: () => this.useAside("soar", refuge) },
         soar && attacker && reach(attacker) && { name: "s'envole sur qui tue un allié", score: 45 + 45 * saving!.urgency, act: () => this.tryUse("soar", attacker) },
         soar && target && reach(target) && { name: "s'envole sur la cible", score: 48 + 40 * offense, act: () => this.tryUse("soar", target) },
@@ -1167,6 +1197,57 @@ class SkirmishDawnLame extends SkirmishLame {
       }
     }
     return from && { from, weight };
+  }
+
+  // A cast that would be stopped before it ends (a moment she seizes).
+  private stoppable(enemy: PlayerRuntime): boolean {
+    const { castAbility, castDuration, castElapsed, castSeq } = enemy.state;
+    return !!castAbility && castDuration - castElapsed > 0.1 && this.seizes("backlight", enemy, castSeq);
+  }
+
+  // The direction in which her umbrella strikes the most enemies, one who gives itself away counting for more. Never
+  // through a toad (any blow would free it) nor a swarm of bats (it would make her bleed).
+  private throwLine(enemies: PlayerRuntime[]): { angle: number; worth: number } | undefined {
+    const from = this.self.state;
+    const near = enemies.filter((e) => this.distanceTo(e) <= THROW_REACH && hasLineOfSight(from, e.state));
+    const spared = [...this.world.players.values()].filter((p) => p.alive && p.state.team !== from.team && (p.has("toad") || p.has("batSwarm")));
+    let best: { angle: number; worth: number } | undefined;
+    for (const aimed of near) {
+      const angle = Math.atan2(aimed.state.x - from.x, aimed.state.z - from.z);
+      const end = { x: from.x + Math.sin(angle) * THROW.length, z: from.z + Math.cos(angle) * THROW.length };
+      const struck = (p: PlayerRuntime) => distanceToStretch(p.state, from, end) <= THROW.radius;
+      if (spared.some(struck)) continue;
+      const worth = near.filter(struck).reduce((sum, e) => sum + (e.state.castAbility || this.combat.now - e.lastStrikeAt <= PUNISH_WINDOW ? 1.5 : 1), 0);
+      if (!best || worth > best.worth) best = { angle, worth };
+    }
+    return best;
+  }
+
+  // How much is shot at those she would shelter, herself included, from outside the zone.
+  private underFire(enemies: PlayerRuntime[]): number {
+    const around = this.allies().filter((a) => this.distanceTo(a) <= SHELTERED);
+    if (this.combat.planted.some((s) => s.team === this.self.state.team && distance(s, this.self.state) < s.radius)) return 0;
+    let fire = 0;
+    for (const shooter of enemies) {
+      if (isMelee(shooter) || this.distanceTo(shooter) <= SHELTER + 1) continue;
+      const { castAbility, castTarget, attacking } = shooter.state;
+      const aimed = castAbility ? (getAbility(castAbility)?.bolt ? castTarget : "") : attacking ? shooter.targetId : "";
+      const ally = around.find((a) => a.id === aimed);
+      if (ally) fire += (castAbility ? 1.2 : 0.7) * (1.4 - this.hpRatio(ally));
+    }
+    return fire;
+  }
+
+  // Her Glints as life: when it matters more than a Sunstroke, or when nothing else would spend them.
+  private daybreakScore(glints: number, life: number): number {
+    const { hp, maxHp } = this.self.state;
+    const back = Math.min(glints * DAYBREAK, maxHp - hp);
+    if (back <= 0) return 0;
+    if (life < DAYBREAK_LIFE) return 91;
+    const fading = this.self.getEffect("glint")!.remaining < 1.5;
+    if (this.has("sunstroke")) return fading ? 60 : 0;
+    // (Whole, or nearly: a Glint gained later would be lost at three.)
+    return back >= DAYBREAK * Math.min(glints, 2) && (glints >= 2 || fading) ? 86 : 0;
   }
 
   // Turned towards whom she must stop.

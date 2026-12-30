@@ -28,9 +28,12 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      effets dans `bloodFx.ts`, tests dans `duskCatalogue.test.ts`. Le catalogue du salon prévient quand rien dans la barre ne fait saigner (`idleAbilities`, `AbilityBook.tsx`). Règles et mesures : `gdd-3v3.md`, section 2.
      Équilibrage dans des séances dédiées, plus tard : l'Appel du sang est un peu haut (57 %), la Nuée presque obligatoire (acceptée pour le moment).
      Comportements connus, laissés tels quels : après la Traque, une touche de déplacement tenue la fait repartir aussitôt dans ce sens ; l'Appel du sang sur une Image miroir est accepté sans rien tirer (le refuser démasquerait l'image).
-   - **PROCHAINE ÉTAPE : Lame de l'Aube** (Ombrelle lancée, Contre-jour, Ombrelle plantée, Aurore), validées dans `gdd-3v3.md`, section 2. Même marche : règles et tests, bots, effets, film (`scripts/film-ability.mts`),
-     relecture par un agent, corrections, commit local, essai par le concepteur. À y ajouter : `MORE_ABILITIES["lame-0"]` (`skirmish.ts`), et l'avertissement des barres bancales pour Coup de soleil et Aurore sans source d'Éclats.
-     Mesurer avec 400 matchs par barre (`BARS='{"lame-0":[…]}' npx tsx scripts/balance-skirmish-teams.mts <Aube> <Crépuscule> 400`, environ 40 s chacune, cinq à sept à la fois) : à 60 matchs, la même barre donne 46 ou 54 %.
+   - **Lame de l'Aube : ÉCRITE le 2026-12-30, À ESSAYER par le concepteur** : Ombrelle lancée (`thrownParasol`), Contre-jour (`backlight`), Ombrelle plantée (`plantedParasol`), Aurore (`daybreak`). Règles communes `shared/src/umbrellas.ts`, effets
+     `dawnFx.ts` et `umbrellasAway.ts`, tests `dawnCatalogue.test.ts`. Filmée, relue par un agent, corrigée. Choix faits en codant et mesures : `gdd-3v3.md`, section 2.
+     À trancher avec lui : un projectile qui ne fait que traverser la zone de l'Ombrelle plantée est arrêté aussi ; Contre-jour (66 %) et Ombrelle lancée (67 %) trop forts entre bots ; les deux coups presque ensemble contre un mur.
+     Pas vus à l'écran : la visée de l'ombrelle (souris et pouce), le Contre-jour sur une cible qui court, l'Aurore à 3 Éclats. Sons : ceux du jeu, réutilisés, jamais écoutés ; aucun asset nouveau à publier.
+   - Mesurer avec 400 matchs par barre (`BARS='{"lame-0":[…]}' npx tsx scripts/balance-skirmish-teams.mts <Aube> <Crépuscule> 200`, deux moitiés en même temps, six processus au plus) : à 60 matchs, la même barre donne 46 ou 54 %.
+   - **PROCHAINE ÉTAPE, après son essai** : les 20 nouvelles compétences sont toutes codées ; voir « Ensuite », plus bas.
    - **Rien n'est poussé** : commits locaux sur `ability-choice` ; ni push, ni PR, ni publication d'assets sans son accord.
    - **À publier à la mise en ligne** (`npm run deploy-assets`, puis commiter `assets-manifest.json`) : `models/summons/` (`idol-dawn.glb`, `idol-dusk.glb`, `toad.glb`, `shadow-ball.glb`) ; sons `faille_dechirure`, `belier_frappe`,
      `Raise_Stone_Pillar_Short`, groupes `ricanementAube`, `ricanementCrepuscule`, `coassement` et `ronchonnement`. D'ici là, le test « Manifeste des assets » échoue exprès (il ne vérifie pas les sons : un son oublié est muet, sans erreur).

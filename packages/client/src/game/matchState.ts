@@ -1,3 +1,4 @@
+import type { ShelterShown } from "./umbrellasAway";
 import type { MatchPhase, PartyAnnounce, PartyPlace } from "@arena/shared";
 
 // Ce que le client lit de l'état de la partie synchronisé par le serveur (voir server/src/state.ts). Avant le premier
@@ -27,6 +28,8 @@ export interface MatchStateView {
   loading?: Map<string, { name: string; team: number; isBot: boolean; progress: number }>;
   // Ice walls standing (the Arcanist's Ice Wall), by number.
   iceWalls?: Map<string, IceWallView>;
+  // Umbrellas planted (the Dawn Blade's), by number.
+  shelters?: Map<string, ShelterShown>;
   // Private room (party "": public match), see server/src/state.ts.
   party?: string;
   partyMembers?: Map<string, { name: string; team: number; session: string; ready: boolean; leader: boolean; place: PartyPlace; asks: string; refusedBy: string }>;

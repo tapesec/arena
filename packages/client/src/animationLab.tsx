@@ -754,7 +754,7 @@ class Stage {
     const hand = this.shot?.hand;
     // Without a hand bone, from the caster's chest (as in the game).
     const chest = () => this.holder.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
-    this.codeFx.basicBolt(this.classId, () => (hand ? liveBonePosition(hand) : chest()), target, this.camp);
+    this.codeFx.basicBolt(this.classId, () => (hand ? liveBonePosition(hand) : chest()), target, this.camp, "");
   }
 
   private ensureShot(instance: CharacterInstance) {

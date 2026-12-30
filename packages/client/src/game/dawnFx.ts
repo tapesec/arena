@@ -3,7 +3,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { GLINTS_MAX, flightBack, getAbility, parasolOf, strikesOf, type CombatEvent } from "@arena/shared";
+import { GLINTS_MAX, flightBack, getAbility, parasolOf, strikesOf, type CombatEvent, type UmbrellaThrown } from "@arena/shared";
 import { campPalette, type BoltFx } from "./boltFx";
 import type { CharacterInstance } from "./characterAssets";
 import { BODY_CENTER } from "./codeVisuals";
@@ -11,6 +11,7 @@ import { FIREBALL_SPELLS } from "./fireballFx";
 import { outcomeDelay, shootsBolts } from "./spellFx";
 import type { SpellLight } from "./spellLights";
 import { SpriteLayer } from "./spriteLayer";
+import { UmbrellasAway, type ShelterShown } from "./umbrellasAway";
 
 // The light of the Dawn Blade (2026-12-25), in the style of the spells (direction-artistique-sorts.md): flat tones and
 // glow, no particle system. Her porcelain is mended with gold: what she wins is a glint of it.
@@ -22,14 +23,17 @@ import { SpriteLayer } from "./spriteLayer";
 // - Thrust: a straight streak of light along the blow (its reach);
 // - Sunstroke: her splinters fly into the target, then a sun bursts there, bigger the more of them; whole, its rays
 //   shoot far (the target is blinded);
-// - Soar: paper petals trail from her umbrella, a ring opens where she lands, as wide as what it slows.
+// - Soar: paper petals trail from her umbrella, a ring opens where she lands, as wide as what it slows;
+// - Thrown and Planted Parasol: see umbrellasAway.ts; a star on whoever the first strikes;
+// - Backlight: a sun flares before her umbrella, its rays shoot to the eyes of the target, where a great star bursts;
+// - Daybreak: her splinters come back into her, a sun rises behind her, bigger the more of them, and petals fall.
 //
 // All but the streaks is one mesh (see SpriteLayer): one draw call.
 
 export const SUN = new Color3(1, 0.7, 0.2);
 export const SUN_PALETTE = "soleil";
 // The abilities it draws whole (SpellEffects.play leaves them out).
-export const DAWN_SPELLS = new Set(["parasol", "soar"]);
+export const DAWN_SPELLS = new Set(["parasol", "soar", "thrownParasol", "backlight", "plantedParasol", "daybreak"]);
 
 // What it needs of a character (PlayerVisual).
 export interface DawnActor {
@@ -38,7 +42,7 @@ export interface DawnActor {
   isAlive: boolean;
   camp: number;
   character: CharacterInstance | null;
-  state: { forced?: string; classId: string; effects: Iterable<{ kind: string; value: number }> };
+  state: { forced?: string; classId: string; team: number; effects: Iterable<{ kind: string; value: number }> };
 }
 
 // Shapes of the sprites (the shader's `look.x`).
@@ -172,6 +176,11 @@ const LANDING_LIFE = 0.55;
 const landing = getAbility("soar")?.effects.find((e) => e.type === "landingSnare");
 const LANDING_SIZE = ((landing?.type === "landingSnare" ? landing.radius : 4) * 2) / 0.92;
 
+// Backlight: the sun before her, the rays (their width, how far apart at the eyes, m), the star in the eyes.
+const FLASH = { sun: 1.9, front: 0.8, rays: 3, width: 0.34, apart: 0.35, run: 0.07, eyes: 1.6, star: 3, life: 0.42 };
+// Daybreak: the sun behind her, for one Glint and for each more (m); the petals for each; the ring at her feet.
+const DAWN = { one: 2.6, more: 0.8, behind: 0.7, life: 0.75, petals: 6, ring: 3.6 };
+
 const GLINT_LIGHT = { radius: 2, intensity: 0.1 };
 const WHEEL_LIGHT = { radius: 3, intensity: 0.22 };
 const SUN_LIGHT = { radius: 4.5, intensity: 0.45 };
@@ -224,6 +233,7 @@ export class DawnFx {
   private sprites: SpriteLayer;
   private time = 0;
   private seen = new Set<string>();
+  private away: UmbrellasAway;
 
   constructor(
     scene: Scene,
@@ -231,11 +241,23 @@ export class DawnFx {
     private heightAt: (x: number, z: number) => number,
   ) {
     this.sprites = new SpriteLayer(scene, "dawn", "dawnSprite", SUN, SPRITES_MAX);
+    const { sprites } = this;
+    this.away = new UmbrellasAway(scene, heightAt, {
+      // (Its rim is at 0.93 of the sprite.)
+      wheel: (x, z, size, alpha, heat, turn) => sprites.flat(WHEEL, x, heightAt(x, z) + 0.05, z, size / 0.93, 0, alpha, heat, turn),
+      petal: (x, y, z) => this.petal(x, y, z, 0.7),
+      star: (at) => this.burst(STAR, at.x, at.y, at.z, STAR_SIZE, STAR_LIFE, 0.5),
+      get back() {
+        return sprites.back;
+      },
+    });
   }
 
   // --- What happens in the fight ---
 
   onAbility(abilityId: string, caster: DawnActor | undefined, target: DawnActor | undefined) {
+    if (abilityId === "backlight" && caster && target) return this.backlight(caster, target);
+    if (abilityId === "daybreak" && caster) return this.daybreak(caster);
     if (abilityId !== "thrust" || !caster || !target) return;
     this.delayed.push({
       at: this.time + THRUST_AT,
@@ -246,6 +268,20 @@ export class DawnFx {
     });
   }
 
+  onThrown(message: UmbrellaThrown, caster: DawnActor | undefined) {
+    if (caster && !caster.root.isDisposed()) this.away.throwOne(message, caster);
+  }
+
+  // The umbrellas standing, in the state of the match.
+  sync(shelters: ReadonlyMap<string, ShelterShown> | undefined) {
+    this.away.sync(shelters);
+  }
+
+  // A projectile lost on a planted umbrella: where it bursts.
+  sheltered(source: DawnActor, target: DawnActor): Vector3 {
+    return this.away.stop(source.state.team, source.root.getAbsolutePosition(), target.root.getAbsolutePosition());
+  }
+
   onCombat(event: CombatEvent, source: DawnActor | undefined, target: DawnActor | undefined) {
     if (!target) return;
     if (event.kind === "parried") {
@@ -254,6 +290,10 @@ export class DawnFx {
       this.delayed.push({ at: this.time + wait, run: () => !target.root.isDisposed() && this.stop(target, source) });
       if (event.amount && source) this.sendBack(event.abilityId, target, source);
     } else if (event.kind === "damage" && event.abilityId === "sunstroke" && source) this.sunstroke(source, target);
+    else if ((event.kind === "damage" || event.kind === "absorbed") && event.abilityId === "thrownParasol") {
+      const p = this.chest(target);
+      this.burst(STAR, p.x, p.y + 0.2, p.z, STAR_SIZE, STAR_LIFE, 0.5);
+    }
   }
 
   // What she stopped goes back to its author: a bolt turns round, in her camp's colors (the Fireball: see FireballFx); a
@@ -290,9 +330,59 @@ export class DawnFx {
     this.burst(STAR, p.x + dx * 1.1, p.y + BODY_CENTER + 0.2, p.z + dz * 1.1, STAR_SIZE, STAR_LIFE, 0.5);
   }
 
+  // A sun flares before her, and its rays go for the eyes.
+  private backlight(caster: DawnActor, target: DawnActor) {
+    const from = this.chest(caster);
+    const eyes = target.root.getAbsolutePosition().add(new Vector3(0, FLASH.eyes, 0));
+    const way = eyes.subtract(from);
+    from.addInPlace(way.scale(Math.min(1, FLASH.front / Math.max(way.length(), 1e-3))));
+    this.burst(SUNBURST, from.x, from.y, from.z, FLASH.sun, FLASH.life, 0.7);
+    const side = new Vector3(way.z, 0, -way.x).normalize();
+    for (let i = 0; i < FLASH.rays; i++) {
+      const to = eyes.add(side.scale((i - (FLASH.rays - 1) / 2) * FLASH.apart));
+      this.bolts.streak(SUN_PALETTE, from, to, FLASH.run, { width: FLASH.width, tail: 1, hold: 0.05, fade: 0.18, light: false });
+    }
+    this.delayed.push({
+      at: this.time + FLASH.run,
+      run: () => {
+        if (target.root.isDisposed()) return;
+        const p = target.root.getAbsolutePosition();
+        const { back } = this.sprites;
+        this.burst(STAR, p.x + back.x * SUN_FRONT, p.y + FLASH.eyes + back.y * SUN_FRONT, p.z + back.z * SUN_FRONT, FLASH.star, FLASH.life, 1);
+      },
+    });
+  }
+
+  // Her splinters come back into her, then the sun rises.
+  private daybreak(caster: DawnActor) {
+    const count = this.spentBy(caster);
+    const at = caster.root.getAbsolutePosition();
+    for (let i = 0; i < count; i++) {
+      const angle = (this.time * ORBIT.turn + i / GLINTS_MAX) * Math.PI * 2;
+      const from = at.add(new Vector3(Math.cos(angle) * ORBIT.radius * 1.4, ORBIT.height, Math.sin(angle) * ORBIT.radius * 1.4));
+      this.bolts.streak(SUN_PALETTE, from, this.chest(caster), THROW.run, { width: THROW.width, tail: 0.8, fade: 0.12, light: false });
+    }
+    this.delayed.push({
+      at: this.time + THROW.run,
+      run: () => {
+        if (caster.root.isDisposed()) return;
+        const p = this.chest(caster);
+        const { back } = this.sprites;
+        this.burst(SUNBURST, p.x - back.x * DAWN.behind, p.y + 0.3 - back.y * DAWN.behind, p.z - back.z * DAWN.behind, DAWN.one + DAWN.more * (count - 1), DAWN.life, count / GLINTS_MAX);
+        this.burst(RING, p.x, this.heightAt(p.x, p.z) + 0.06, p.z, DAWN.ring, DAWN.life, 0);
+        for (let i = 0; i < count * DAWN.petals; i++) this.petal(p.x, p.y + 0.6 + Math.random() * 0.8, p.z, 2);
+      },
+    });
+  }
+
+  // How many Glints she has just spent.
+  private spentBy(blade: DawnActor): number {
+    const follow = this.followOf(blade);
+    return Math.max(1, Math.min(GLINTS_MAX, follow.glints || (this.time - follow.hadAt < SPENT_FOR ? follow.had : 1)));
+  }
+
   private sunstroke(source: DawnActor, target: DawnActor) {
-    const follow = this.followOf(source);
-    const count = Math.max(1, Math.min(GLINTS_MAX, follow.glints || (this.time - follow.hadAt < SPENT_FOR ? follow.had : 1)));
+    const count = this.spentBy(source);
     for (let i = 0; i < count; i++) {
       this.delayed.push({
         at: this.time + i * THROW.every,
@@ -356,12 +446,14 @@ export class DawnFx {
       this.updateSoar(follow, soaring);
     }
     for (const id of this.follows.keys()) if (!this.seen.has(id)) this.follows.delete(id);
+    this.away.update(dt);
     this.updateBursts(dt);
     this.updatePetals(dt);
     this.sprites.flush(this.time);
   }
 
   lights(out: SpellLight[]) {
+    this.away.lights(out, SUN);
     for (const follow of this.follows.values()) {
       if (!follow.glints && follow.open <= 0) continue;
       const p = follow.actor.root.getAbsolutePosition();
@@ -383,6 +475,7 @@ export class DawnFx {
     this.bursts = [];
     this.petals = [];
     this.delayed = [];
+    this.away.clear();
     this.sprites.clear();
   }
 
@@ -452,12 +545,17 @@ export class DawnFx {
       this.burst(RING, p.x, this.heightAt(p.x, p.z) + 0.06, p.z, LANDING_SIZE, LANDING_LIFE, 0.4);
     }
     follow.soaring = soaring;
-    if (!soaring || this.time < follow.petalAt || this.petals.length >= SPRITES_MAX / 3) return;
+    if (!soaring || this.time < follow.petalAt) return;
     follow.petalAt = this.time + PETAL_EVERY;
     // (Lifted by her flight: the body, not the root.)
     const bone = follow.actor.character?.bones.get("spine_03");
     const y = bone && !bone.isDisposed() ? bone.getAbsolutePosition().y : p.y + BODY_CENTER;
-    this.petals.push({ x: p.x + (Math.random() - 0.5) * 0.9, y: y + Math.random() * 0.9, z: p.z + (Math.random() - 0.5) * 0.9, age: 0, seed: Math.random() * 6.28 });
+    this.petal(p.x, y + Math.random() * 0.9, p.z, 0.9);
+  }
+
+  // Within a square this wide (m).
+  private petal(x: number, y: number, z: number, around: number) {
+    if (this.petals.length < SPRITES_MAX / 3) this.petals.push({ x: x + (Math.random() - 0.5) * around, y, z: z + (Math.random() - 0.5) * around, age: 0, seed: Math.random() * 6.28 });
   }
 
   // --- Bursts and petals ---

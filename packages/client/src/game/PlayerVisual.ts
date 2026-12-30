@@ -722,8 +722,6 @@ export class PlayerVisual {
       forward: this.forwardSpeed,
       right: this.rightSpeed,
     });
-    // Pacified: the weapons vanish for as long as it lasts.
-    this.model?.setArmed(!(this.isAlive && this.hasEffect("pacified")));
     // Le bâton passe dans le dos pendant l'incantation et le geste du sort, puis revient en main.
     this.model?.setStowed(this.isAlive && (casting || (this.animator?.performingAbility ?? false)));
     // Le Barde joue du luth : il le tient entre ses mains.

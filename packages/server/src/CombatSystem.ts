@@ -94,12 +94,46 @@ import {
   needsFreeFeet,
   MIRROR_DOUBLE_TAP,
   TOAD,
+  distanceToStretch,
+  flyUmbrella,
+  shelterEntry,
+  umbrellaReach,
+  type ShelterZone,
+  type UmbrellaFlight,
+  type UmbrellaThrown,
 } from "@arena/shared";
 import { initVitals, isIdol, isImage, isPlanted, type ActiveEffect, type ForcedMove, type PlayerRuntime, type RepeatedControl } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
 import { IdolPaths } from "./combat/idolPaths";
 import { affectedBy, areEnemies, areaCenter, bleedOf, pickTarget, untouchable, validateTarget } from "./combat/targeting";
 import { comboError, dexterityFactor, hastenCooldowns, isSong, powerFactor, splitHealShares, stopsSong, withFalloff } from "./combat/rules";
+
+// The umbrella a Dawn Blade planted: what it shelters, for which team, until when (game time).
+export interface Shelter extends ShelterZone {
+  id: number;
+  team: number;
+  plantedAt: number;
+  until: number;
+}
+
+// The one she threw: whom it has struck on its way out, or on its way back, and who gave her a Glint.
+interface ThrownUmbrella {
+  casterId: string;
+  abilityId: string;
+  effect: Extract<AbilityEffect, { type: "boomerang" }>;
+  flight: UmbrellaFlight;
+  struck: Set<string>;
+  caught: Set<string>;
+  // Changed into a toad by its own spell sent back: a blow would free it.
+  spared?: string;
+}
+
+interface Way {
+  leaves: number;
+  abilityId: string;
+  from?: Position;
+  at: Position | null;
+}
 
 // Ce dont le système de combat a besoin pour communiquer avec les clients.
 export interface CombatOutput {
@@ -108,6 +142,8 @@ export interface CombatOutput {
   sendTo(playerId: string, type: string, message: unknown): void;
   // The ice walls standing changed (one raised or gone): the room shows them to the clients.
   walls?(walls: readonly IceWall[]): void;
+  // The umbrellas planted changed.
+  shelters?(shelters: readonly Shelter[]): void;
   // A summon ability resolved (Fire Elementals): the room brings the units in (see combat/Summons.ts). Without it,
   // nothing comes.
   summon?(caster: PlayerRuntime, target: PlayerRuntime, effect: Extract<AbilityEffect, { type: "summon" }>): void;
@@ -129,7 +165,7 @@ export interface IceWall {
 }
 
 // Immunité associée à chaque type de contrôle.
-const IMMUNITY_EFFECTS: Record<RepeatedControl, EffectKind> = { mez: "immuneMez", stun: "immuneStun", root: "immuneRoot", disarm: "immuneDisarm", entranced: "immuneEntranced" };
+const IMMUNITY_EFFECTS: Record<RepeatedControl, EffectKind> = { mez: "immuneMez", stun: "immuneStun", root: "immuneRoot", disarm: "immuneDisarm", entranced: "immuneEntranced", pacified: "immunePacified" };
 // The Toad and the mez wear off together (decided on 2026-12-29).
 const repeated = (cc: CrowdControl): RepeatedControl => (cc === "toad" ? "mez" : cc);
 
@@ -220,7 +256,13 @@ export class CombatSystem {
   // Abilities used whose effects are still to come (AbilityDef.release: a thrown weapon in the air).
   // targetId null: no target to wait for (a zone), run gets the caster twice. bolt: a spell flying to its target.
   // shot: a basic bolt on its way, or what the umbrellas send back.
-  private pending: { at: number; bolt?: boolean; shot?: boolean; casterId: string; targetId: string | null; run: (caster: PlayerRuntime, target: PlayerRuntime) => void }[] = [];
+  // way: a projectile that really flies: when it leaves, and where it is by now (from the first moment it is in the air).
+  private pending: { at: number; bolt?: boolean; shot?: boolean; way?: Way; casterId: string; targetId: string | null; run: (caster: PlayerRuntime, target: PlayerRuntime) => void }[] = [];
+
+  // The Dawn Blade's umbrellas away from her: planted in the ground, and in the air.
+  private shelters: Shelter[] = [];
+  private shelterSeq = 0;
+  private thrown: ThrownUmbrella[] = [];
 
   // The way of those the Guardian's idol holds.
   private idolPaths = new IdolPaths();
@@ -449,6 +491,7 @@ export class CombatSystem {
   tick(dt: number) {
     this.time += dt;
     this.expireWalls();
+    if (this.shelters.some((s) => s.until <= this.time)) this.keepShelters(this.shelters.filter((s) => s.until > this.time));
     const alive = [...this.players.values()].filter((p) => p.alive);
     for (const p of alive) this.updateEffectTimers(p, dt);
     for (const p of alive) this.updateDerivedEffects(p);
@@ -473,6 +516,8 @@ export class CombatSystem {
       p.cooldownsHastened = hastened;
     }
     for (const p of alive) if (p.alive) this.updateSwarm(p);
+    this.stopProjectiles();
+    this.updateThrown(dt);
     this.resolvePending();
     // Les actions sont résolues après tous les déplacements, sur des positions à jour.
     for (const p of alive) {
@@ -781,6 +826,7 @@ export class CombatSystem {
     this.pending.push({
       at: this.time + AUTO_SHOT_RELEASE + autoShotFlight(distance(attacker.state, target.state)),
       shot: true,
+      way: { leaves: this.time + AUTO_SHOT_RELEASE, abilityId: "auto", at: null },
       casterId: attacker.id,
       targetId: target.id,
       // Lost on a target gone behind cover during the flight. Blinded when it leaves: it misses, like a weapon hit.
@@ -968,6 +1014,7 @@ export class CombatSystem {
       this.pending.push({
         at: this.time + boltTime(ability.bolt, distance(caster.state, aimed.state)),
         bolt: true,
+        way: { leaves: this.time + ability.bolt.release, abilityId: ability.id, at: null },
         casterId: caster.id,
         targetId,
         run: (thrower, target) => {
@@ -1189,6 +1236,7 @@ export class CombatSystem {
         run: (blade, author) => {
           this.applyControl(blade, author, effect.cc, effect.duration, abilityId, { magic: true, sentBack: true });
           if (!author.has(effect.cc)) return;
+          for (const umbrella of this.thrown) if (umbrella.casterId === blade.id) umbrella.spared = author.id;
           const between = [blade.id, author.id];
           this.pending = this.pending.filter((p) => !(p.shot && between.includes(p.casterId) && p.targetId !== null && between.includes(p.targetId)));
           // (Her next blow would free it at once.)
@@ -1197,6 +1245,87 @@ export class CombatSystem {
       });
     }
     return true;
+  }
+
+  // It casts, or has just struck or used an ability.
+  private caughtActing(target: PlayerRuntime): boolean {
+    return !!target.state.castAbility || this.time - target.lastStrikeAt <= PUNISH_WINDOW;
+  }
+
+  // --- The Dawn Blade's umbrellas away from her hands (see shared/umbrellas.ts) ---
+
+  private throwUmbrella(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "boomerang" }>, abilityId: string) {
+    const from = { x: caster.state.x, z: caster.state.z };
+    const angle = caster.aim?.angle ?? caster.state.facing;
+    const reach = umbrellaReach(from, angle, effect.length, (at) => hasLineOfSight(from, at));
+    const flight: UmbrellaFlight = { ...from, angle, left: reach, back: false };
+    this.thrown.push({ casterId: caster.id, abilityId, effect, flight, struck: new Set(), caught: new Set() });
+    const message: UmbrellaThrown = { casterId: caster.id, ...from, angle, reach };
+    this.out.broadcast("umbrella", message);
+  }
+
+  // It strikes once each enemy on its way out, and once on its way back. Neither dodged nor blocked, like a bolt; it is
+  // gone if she dies.
+  private updateThrown(dt: number) {
+    if (!this.thrown.length) return;
+    const flying = this.thrown;
+    this.thrown = [];
+    for (const umbrella of flying) {
+      const caster = this.players.get(umbrella.casterId);
+      if (!caster?.alive) continue;
+      const { flight, effect, struck } = umbrella;
+      const from = { x: flight.x, z: flight.z };
+      const wasBack = flight.back;
+      const home = flyUmbrella(flight, effect.speed * dt, caster.state);
+      for (const enemy of [...this.players.values()]) {
+        if (!enemy.alive || !this.areEnemies(caster, enemy) || struck.has(enemy.id) || umbrella.spared === enemy.id) continue;
+        if (distanceToStretch(enemy.state, from, flight) > effect.radius || !hasLineOfSight(flight, enemy.state)) continue;
+        struck.add(enemy.id);
+        if (untouchable(caster, enemy)) {
+          this.dodge(enemy, caster);
+          continue;
+        }
+        enemy.lastEngagedAt = this.time;
+        // (Not for each creature summoned: three elementals in a row would fill her Glints at once.)
+        if (!enemy.owner && !umbrella.caught.has(enemy.id) && this.caughtActing(enemy)) {
+          umbrella.caught.add(enemy.id);
+          this.gainGlint(caster);
+        }
+        this.dealDamage(caster, enemy, effect.amount, umbrella.abilityId);
+      }
+      // It has just turned back: everyone on its way can be struck again.
+      if (flight.back && !wasBack) struck.clear();
+      if (!home) this.thrown.push(umbrella);
+    }
+  }
+
+  private keepShelters(shelters: Shelter[]) {
+    this.shelters = shelters;
+    this.out.shelters?.(shelters);
+  }
+
+  get planted(): readonly Shelter[] {
+    return this.shelters;
+  }
+
+  // The bolts in the air move on; those that run into the shelter of an enemy umbrella from outside are lost there.
+  private stopProjectiles() {
+    for (const entry of [...this.pending]) {
+      const { way, casterId, targetId, at } = entry;
+      if (!way || this.time < way.leaves || targetId === null) continue;
+      const caster = this.players.get(casterId);
+      const target = this.players.get(targetId);
+      if (!caster || !target) continue;
+      way.from ??= { x: caster.state.x, z: caster.state.z };
+      const before = way.at ?? way.from;
+      const share = at > way.leaves ? Math.min(1, (this.time - way.leaves) / (at - way.leaves)) : 1;
+      const now = { x: way.from.x + (target.state.x - way.from.x) * share, z: way.from.z + (target.state.z - way.from.z) * share };
+      way.at = now;
+      if (!this.shelters.some((s) => s.team !== caster.state.team && shelterEntry(before, now, s) !== null)) continue;
+      this.pending = this.pending.filter((p) => p !== entry);
+      // (Lost anyway, had either of them died.)
+      if (caster.alive && target.alive) this.emit({ kind: "sheltered", sourceId: casterId, targetId, abilityId: way.abilityId });
+    }
   }
 
   // One more Glint, up to GLINTS_MAX: they all last their whole time again.
@@ -1363,8 +1492,21 @@ export class CombatSystem {
         break;
       case "punish":
         // Caught in the act.
-        if (target.state.castAbility || this.time - target.lastStrikeAt <= PUNISH_WINDOW) this.gainGlint(caster);
+        if (this.caughtActing(target)) this.gainGlint(caster);
         break;
+      case "boomerang":
+        this.throwUmbrella(caster, effect, ability.id);
+        break;
+      case "shelter":
+        this.keepShelters([...this.shelters, { id: ++this.shelterSeq, x: caster.state.x, z: caster.state.z, radius: effect.radius, team: caster.state.team, plantedAt: this.time, until: this.time + effect.duration }]);
+        break;
+      case "healGlints": {
+        const glints = caster.getEffect("glint");
+        if (!glints) break;
+        removeEffect(caster, glints);
+        this.restoreHp(caster, caster, effect.amount * glints.value, ability.id);
+        break;
+      }
       case "parasol": {
         // Straight at the enemy she targets, if any: they shelter less than what counts as facing (see turnTowardsEnemy).
         const enemy = caster.targetId ? this.players.get(caster.targetId) : undefined;
@@ -1596,7 +1738,12 @@ export class CombatSystem {
         const kind = effect.type === "blind" ? "blinded" : "pacified";
         // Magic controls: Rally Cry protects from them.
         if (this.resistsMagic(caster, target, ability.id)) break;
-        addEffect(target, kind, effect.duration, caster.id, { magic: true });
+        if (kind === "pacified" && target.has("immunePacified")) {
+          this.emit({ kind: "immune", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: kind });
+          break;
+        }
+        const held = kind === "pacified" ? this.wornDuration(target, kind, effect.duration, target.getEffect(kind)?.remaining, caster.id) : effect.duration;
+        addEffect(target, kind, held, caster.id, { magic: true });
         caster.stats.controls++;
         if (kind === "pacified") {
           // Whatever was under way stops: cast, charge, song.
@@ -1921,6 +2068,7 @@ export class CombatSystem {
     if (!player) return;
     this.handleDeath(player);
     this.pending = this.pending.filter((entry) => entry.casterId !== id && entry.targetId !== id);
+    this.thrown = this.thrown.filter((umbrella) => umbrella.casterId !== id);
     const state = player.state;
     initVitals(state, player.classDef);
     state.x = pos.x;
@@ -2032,7 +2180,7 @@ export class CombatSystem {
 
   // A control over before its time (a root broken by damage): what counts from its end counts from now.
   private shortenRespites(player: PlayerRuntime) {
-    for (const cc of ["mez", "stun", "root", "entranced"] as const) {
+    for (const cc of ["mez", "stun", "root", "entranced", "pacified"] as const) {
       if (player.has(cc) || (cc === "mez" && player.has("toad"))) continue;
       const past = player.controls[cc];
       if (past) past.until = Math.min(past.until, this.time + CONTROL_RESPITE);
@@ -2214,8 +2362,10 @@ export class CombatSystem {
     this.out.walls?.(this.iceWalls);
   }
 
-  // Every wall comes down (end of a round).
+  // Every wall comes down (end of a round), and every umbrella away from its Blade.
   clearWalls() {
+    this.thrown = [];
+    if (this.shelters.length) this.keepShelters([]);
     if (!this.iceWalls.length) return;
     this.iceWalls = [];
     this.keepLines();
@@ -2391,6 +2541,7 @@ export class CombatSystem {
       player.swarm = null;
     }
     this.pending = [];
+    this.thrown = [];
   }
 
   // The bar of the cast goes back, a little less at each hit of the same cast (see castPushback).

@@ -64,6 +64,19 @@ export const IceWallState = schema(
 );
 export type IceWallState = SchemaType<typeof IceWallState>;
 
+// An umbrella planted by a Dawn Blade: its place, the radius it shelters (m), its life (s), its team.
+export const ShelterState = schema(
+  {
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    radius: t.float32().default(0),
+    duration: t.float32().default(0),
+    team: t.uint8().default(0),
+  },
+  "ShelterState",
+);
+export type ShelterState = SchemaType<typeof ShelterState>;
+
 // L'état synchronisé automatiquement vers tous les clients.
 // Colyseus n'envoie que les champs modifiés à chaque patch.
 export const PlayerState = schema(
@@ -197,6 +210,8 @@ export const ArenaState = schema(
     entrants: t.map(EntrantState),
     // During the match, by session: those who only watch.
     watchers: t.map(WatcherState),
+    // Umbrellas planted, by number (the Dawn Blade's Planted Parasol).
+    shelters: t.map(ShelterState),
   },
   "ArenaState",
 );

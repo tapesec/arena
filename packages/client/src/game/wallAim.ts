@@ -90,7 +90,7 @@ export interface WallAim {
   angle: number;
   length: number;
   thickness: number;
-  // The Guardian's Rift: on the ground from its feet, no line curving over.
+  // The Guardian's Rift, or the Dawn Blade's umbrella thrown: on the ground from the feet, no line curving over.
   rift: boolean;
 }
 

@@ -51,7 +51,7 @@ export const isImage = (unit: PlayerRuntime) => unit.state.classId === "mirrorIm
 export const isPlanted = (unit: PlayerRuntime) => isIdol(unit) || isImage(unit);
 
 // The controls that wear off as they are repeated.
-export type RepeatedControl = Exclude<CrowdControl, "toad"> | "disarm" | "entranced";
+export type RepeatedControl = Exclude<CrowdControl, "toad"> | "disarm" | "entranced" | "pacified";
 
 // Starting life of a player, from its class (abilities cost nothing: only cooldowns pace them).
 export function initVitals(state: PlayerState, classDef: ClassDef) {

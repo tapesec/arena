@@ -22,6 +22,7 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   immuneRoot: "Root immunity",
   immuneDisarm: "Disarm immunity",
   immuneEntranced: "Entrancement immunity",
+  immunePacified: "Dazzle immunity",
   evasion: "Evasion",
   rage: "Rage",
   concentration: "Concentration",
@@ -47,7 +48,7 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   quickened: "Fervour",
   divineShield: "Divine Shield",
   blinded: "Blinded",
-  pacified: "Pacified",
+  pacified: "Dazzled",
   nearSight: "Nearsighted",
   burning: "Burning",
   arcanePower: "Arcane Power",
@@ -303,6 +304,24 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   soar: {
     name: "Soar",
     description: "Hanging from your umbrella, you leap to an enemy or an ally, up to 12 m away. Where you land, enemies within 4 m are slowed by 40% for 2.5 s.",
+  },
+  thrownParasol: {
+    name: "Thrown Parasol",
+    description:
+      "Your umbrella flies straight ahead for 12 m, then comes back to you: 120 damage each way. You gain a Glint for each enemy caught casting, or just after it has struck or cast.",
+  },
+  backlight: {
+    name: "Backlight",
+    description: "A flash dazzles an enemy up to 10 m away: for 2 s it can neither strike nor cast, but it can move. Interrupts its cast or its Charge.",
+  },
+  plantedParasol: {
+    name: "Planted Parasol",
+    description:
+      "Plants an umbrella at your feet for 4 s: it stops the enemy projectiles that enter a circle of 4 m around it. An enemy who has come inside can shoot there, and spells that do not fly go through.",
+  },
+  daybreak: {
+    name: "Daybreak",
+    description: "Spends all your Glints: 100 health back for each.",
   },
   sprint: { name: "Sprint", description: "Doubles run speed for 10 s (doesn't stack with Song of Speed)." },
   poisonBlade: {

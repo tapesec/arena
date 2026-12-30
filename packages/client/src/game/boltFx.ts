@@ -335,6 +335,9 @@ const JAG_REDRAW = 22;
 
 interface Bolt {
   classId: string;
+  by: string;
+  // Stopped there before it has left the hand on this screen (its messages came together).
+  stopAt?: Vector3;
   age: number;
   hand: () => Vector3 | null;
   // Thrown back: it leaves a point at once, no flame there.
@@ -413,11 +416,12 @@ export class BoltFx {
 
   // A caster of classId throws a bolt at target: hand gives where its throwing hand is (null: the target's chest,
   // which callers avoid by falling back to the caster's). onArrive is called when the bolt reaches the target.
-  // bare: it leaves at once, without the flame that grows in the hand (a bolt thrown back).
-  shoot(classId: string, hand: () => Vector3 | null, target: TransformNode, onArrive?: () => void, bare = false) {
+  // bare: it leaves at once, without the flame that grows in the hand (a bolt thrown back). by: who throws it, for stop.
+  shoot(classId: string, hand: () => Vector3 | null, target: TransformNode, onArrive?: () => void, bare = false, by = "") {
     if (!this.colors[classId]) return;
     this.bolts.push({
       classId,
+      by,
       age: bare ? AUTO_SHOT_RELEASE : 0,
       hand,
       bare,
@@ -437,6 +441,25 @@ export class BoltFx {
       arrivedAt: null,
       onArrive,
     });
+  }
+
+  // The first bolt in the air from this caster to this target bursts here: something stopped it on its way.
+  stop(by: string, target: TransformNode, at: Vector3) {
+    const bolt = this.bolts.find((b) => b.by === by && b.target === target && b.arrivedAt === null && !b.stopAt);
+    if (!bolt) return;
+    if (!bolt.head) {
+      bolt.stopAt = at.clone();
+      return;
+    }
+    this.stopBolt(bolt, at);
+  }
+
+  private stopBolt(bolt: Bolt, at: Vector3) {
+    bolt.to.copyFrom(at);
+    this.measure(bolt);
+    bolt.arrivedAt = bolt.age;
+    this.giveHead(bolt);
+    this.impact(bolt.classId, at, bolt.direction);
   }
 
   update(dt: number) {
@@ -467,8 +490,8 @@ export class BoltFx {
 
   // A streak of light from `from` to `to`: its head runs there in `run` seconds, the tail behind it, then it fades
   // (the ribbon of a bolt, straight, `width` wide).
-  streak(palette: string, from: Vector3, to: Vector3, run: number, given: StreakOptions = {}) {
-    if (!this.colors[palette]) return;
+  streak(palette: string, from: Vector3, to: Vector3, run: number, given: StreakOptions = {}): Streak | undefined {
+    if (!this.colors[palette]) return undefined;
     const ribbon = this.take("ribbon", palette);
     ribbon.setEnabled(true);
     const options: Required<StreakOptions> = { width: RIBBON_WIDTH, tail: 0.55, hold: 0, fade: FADE, jag: 0, arc: 0, light: true, ease: 0, follow: null, wave: null, ...given };
@@ -490,6 +513,15 @@ export class BoltFx {
     this.measureStreak(streak);
     this.streaks.push(streak);
     this.updateStreak(streak, 0);
+    return streak;
+  }
+
+  // Its head stops here, now: the tail catches up.
+  endStreak(streak: Streak | undefined, at: Vector3) {
+    if (!streak) return;
+    streak.age = Math.max(streak.age, streak.run);
+    streak.to.copyFrom(at);
+    this.measureStreak(streak);
   }
 
   // A flame or a halo for another effect to place and size itself (shown, at the origin); given back by givePiece.
@@ -619,6 +651,7 @@ export class BoltFx {
       bolt.head.setEnabled(true);
       bolt.headHalo.setEnabled(true);
       bolt.ribbon.setEnabled(true);
+      if (bolt.stopAt) this.stopBolt(bolt, bolt.stopAt);
     }
     this.measure(bolt);
 
@@ -649,13 +682,17 @@ export class BoltFx {
 
     if (bolt.arrivedAt === null && ahead >= 1) {
       bolt.arrivedAt = bolt.age;
-      for (const mesh of [bolt.head, bolt.headHalo]) if (mesh) this.give(mesh);
-      bolt.head = null;
-      bolt.headHalo = null;
+      this.giveHead(bolt);
       this.impact(bolt.classId, bolt.to.subtract(bolt.direction.scale(Math.min(IMPACT_FRONT, bolt.distance))), bolt.direction);
       bolt.onArrive?.();
     }
     if (bolt.arrivedAt !== null && bolt.age - bolt.arrivedAt >= FADE) this.remove(bolt);
+  }
+
+  private giveHead(bolt: Bolt) {
+    for (const mesh of [bolt.head, bolt.headHalo]) if (mesh) this.give(mesh);
+    bolt.head = null;
+    bolt.headHalo = null;
   }
 
   // The frame of the flight from the hand to the target, as they are now.

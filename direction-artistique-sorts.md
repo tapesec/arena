@@ -213,6 +213,12 @@ unique (`spriteLayer.ts` : on lui donne un shader de formes et une couleur).
 - **Estoc** : un trait de lumière droit, de la poitrine à la cible : il montre la portée.
 - **Coup de soleil** : les Éclats partent dans la cible, puis un soleil à flammes courbes y éclate, plus grand avec leur nombre.
 - **Envol** : pendue au parapluie droit, des pétales de papier derrière elle ; à l'arrivée, un anneau aussi large que le ralentissement.
+- **Ombrelle lancée** (2026-12-30, `umbrellasAway.ts`) : la vraie ombrelle, ouverte et plus grande, tourne à plat comme un disque, sa peinture vers le ciel ; dessous, une roue de lumière large comme ce qu'elle touche ; des pétales derrière.
+  Sa main droite est vide jusqu'au retour. Une étoile sur chaque ennemi touché.
+- **Contre-jour** : elle ouvre son ombrelle, un soleil y flambe, trois rayons filent aux yeux de la cible où éclate une grande étoile ; puis les éclats blancs `dazzle` au-dessus de sa tête.
+- **Ombrelle plantée** : une grande ombrelle tombe, se fiche dans le sol et claque ; la roue de lumière à baleines couvre exactement la zone abritée et flambe à chaque projectile arrêté, qui éclate à son bord. L'ombrelle est posée en arrière et à
+  gauche sur l'écran : au centre, le nom et le corps de la Lame la cachaient.
+- **Aurore** : les Éclats rentrent en elle, un soleil se lève dans son dos (plus grand avec leur nombre), un anneau s'ouvre, des pétales retombent.
 - **Lumières** : très faibles. L'or sature le sable orangé encore plus vite que le rouge.
 
 ## La Garde (2026-12-20, `guardFx.ts`)

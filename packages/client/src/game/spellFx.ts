@@ -104,6 +104,10 @@ export const ABILITY_FX: Record<string, AbilityFx> = {
   parasol: { color: SUN, shape: "pulse" },
   sunstroke: { color: SUN, shape: "melee" },
   soar: { color: SUN, shape: "pulse" },
+  thrownParasol: { color: SUN, shape: "pulse" },
+  backlight: { color: SUN, shape: "pulse" },
+  plantedParasol: { color: SUN, shape: "pulse" },
+  daybreak: { color: SUN, shape: "pulse" },
 };
 
 // Bolt of the casters' ranged basic attack, by class (decided on 2026-12-20): yellow for the Priest, violet for the

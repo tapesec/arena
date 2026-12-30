@@ -164,6 +164,7 @@ export type CombatEventKind =
   | "blocked" // bloqué par le bouclier ou par la garde d'un Gardien (detail = id du bloqueur)
   | "evaded"
   | "parried" // a blow or a spell stopped by the Dawn Blade's umbrellas (amount = the damage they send back, if any)
+  | "sheltered" // a projectile lost at the edge of a planted umbrella (target = whom it was meant for)
   | "absorbed" // absorbé par la bulle de l'Arcaniste
   | "intercepted" // un Gardien prend le coup à la place de sa cible (detail = id de la cible d'origine)
   | "missed" // a weapon hit that misses (the attacker is blinded)

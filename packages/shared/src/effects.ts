@@ -11,6 +11,7 @@ export type EffectKind =
   | "immuneRoot"
   | "immuneDisarm"
   | "immuneEntranced"
+  | "immunePacified"
   | "evasion"
   | "rage"
   | "concentration"
@@ -83,6 +84,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   immuneRoot: { label: "Immunisé root", category: "immunity" },
   immuneDisarm: { label: "Immunisé désarmement", category: "immunity" },
   immuneEntranced: { label: "Immunisé fascination", category: "immunity" },
+  immunePacified: { label: "Immunisé éblouissement", category: "immunity" },
   evasion: { label: "Évasion", category: "buff" },
   rage: { label: "Rage", category: "buff" },
   concentration: { label: "Concentration", category: "buff" },
@@ -106,7 +108,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   quickened: { label: "Ferveur", category: "buff" },
   divineShield: { label: "Bouclier divin", category: "buff" },
   blinded: { label: "Aveuglé", category: "debuff" },
-  pacified: { label: "Pacifié", category: "debuff" },
+  pacified: { label: "Ébloui", category: "debuff" },
   disarmed: { label: "Désarmé", category: "control" },
   entranced: { label: "Fasciné", category: "control" },
   nearSight: { label: "Vision réduite", category: "debuff" },

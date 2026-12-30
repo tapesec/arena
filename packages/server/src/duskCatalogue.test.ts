@@ -251,7 +251,7 @@ it("the catalogue: eight abilities, a bar that opens no bleed is said to be lame
   assert.equal(skirmishCatalogue("lame", 1).length, 8);
   assert.ok(!skirmishCatalogue("lame", 0).includes("stalk"));
   assert.ok(validBar(BAR, "lame", 1));
-  assert.deepEqual(idleAbilities(BAR), []);
-  assert.deepEqual(idleAbilities(["bite", "openWound", "bloodMoon", "stalk"]), ["bite", "stalk"]);
+  assert.deepEqual(idleAbilities(BAR).bleed, []);
+  assert.deepEqual(idleAbilities(["bite", "openWound", "bloodMoon", "stalk"]).bleed, ["bite", "stalk"]);
   for (const id of skirmishCatalogue("lame", 1)) assert.ok(getAbility(id) && !getAbility(id)!.draft, id);
 });

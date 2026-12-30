@@ -469,6 +469,10 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
       parasol: "Sword_Block",
       sunstroke: "Sword_GroundPound",
       soar: "Sword_UpperCut",
+      thrownParasol: "OverhandThrow",
+      backlight: "Sword_Block",
+      plantedParasol: "Sword_GroundPound",
+      daybreak: "MonsterTransformation",
       default: "Yes",
     },
   },
@@ -591,8 +595,6 @@ export interface CharacterInstance {
   setShown(shown: boolean): void;
   // What stands on the ground, when the model's root hangs from something else (a rider: see mount.ts).
   ground?: TransformNode;
-  // Shows the weapons (true) or makes them vanish (false: pacified). Call it before setPlaying, which hides some.
-  setArmed(armed: boolean): void;
   // Joue de son instrument (luth entre les mains, dague cachée) ou le remet en bandoulière. À appeler à chaque image :
   // le luth suit les mains, puis revient en douceur (aussitôt avec instant).
   setPlaying(playing: boolean, instant?: boolean): void;
@@ -1161,10 +1163,6 @@ export class CharacterAssets {
     lightAsCharacter(meshes);
     // Points d'accroche « arme » des effets : armes et accessoires tenus par un os, pas les capes (qui se balancent).
     const weapons = attachments.filter((a) => !items.find((item) => item.key === a.key)?.hang).map((a) => a.node);
-    let armed = true;
-    // What vanishes when the character is pacified: the items held in a hand or carried on the back, not the
-    // accessories worn on the body (helmet, pauldrons).
-    const arms = attachments.filter((a) => /@(right|left|back|play)$/.test(a.key)).map((a) => a.node);
     // Staves and scythes held in a hand go onto the back during a spell (see stowItem).
     const stowSpine = bones.get("spine_03");
     // Monsters keep what they hold (their own animations, not the spells' gestures).
@@ -1184,11 +1182,6 @@ export class CharacterAssets {
       attachments,
       hands: ["hand_r", "hand_l"].map((name) => bones.get(name)).filter((bone): bone is TransformNode => !!bone),
       bones,
-      setArmed: (next) => {
-        if (next === armed) return;
-        armed = next;
-        for (const weapon of arms) if (!weapon.isDisposed()) weapon.setEnabled(armed);
-      },
       setNight: (night) => lights.forEach((light) => light.setNight?.(night)),
       moon,
       starHorn,
@@ -1278,7 +1271,7 @@ export class CharacterAssets {
           busy = true;
         }
         // Les armes en main reviennent une fois le luth rangé.
-        for (const node of hiddenWhilePlaying) node.setEnabled(armed && !busy);
+        for (const node of hiddenWhilePlaying) node.setEnabled(!busy);
       },
       dispose() {
         for (const group of animations.values()) group.dispose();

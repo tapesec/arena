@@ -177,6 +177,8 @@ interface Charge {
 
 interface Shot {
   caster: FireballActor;
+  // Its trail, to cut it short.
+  ribbon?: ReturnType<BoltFx["streak"]>;
   target: FireballActor;
   // Seconds it flies.
   flight: number;
@@ -269,6 +271,11 @@ export class FireballFx {
 
   onParried(abilityId: string, caster: FireballActor | undefined, blade: FireballActor | undefined) {
     this.of(abilityId)?.onParried(caster, blade);
+  }
+
+  // Lost on a planted umbrella, here.
+  onSheltered(abilityId: string, caster: FireballActor | undefined, target: FireballActor | undefined, at: Vector3) {
+    this.of(abilityId)?.onSheltered(caster, target, at);
   }
 
   lights(out: SpellLight[]) {
@@ -387,6 +394,21 @@ class HurledFx {
     if (shot) shot.through = true;
   }
 
+  // A planted umbrella stops it on its way: it bursts there, small, its embers thrown back.
+  onSheltered(caster: FireballActor | undefined, target: FireballActor | undefined, at: Vector3) {
+    const shot = this.shots.find((s) => s.caster === caster && s.target === target);
+    if (this.disposed || !shot) return;
+    shot.landed = true;
+    this.bolts.endStreak(shot.ribbon, at);
+    this.bolts.burst(this.look.core, at, shot.direction, BURST * 0.8, !!this.ice);
+    for (let i = 0; i < 9; i++) {
+      const drift = shot.direction.scale(-1 - Math.random() * 3).addInPlaceFromFloats((Math.random() * 2 - 1) * 2, Math.random() * 2, (Math.random() * 2 - 1) * 2);
+      this.ember(at, drift, 1);
+    }
+    this.dropShot(shot);
+    this.shots.splice(this.shots.indexOf(shot), 1);
+  }
+
   // The umbrellas of its target stop the last ball of this caster: it will fly back.
   onParried(caster: FireballActor | undefined, blade: FireballActor | undefined) {
     if (!caster || !blade) return;
@@ -449,7 +471,7 @@ class HurledFx {
     this.bolts.tonguesAt(this.look.deep, from, direction);
     this.bolts.burst(this.look.core, from.add(direction.scale(0.3)), direction, 0.6, false);
     const distance = Vector3.Distance(from, to);
-    this.bolts.streak(campPalette(this.look.body, caster.camp), from, to, flight, {
+    shot.ribbon = this.bolts.streak(campPalette(this.look.body, caster.camp), from, to, flight, {
       width: this.look.ribbon.width,
       tail: Math.min(1, this.look.ribbon.length / Math.max(distance, 0.01)),
       hold: this.look.ribbon.hold,

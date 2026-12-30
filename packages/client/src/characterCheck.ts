@@ -29,8 +29,7 @@ import { TUNING } from "./game/tuning";
 // model's scale, as the measures of the recipe.
 const SCALE = 1.2;
 const SAMPLES = 10;
-// As in PlayerVisual: no weapon in hand while pacified, no light (and the mount lies down) once dead.
-const PACIFIED_RUN = "Zombie_Run_Fwd_Loop";
+// As in PlayerVisual: no light (and the mount lies down) once dead.
 const DEATH = "Death01";
 const WEAPON_POINTS = 220;
 const ARM_POINTS = 90;
@@ -330,7 +329,7 @@ function measure(body: Skin[], weapons: Weapon[]): Finding[] {
     }
     add(hand === "l" ? "Avant-bras gauche" : "Avant-bras droit", deepest(torso, points));
   }
-  // Those hidden in the game are left out (pacified, playing the lute).
+  // Those hidden in the game are left out (playing the lute).
   const shown = weapons.filter((weapon) => weapon.node.isEnabled());
   const solids = shown.map(weaponSolid);
   shown.forEach((weapon, w) => {
@@ -533,7 +532,6 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
     last = now;
     instance.setStowed(stowed);
     instance.setPlaying(INSTRUMENT_ANIMATIONS.has(clip), true);
-    instance.setArmed(clip !== PACIFIED_RUN);
     instance.setLit(clip !== DEATH);
     // Between the engine's own marks: its clock (arms spread, mount, capes) stands still otherwise.
     engine.beginFrame();

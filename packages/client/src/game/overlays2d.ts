@@ -253,7 +253,7 @@ export const BUILTIN_OVERLAYS: Record<string, OverlayDef> = {
     bob: 0.06,
     bobSpeed: 0.7,
   },
-  // Blinded (the Priest's Blind): three white sparks of light that blink in turn above the head, like the spots left
+  // Dazzled (the Dawn Blade's Backlight): three white sparks of light that blink in turn above the head, like the spots left
   // by a flash. Unlike the stars of the stun: white, four-pointed, nearly still.
   dazzle: {
     ...DEFAULT_OVERLAY,

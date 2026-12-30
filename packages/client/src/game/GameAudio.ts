@@ -142,7 +142,7 @@ export class GameAudio {
     switch (event.kind) {
       case "damage": {
         // (What the umbrellas send back lands like a bolt.)
-        if ((bolt || event.abilityId === "parasol") && !event.killed) this.playCues(BOLT_HIT, position);
+        if ((bolt || event.abilityId === "parasol" || event.abilityId === "thrownParasol") && !event.killed) this.playCues(BOLT_HIT, position);
         // A killing melee blow has its own sound, in place of the usual hit (a tuned impact track included, silenced by
         // TargetVisuals).
         if (melee && event.killed) this.playCues([{ track: this.pick("meleeKill") }], position, HIT_DELAY);
@@ -174,6 +174,9 @@ export class GameAudio {
       case "parried":
         // Paper and bamboo rather than a shield.
         this.playCues([{ sound: "hitWood", rate: 1.35 }], position, outcomeDelay(event.abilityId));
+        break;
+      case "sheltered":
+        this.playCues([{ sound: "hitWood", rate: 1.35 }], position);
         break;
       case "evaded":
         this.playAt(EVADE_SOUND, position);

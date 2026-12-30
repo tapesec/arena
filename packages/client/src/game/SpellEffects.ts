@@ -23,12 +23,12 @@ import { ABILITY_FX, BOLT_COLORS, BOLT_LOOKS, PROJECTILE_TRAVEL_TIME, WEAPON_THR
 import { BoltFx, campPalette, campPalettes } from "./boltFx";
 import { GUARD_PALETTES, GUARD_SPELLS, GuardFx } from "./guardFx";
 import { HOLY_SPELLS, HolyFx } from "./holyFx";
-import { FIREBALL_PALETTES, FIREBALL_SPELLS, FireballFx } from "./fireballFx";
+import { FIREBALL_PALETTES, FIREBALL_SPELLS, FireballFx, type FireballActor } from "./fireballFx";
 import { FROST_NOVA_SPELLS, FrostNovaFx } from "./frostNovaFx";
 import { FxMarks } from "./fxMarks";
 import { CAMP_EDGES, MELEE_SPELLS, MeleeFx, STEEL, VENOM } from "./meleeFx";
 import { BLOOD, BLOOD_PALETTE, BLOOD_SPELLS, BloodFx } from "./bloodFx";
-import { DAWN_SPELLS, DawnFx, SUN, SUN_PALETTE } from "./dawnFx";
+import { DAWN_SPELLS, DawnFx, SUN, SUN_PALETTE, type DawnActor } from "./dawnFx";
 import { ARCANE_SPELLS, ArcaneFx } from "./arcaneFx";
 import type { SpellLight } from "./spellLights";
 import { AFFLICTIONS, AREA_REVIVE, BODY_CENTER, OWN_AFFLICTION, VISUALS, type CodeVisual } from "./codeVisuals";
@@ -358,8 +358,15 @@ export class SpellEffects {
 
   // Bolt of a caster's basic attack (see BoltFx): the flame grows in the throwing hand (hand(), the caster's body
   // without one), flies to the target as a comet, and flares there; its edges of the shooter's camp.
-  basicBolt(classId: string, hand: () => Vector3 | null, target: TransformNode, camp: number) {
-    this.bolts.shoot(campPalette(classId, camp), hand, target);
+  basicBolt(classId: string, hand: () => Vector3 | null, target: TransformNode, camp: number, by: string) {
+    this.bolts.shoot(campPalette(classId, camp), hand, target, undefined, false, by);
+  }
+
+  // A bolt or a fireball lost on a planted umbrella: it bursts at the edge of the shelter.
+  sheltered(abilityId: string, shooter: FireballActor & DawnActor, target: FireballActor & DawnActor) {
+    const at = this.dawn.sheltered(shooter, target);
+    if (FIREBALL_SPELLS.has(abilityId)) this.fireball.onSheltered(abilityId, shooter, target, at);
+    else this.bolts.stop(shooter.sessionId, target.root, at);
   }
 
   // Allié relevé par une résurrection de zone (Intervention divine) : la pluie d'étincelles et le rayon de lumière

@@ -197,7 +197,8 @@ export const en = {
   "skirmish.replaceWhich": "In place of which one?",
   "skirmish.whereTo": "Where should it go?",
   "skirmish.replace": "Put in place of {name}",
-  "skirmish.idle": "{abilities}: nothing on your bar opens a bleed.",
+  "skirmish.idleBleed": "{abilities}: nothing on your bar opens a bleed.",
+  "skirmish.idleGlint": "{abilities}: nothing on your bar gives a Glint.",
   "skirmish.starterBar": "Starter bar",
   "skirmish.noCooldown": "No cooldown",
   "skirmish.change": "Change my choice",
@@ -339,7 +340,7 @@ export const en = {
   "error.combo": "Combo: only right after {ability} on this target",
   "error.disarmed": "You are disarmed",
   "error.needBlock": "Only right after a block",
-  "error.pacified": "You are pacified",
+  "error.pacified": "You are dazzled",
 
   // Infobulle de la barre d'action
   "ability.stopSong": "Stop the song: free",
@@ -362,6 +363,7 @@ export const en = {
   "float.blocked": "Blocked",
   "float.evaded": "Evaded",
   "float.parried": "Parried",
+  "float.sheltered": "Sheltered",
   "float.absorbed": "Absorbed",
   "float.intercepted": "Intercepted",
   "float.reflected": "Reflected",

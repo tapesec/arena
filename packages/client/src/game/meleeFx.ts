@@ -646,8 +646,7 @@ export class MeleeFx {
     ribbon.material.dispose();
   }
 
-  // The shape of a character's shield (null without one, or while it is not in its hand: knocked away, or the
-  // character pacified).
+  // The shape of a character's shield (null without one, or while it is not in its hand: knocked away).
   shieldFrame(character: CharacterInstance | null): ShieldFrame | null {
     const shield = character ? this.weaponsOf(character).shield : null;
     if (!shield || shield.node.isDisposed() || !shield.node.isEnabled(false) || shield.node.parent !== shield.frame.bone) return null;
