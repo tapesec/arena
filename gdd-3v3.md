@@ -642,9 +642,9 @@ depuis le 2026-12-29, avec ces chiffres ; icônes peintes et effets définitifs 
   que **traverser** la zone vers un allié placé derrière (confirmé par le concepteur le 2026-12-30). La Métamorphose, le Pacte et l'Appel du sang ne sont pas des projectiles : ils passent.
 - *Lame de l'Aube, mesurée entre bots le 2026-12-30* (mêmes conditions que celle du Crépuscule, 400 matchs par barre ; part des manches gagnées par la Lame). Barre de départ 49 %. À la place de l'Envol : Ombrelle plantée 53 %, Aurore 57 %,
   **Contre-jour 66 %, Ombrelle lancée 67 %**. Les deux ensemble, sans l'Ombrelle ni l'Envol : 68 %. Ombrelle lancée à la place de l'Ombrelle : 50 %.
-  **Sans l'Estoc, elle s'effondre** (Ombrelle lancée à sa place 20 %, les quatre nouvelles 20 %) ; Aurore à la place du Coup de soleil : 30 %. L'Ombrelle lancée et le Contre-jour sont à revoir à l'équilibrage, après essai.
+  **Sans l'Estoc, elle s'effondre** (Ombrelle lancée à sa place 20 %, les quatre nouvelles 20 %) ; Aurore à la place du Coup de soleil : 30 %. Décidé par le concepteur le 2026-12-30 : on laisse l'Ombrelle lancée et le Contre-jour tels quels.
   Le même jour, après le premier retour du concepteur, l'Ombrelle lancée passe de 120 à **100 dégâts par passage** : elle reste à **67 à 68 %** (400 matchs) ; Ombrelle plantée 51 %.
-  À savoir : lancée contre un mur tout proche, l'ombrelle revient aussitôt et ses deux coups tombent presque ensemble (200).
+  À savoir : lancée contre un mur tout proche, l'ombrelle revient aussitôt et ses deux coups tombent presque ensemble (200) ; décidé le même jour : on laisse.
 - *Plaie ouverte* : risque d'être obligatoire contre un Prêtre, à surveiller. La Gangrène, déjà codée, réduit déjà les soins.
 
 Refusés : Chaîne, Bond protecteur, Défi et Étendard (Gardien), Déflagration et Astre errant (Arcaniste). Écarté : Renvoi de sort (Gardien), trop proche de l'Ombrelle. Proposé aussi : Gardien, Prêtre
