@@ -488,3 +488,19 @@ Leçon : une lumière bleue forte brûle le sable en blanc ; garder l'éclair d'
 - **Tromblon à deux mains** (concepteur, 2026-12-30) : canon allongé de 22 cm et fût en bois ; `braced` (`slingThrow.ts`) pose le corps, `supportArm` (`marksmanGear.ts`) amène l'autre main sur le fût. Réutilisable pour toute arme tenue à deux mains le temps d'un geste.
 - **Coût du fumigène**, mesuré en Full HD sur un Mac M4 : environ 0,8 ms de carte graphique par nuage (sur 7 à 8 ms par image), rien de mesurable côté processeur ; environ 2 ms quand deux nuages se recouvrent. Les grandes images rondes se dessinent en octogone (`round` de `SpriteLayer`). Pas mesuré sur téléphone.
 - **Fumigène** : nuages violets à plat, denses au bord et clairs au centre, pour voir où s'arrête la fumée et qui est dedans. Le premier essai, en petites boules espacées, ressemblait à des buissons : des bouffées larges, sur deux hauteurs, qui se recouvrent.
+
+## Le Bâtisseur et la Nécromancienne (2026-12-30, `worksFx.ts`, `graveFx.ts`, `thrownWeaponFx.ts`)
+
+**Tolla : blanc d'os, contours prune, lueur violette, et la cloche.** Sa signature : la cloche de sa tête sonne (deux anneaux pâles) à chacun de ses sorts.
+
+- **Flétrissure** : cinq papillons de tombe quittent la baguette l'un après l'autre, tournent autour de la cible tant qu'elle pourrit et s'illuminent à chaque morsure ; le sol se fane sous ses pas.
+- **Effroi** : une tête de mort gonfle au-dessus d'elle pendant l'incantation, un coup de cloche toutes les 0,5 s ; elle fond sur la cible, mâchoires ouvertes, puis la poursuit en claquant des dents. Incantation coupée : elle tombe en cendres.
+- **Golem** : le sol se fend, des os volent, il en sort en 0,55 s ; mort, il s'écroule en morceaux.
+- **Trait de base** : palette `necromancien`, trajectoire en vague.
+- Tout tient dans un seul maillage de sprites (`SpriteLayer`), sauf les craquelures du golem.
+
+**Jabal : la pierre, la poussière, l'ambre.** Pas de magie : ce sont des objets.
+
+- **Pilier** : jaillit avec craquelures et poussière ; renversé, son ombre noire marque le sol 1 s, il penche puis tombe d'un coup.
+- **Dynamite** : anneau à la portée de l'explosion (ambre pour les siens, rouge pour l'ennemi), qui bat plus vite à la fin.
+- **Pioche lancée** : sa vraie pioche tournoie, sillage d'ambre, éclats de roche à l'impact, et revient dans sa main par le même chemin.

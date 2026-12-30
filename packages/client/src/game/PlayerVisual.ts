@@ -634,7 +634,8 @@ export class PlayerVisual {
     this.model?.dispose();
     this.model = null;
     this.animator = null;
-    this.showCapsule(true);
+    // (A golem climbs out of the ground: nothing stands there before it.)
+    this.showCapsule(this.modelClass !== "golem");
     // Le contour de survol passe du modèle retiré à la capsule.
     if (this.hovered) this.setHovered(this.hovered);
     this.elemental?.dispose();
@@ -693,6 +694,7 @@ export class PlayerVisual {
       this.showCapsule(false);
     }).catch((error: unknown) => {
       // Fichier introuvable ou illisible : le joueur garde sa capsule.
+      if (this.modelClass === "golem" && !this.disposed) this.showCapsule(true);
       console.error(`Personnage ${this.modelClass} : chargement impossible`, error);
     });
   }

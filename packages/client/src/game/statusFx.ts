@@ -1,3 +1,4 @@
+import type { CharacterInstance } from "./characterAssets";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -151,6 +152,8 @@ export class StatusFx {
   isTuned: ((playerId: string, kind: string) => boolean) | null = null;
   // Draws the weapons knocked out of a disarmed character's hands (given by SpellEffects).
   disarms: DisarmFx | null = null;
+  // Told just before a character's weapons are knocked away (one in the air must be in the hand to fall).
+  beforeDisarm: ((character: CharacterInstance) => void) | null = null;
   // Where the source of an effect stands when it is not among the players given to update (the tuning page's caster).
   linkSource: ((sourceId: string) => TransformNode | undefined) | null = null;
   private time = 0;
@@ -229,6 +232,7 @@ export class StatusFx {
         const left = () => (effect.duration > 0 ? Math.min(1, remaining(player, "disarmed") / effect.duration) : 1);
         // (A staff carried on the back while its bearer casts is knocked away too.)
         player.character.setStowed(false);
+        this.beforeDisarm?.(player.character);
         this.disarms?.knockAway(player.character, away, synced ? gap : effect.value || DISARM_DISTANCE, Infinity, own ? left : null);
         status.weaponsAway = true;
         status.weaponsX = player.state.weaponsX;

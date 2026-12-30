@@ -6,7 +6,7 @@ import type { GameCue as Cue } from "./codeSounds";
 // communs » de animation-lab.html (voir COMMON_SOUND_SECTIONS).
 
 // Attaques au corps à corps : le geste de l'arme chez l'attaquant, puis le coup qui porte chez la cible.
-export const MELEE_ABILITIES = new Set(["backstab", "flankStrike", "powerStrike", "cripplingStrike", "poisonBlade", "gangrene", "armorBreak", "lacerate", "bite", "openWound", "thrust", "sunstroke"]);
+export const MELEE_ABILITIES = new Set(["backstab", "flankStrike", "powerStrike", "cripplingStrike", "poisonBlade", "gangrene", "armorBreak", "lacerate", "bite", "openWound", "thrust", "sunstroke", "golemBlow"]);
 // Le coup porte juste après le geste.
 export const HIT_DELAY = 0.15;
 // Un critique (et une attaque dans le dos) sonne plus grave et plus fort.
@@ -21,6 +21,8 @@ export const SWINGS: Record<string, SoundName> = {
   pretre: "swingHeavy",
   barde: "swingMelee",
   tireur: "swingMelee",
+  batisseur: "swingHeavy",
+  golem: "swingHeavy",
 };
 
 // Voix des personnages : trois hommes, et une voix de femme différente pour l'Arcaniste et la Prêtre.
@@ -39,6 +41,8 @@ export const VOICES: Record<string, Voice> = {
   pretre: { pain: "female2Pain", death: { sound: "female2Pain", rate: 0.85, volume: 1.3 }, healed: "female2Healed" },
   // (Knave; Zahra has a voice of her own.)
   tireur: MALE,
+  batisseur: MALE,
+  necromancien: { pain: "tollaPain", death: { sound: "tollaPain", rate: 0.75, volume: 1.3 }, healed: "tollaHealed" },
 };
 const ZAHRA: Voice = { pain: "female3Pain", death: { sound: "female3Pain", rate: 0.85, volume: 1.3 }, healed: "female3Healed" };
 export const voiceOf = (classId: string, camp: number): Voice | undefined => (classId === "tireur" && camp === 0 ? ZAHRA : VOICES[classId]);

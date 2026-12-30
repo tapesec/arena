@@ -1,3 +1,4 @@
+import type { Cue } from "./codeSounds";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -84,8 +85,10 @@ interface Dynamite {
   owner: string;
   age: number;
   duration: number;
+  fuse: { stop(): void } | null;
 }
 
+const FUSE_SOUND = "jeu:dynamiteMeche";
 const NET_COLUMNS = 16;
 const NET_ROWS = 5;
 // Between its top and the ground, and one cell of its picture (two meshes wide), in meters.
@@ -115,6 +118,9 @@ export class WorksFx {
   private readonly rings: StandardMaterial[];
   private time = 0;
   private disposed = false;
+
+  // Where its sounds go (the game's audio), a cue and its place. A cue by track can be stopped.
+  sounds: ((cue: Cue, at: Vector3) => { stop(): void } | null) | null = null;
 
   constructor(private scene: Scene, private bolts: BoltFx, private assets: CharacterAssets, private puffs: Puffs) {
     this.shade = flat(scene, "pillar-shadow", new Color3(0.05, 0.02, 0.06), 0.62);
@@ -193,6 +199,7 @@ export class WorksFx {
   private raise(key: string, x: number, z: number, angle: number, half: number, heightAt: HeightAt): Pillar {
     const root = new TransformNode("pillar", this.scene);
     root.position.set(x, heightAt(x, z), z);
+    this.sounds?.({ sound: "pilierSurgit" }, root.position);
     const body = new TransformNode("pillar-body", this.scene);
     body.parent = root;
     // (Turned like its line, which runs across the way he aimed.)
@@ -270,6 +277,7 @@ export class WorksFx {
 
   private land(pillar: Pillar) {
     pillar.landed = true;
+    this.sounds?.({ sound: "pilierTombe", volume: 1.2 }, pillar.foot);
     pillar.shadow?.dispose();
     pillar.shadow = null;
     const { angle, length } = pillar.fall!;
@@ -295,12 +303,13 @@ export class WorksFx {
   private lay(shown: DynamiteShown, team: number, heightAt: HeightAt): Dynamite {
     const root = new TransformNode("dynamite", this.scene);
     root.position.set(shown.x, heightAt(shown.x, shown.z), shown.z);
+    const fuse = this.sounds?.({ track: FUSE_SOUND, volume: 0.6 }, root.position) ?? null;
     const ring = CreateTorus("dynamite-ring", { diameter: 8, thickness: 0.07, tessellation: 48 }, this.scene);
     ring.position.set(shown.x, root.position.y + 0.05, shown.z);
     ring.scaling.y = 0.2;
     ring.material = this.rings[shown.team === team ? 0 : 1];
     ring.isPickable = false;
-    const dynamite: Dynamite = { root, model: null, ring, at: root.position.clone(), owner: shown.owner, age: 0, duration: shown.duration };
+    const dynamite: Dynamite = { root, model: null, ring, at: root.position.clone(), owner: shown.owner, age: 0, duration: shown.duration, fuse };
     void this.assets.prop(DYNAMITE_FILE).then((prop) => {
       if (prop && !root.isDisposed()) dynamite.model = prop.place(root, 0.9);
     });
@@ -308,6 +317,7 @@ export class WorksFx {
   }
 
   private lift(dynamite: Dynamite) {
+    dynamite.fuse?.stop();
     dynamite.model?.dispose();
     dynamite.ring.dispose();
     dynamite.root.dispose();
@@ -318,6 +328,7 @@ export class WorksFx {
     const at = [...this.dynamites.values()].find((d) => d.owner === owner)?.at ?? this.lastSeen.get(owner);
     if (!at) return;
     const middle = at.add(new Vector3(0, 0.7, 0));
+    this.sounds?.({ sound: "dynamiteExplose", volume: 1.3 }, middle);
     this.bolts.burst("flamme", middle, Vector3.Up(), 3);
     for (let i = 0; i < 6; i++) {
       const way = new Vector3(Math.sin((i * Math.PI) / 3), 0.6, Math.cos((i * Math.PI) / 3));
@@ -334,7 +345,10 @@ export class WorksFx {
   private syncNet(id: string, wall: IceWallShown, heightAt: HeightAt) {
     const ends = [new Vector3(wall.x1, heightAt(wall.x1, wall.z1), wall.z1), new Vector3(wall.x2, heightAt(wall.x2, wall.z2), wall.z2)] as [Vector3, Vector3];
     let net = this.nets.get(id);
-    if (!net) this.nets.set(id, (net = this.stretch(ends)));
+    if (!net) {
+      this.nets.set(id, (net = this.stretch(ends)));
+      this.sounds?.({ sound: "filetTendu" }, Vector3.Center(ends[0], ends[1]));
+    }
     net.goal = ends;
   }
 
@@ -429,6 +443,9 @@ export class WorksFx {
     for (const [key, pillar] of this.pillars) this.updatePillar(key, pillar, dt);
     for (const dynamite of this.dynamites.values()) {
       dynamite.age += dt;
+      // (Heard again as it is about to blow.)
+      const left = dynamite.duration - dynamite.age;
+      if (left < 2 && left + dt >= 2 && dynamite.age > 2) dynamite.fuse = this.sounds?.({ track: FUSE_SOUND, volume: 0.7, rate: 1.15 }, dynamite.at) ?? null;
       this.lastSeen.set(dynamite.owner, dynamite.at);
       // It drops in, bounces, then trembles more and more as its fuse runs out.
       const drop = Math.max(0, 1 - dynamite.age / 0.25);

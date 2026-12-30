@@ -50,6 +50,10 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   contract: { cast: [{ sound: "arbalete", delay: 0.08 }], impact: [{ sound: "carreau", delay: 0.22, volume: 0.9 }, { sound: "spellFantasy2", rate: 0.8 }] },
   grapple: { cast: [{ sound: "grappinLance", volume: 0.8 }], impact: [{ sound: "grappinAccroche", delay: 0.12, volume: 0.9 }] },
   smokeBomb: { cast: [{ sound: "fumigeneExplose", volume: 1.2 }, { sound: "fumigenePropage", delay: 0.12, volume: 0.6 }] },
+  // The Builder's pickaxe (the rest of his works, and the bell and the dead of the Necromancer, are heard where they are drawn:
+  // see worksFx.ts and graveFx.ts).
+  thrownPickaxe: { cast: [{ sound: "piocheVole", delay: 0.3, volume: 0.9 }], impact: [{ sound: "piocheFrappe", delay: 0.3 }, { sound: "piocheVole", delay: 0.4, volume: 0.5, rate: 1.1 }] },
+  blight: { cast: [{ sound: "papillons", delay: 0.1 }] },
   mirrorImage: { cast: [{ sound: "spellFantasy1", rate: 1.2 }] },
   mirrorReturn: { cast: [{ sound: "spellFantasy1", rate: 1.5 }] },
   toad: { impact: [{ sound: "spellFantasy2", rate: 1.3 }] },

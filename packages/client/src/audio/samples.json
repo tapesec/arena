@@ -267,6 +267,20 @@
         "RPG Voice Starter Pack female/Type 3/curse.wav"
       ]
     },
+    "tollaPain": {
+      "label": "Douleur de Tolla (ElevenLabs)",
+      "category": "Voix femme 3",
+      "files": [
+        "ElevenLabs/tolla_douleur_*.wav"
+      ]
+    },
+    "tollaHealed": {
+      "label": "Tolla soignée (ElevenLabs)",
+      "category": "Voix femme 3",
+      "files": [
+        "ElevenLabs/tolla_soin_*.wav"
+      ]
+    },
     "stepGrass": {
       "label": "Pas sur l'herbe",
       "category": "Pas",
@@ -800,6 +814,90 @@
       "category": "Compétences",
       "files": [
         "ElevenLabs/fumigene_propage_*.wav"
+      ]
+    },
+    "pilierSurgit": {
+      "label": "Pilier du Bâtisseur : il jaillit du sol (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/pilier_surgit_*.wav"
+      ]
+    },
+    "pilierTombe": {
+      "label": "Pilier du Bâtisseur : il s'écrase (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/pilier_tombe_*.wav"
+      ]
+    },
+    "piocheVole": {
+      "label": "Pioche lancée du Bâtisseur : en vol (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/pioche_vole_*.wav"
+      ]
+    },
+    "piocheFrappe": {
+      "label": "Pioche lancée du Bâtisseur : elle frappe (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/pioche_frappe_*.wav"
+      ]
+    },
+    "dynamiteMeche": {
+      "label": "Dynamite du Bâtisseur : la mèche (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/dynamite_meche_*.wav"
+      ]
+    },
+    "dynamiteExplose": {
+      "label": "Dynamite du Bâtisseur : l'explosion (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/dynamite_explose_*.wav"
+      ]
+    },
+    "clocheFelee": {
+      "label": "Cloche fêlée de la Nécromancienne, à chacun de ses sorts (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/cloche_felee_*.wav"
+      ]
+    },
+    "golemSort": {
+      "label": "Golem d'os : il sort de terre (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/golem_sort_*.wav"
+      ]
+    },
+    "golemTombe": {
+      "label": "Golem d'os : il s'écroule (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/golem_tombe_*.wav"
+      ]
+    },
+    "papillons": {
+      "label": "Flétrissure : les papillons de tombe (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/papillons_*.wav"
+      ]
+    },
+    "effroiCrane": {
+      "label": "Effroi : le crâne fond sur sa cible (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/effroi_crane_*.wav"
+      ]
+    },
+    "filetTendu": {
+      "label": "Filet des squelettes : il se tend (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/filet_tendu_*.wav"
       ]
     },
     "carreau": {

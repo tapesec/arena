@@ -31,6 +31,8 @@ const ON_SHEETS = {
   "planche-fronde": [null, "slingAttack", "glassBead", null],
   "planche-tireur-aube": [null, "standingMirror", "passage", "highNoon"],
   "planche-tireur-crepuscule": ["buckshot", "contract", "grapple", "smokeBomb"],
+  "planche-batisseur": ["pillar", "topple", "thrownPickaxe", "dynamite"],
+  "planche-necromancien": ["net", "golem", "blight", "dread"],
   "planche-riposte": [null, "riposte", null, null],
   "planche-retouches": [null, "charge", "mirrorImage", null],
 };
@@ -46,7 +48,10 @@ const LOBBY = { dawn: "fond-aube", dusk: "fond-crepuscule", nacre: "nacre", obsi
 
 for (const folder of ["faces", "fighters", "abilities", "lobby", "home"]) mkdirSync(path.join(TO, folder), { recursive: true });
 for (const [classId, { face, size: sizes }] of Object.entries(FIGHTERS)) {
-  for (const [camp, [x, y]] of face.entries()) {
+  for (const [camp, at] of face.entries()) {
+    // (A class of one camp only.)
+    if (!at) continue;
+    const [x, y] = at;
     const size = sizes[camp];
     const picture = path.join(FROM, `${classId[0]}${camp}.webp`);
     copyFileSync(picture, path.join(TO, "fighters", `${classId}-${camp}.webp`));

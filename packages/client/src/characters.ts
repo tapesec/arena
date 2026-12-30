@@ -8,3 +8,6 @@ export const CHARACTER_NAMES: Readonly<Partial<Record<string, readonly [dawn: st
   pretre: ["Ambrose", "Lull"],
   tireur: ["Zahra", "Knave"],
 };
+
+// Those the commentators have no lines for yet (one camp each): move them above once their voices are recorded.
+export const UNVOICED_NAMES: Readonly<Partial<Record<string, string>>> = { batisseur: "Jabal", necromancien: "Tolla" };

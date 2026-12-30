@@ -1,6 +1,6 @@
 import { CLASSES, EFFECTS, getAbility, type ClassId, type EffectKind, SUMMONS, isSummon } from "@arena/shared";
 import { ABILITIES_EN, CLASSES_EN, EFFECTS_EN } from "./content.en";
-import { CHARACTER_NAMES } from "../characters";
+import { CHARACTER_NAMES, UNVOICED_NAMES } from "../characters";
 import { currentLanguage } from "./language";
 
 // Noms du contenu du jeu (compétences, effets, classes) dans la langue courante. Le français vient de @arena/shared ;
@@ -32,7 +32,7 @@ export function className(id: string): string {
 
 // The name of a character: of its class, in its camp. A summoned unit has none: what it is.
 export function characterName(classId: string, camp: number): string {
-  return CHARACTER_NAMES[classId]?.[camp] ?? className(classId);
+  return CHARACTER_NAMES[classId]?.[camp] ?? UNVOICED_NAMES[classId] ?? className(classId);
 }
 
 // The class after the name of a character (« Bront, le Gardien », "Bront, the Guardian").

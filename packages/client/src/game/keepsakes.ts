@@ -92,6 +92,32 @@ const KEEPSAKES: Record<string, Keepsake> = {
     ],
     glow: [{ shape: "ring", at: [0, 0.14, -0.02], size: [0.6, 0.6, 0.56], hex: "#5fe0a0" }],
   },
+  // Jabal: his miner's helmet and its lamp, a fan of mirrors on each side.
+  "batisseur-0": {
+    pieces: [
+      { at: [0, 0.14, 0], size: [0.74, 0.52, 0.76], hex: "#e59a2c" },
+      { at: [0, 0.02, 0.06], size: [0.92, 0.09, 1], hex: "#c97f1e" },
+      { at: [0, 0.28, 0], size: [0.12, 0.34, 0.74], hex: "#ffc257" },
+      { shape: "tube", at: [0, 0.24, 0.38], size: [0.24, 0.12, 0.24], hex: "#7a4a2a", turn: [1.45, 0, 0] },
+      ...[-1, 1].flatMap((side): Piece[] => [0, 1, 2].map((i): Piece => ({ at: [side * (0.56 + 0.13 * i), 0.5 - 0.14 * i, -0.16], size: [0.17, 0.62, 0.06], hex: i % 2 ? "#ffffff" : "#bfe0f2", turn: [0, 0, -side * (0.3 + 0.42 * i)] }))),
+      { at: [0, -0.86, 0.66], size: [0.62, 0.2, 0.2], hex: "#2fb3b0" },
+    ],
+    glow: [{ at: [0, 0.24, 0.45], size: [0.17, 0.17, 0.08], hex: "#fff2b0" }],
+  },
+  // Tolla: the bell on her head, cracked.
+  "necromancien-1": {
+    pieces: [
+      { shape: "tube", at: [0, 0.04, 0], size: [1.16, 0.1, 1.16], hex: "#9a5f33" },
+      { shape: "cone", at: [0, 0.34, 0], size: [1, 0.72, 1], hex: "#c07a42" },
+      { at: [0, 0.52, 0], size: [0.5, 0.36, 0.5], hex: "#c07a42" },
+      { shape: "ring", at: [0, 0.2, 0], size: [0.92, 0.5, 0.92], hex: "#8a5028" },
+      { shape: "ring", at: [0, 0.78, 0], size: [0.24, 0.3, 0.24], hex: "#8a5028", turn: [1.57, 0, 0] },
+    ],
+    glow: [
+      { at: [0.2, 0.12, 0.47], size: [0.06, 0.22, 0.06], hex: "#b06cff", turn: [0, 0, 0.35] },
+      { at: [0.15, 0.3, 0.37], size: [0.05, 0.2, 0.06], hex: "#b06cff", turn: [-0.5, 0, -0.35] },
+    ],
+  },
   // Gloam: his white crest, from the brow to the nape.
   "gardien-1": {
     pieces: [],

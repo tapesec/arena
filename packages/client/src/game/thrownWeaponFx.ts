@@ -14,7 +14,18 @@ const TURNS = 2;
 const ARC = 0.05;
 const ARC_MAX = 0.8;
 
+// The Builder's pickaxe comes back as it went: back, seconds of its way home. The callbacks draw what it leaves behind it.
+export interface ThrowStyle {
+  back?: number;
+  turnsPerSecond?: number;
+  onLeave?: (weapon: TransformNode) => void;
+  onReturn?: (weapon: TransformNode, hand: TransformNode) => void;
+}
+
 interface Thrown {
+  style: ThrowStyle;
+  // On its way home, since it struck.
+  returning: { from: Vector3; age: number } | null;
   character: CharacterInstance;
   target: TransformNode;
   // The weapon in the air, null before it leaves the hand (and when the hand is empty by then).
@@ -43,11 +54,11 @@ export class ThrownWeaponFx {
   // Throws the weapon of the character's right hand at the target: it leaves after delay seconds (the gesture), flies
   // flight seconds, and onArrive is called when it hits. False when the hand holds nothing to throw: the caller draws
   // another projectile.
-  launch(character: CharacterInstance, target: TransformNode, delay: number, flight: number, onArrive: () => void): boolean {
+  launch(character: CharacterInstance, target: TransformNode, delay: number, flight: number, onArrive: () => void, style: ThrowStyle = {}): boolean {
     if (character.root.isDisposed() || target.isDisposed() || !this.held(character)) return false;
-    const thrown: Thrown = { character, target, flying: null, age: -Math.max(0, delay), flight: Math.max(0.01, flight), onArrive };
+    const thrown: Thrown = { style, returning: null, character, target, flying: null, age: -Math.max(0, delay), flight: Math.max(0.01, flight), onArrive };
     this.thrown.push(thrown);
-    if (thrown.age >= 0) thrown.flying = this.release(character);
+    if (thrown.age >= 0) this.leave(thrown);
     return true;
   }
 
@@ -61,11 +72,20 @@ export class ThrownWeaponFx {
       const before = thrown.age;
       thrown.age += dt;
       // End of the gesture: the weapon leaves the hand (nothing flies if the hand was emptied meanwhile).
-      if (before < 0 && thrown.age >= 0) thrown.flying = this.release(thrown.character);
+      if (before < 0 && thrown.age >= 0) this.leave(thrown);
+      if (thrown.returning) {
+        thrown.returning.age += dt;
+        if (thrown.returning.age >= thrown.style.back! || !thrown.flying || thrown.flying.hand.isDisposed()) this.restore(thrown);
+        else this.bringBack(thrown);
+        continue;
+      }
       if (thrown.age >= thrown.flight || thrown.target.isDisposed()) {
         // A target gone in mid-flight is not hit. The weapon is back in the hand at once.
         if (!thrown.target.isDisposed()) thrown.onArrive();
-        this.restore(thrown);
+        if (thrown.style.back && thrown.flying && !thrown.flying.node.isDisposed()) {
+          thrown.returning = { from: thrown.flying.node.position.clone(), age: 0 };
+          thrown.style.onReturn?.(thrown.flying.node, thrown.flying.hand);
+        } else this.restore(thrown);
         continue;
       }
       if (thrown.age >= 0) this.place(thrown);
@@ -75,6 +95,17 @@ export class ThrownWeaponFx {
   // Weapons back in the hands at once, without hitting (tuning page restarted, effects cleared).
   clear() {
     for (const thrown of [...this.thrown]) this.restore(thrown);
+  }
+
+  // The weapon is wanted in the hand at once (its bearer is disarmed): it still strikes if it was on its way out.
+  giveBack(character: CharacterInstance) {
+    for (const thrown of [...this.thrown]) {
+      if (thrown.character !== character || !thrown.flying) continue;
+      const strikes = !thrown.returning && thrown.age < thrown.flight;
+      this.restore(thrown);
+      thrown.flying = null;
+      if (strikes) this.thrown.push(thrown);
+    }
   }
 
   private held(character: CharacterInstance): TransformNode | undefined {
@@ -104,6 +135,21 @@ export class ThrownWeaponFx {
     node.scaling.copyFrom(flying.scaling);
   }
 
+  private leave(thrown: Thrown) {
+    thrown.flying = this.release(thrown.character);
+    if (thrown.flying) thrown.style.onLeave?.(thrown.flying.node);
+  }
+
+  private bringBack(thrown: Thrown) {
+    const { node, hand } = thrown.flying!;
+    const { from, age } = thrown.returning!;
+    const end = hand.getAbsolutePosition();
+    const t = Math.min(1, age / thrown.style.back!);
+    Vector3.LerpToRef(from, end, t, node.position);
+    node.position.y += Math.sin(t * Math.PI) * Math.min(ARC_MAX, Vector3.Distance(from, end) * ARC);
+    this.whirl(thrown, end.subtract(from), thrown.flight + age);
+  }
+
   private place(thrown: Thrown) {
     const flying = thrown.flying;
     if (!flying || flying.node.isDisposed()) return;
@@ -112,11 +158,16 @@ export class ThrownWeaponFx {
     const t = Math.min(1, thrown.age / thrown.flight);
     Vector3.LerpToRef(from, end, t, node.position);
     node.position.y += Math.sin(t * Math.PI) * Math.min(ARC_MAX, Vector3.Distance(from, end) * ARC);
-    // End over end, around the flat axis across the flight.
-    const along = end.subtract(from);
+    this.whirl(thrown, end.subtract(from), thrown.age);
+  }
+
+  // End over end, around the flat axis across the flight.
+  private whirl(thrown: Thrown, along: Vector3, seconds: number) {
+    const { node, spinFrom } = thrown.flying!;
+    const turns = thrown.style.turnsPerSecond ? seconds * thrown.style.turnsPerSecond : Math.min(1, seconds / thrown.flight) * TURNS;
     const axis = new Vector3(along.z, 0, -along.x);
     if (axis.lengthSquared() < 1e-6) axis.set(1, 0, 0);
     axis.normalize();
-    node.rotationQuaternion = Quaternion.RotationAxis(axis, t * TURNS * Math.PI * 2).multiply(flying.spinFrom);
+    node.rotationQuaternion = Quaternion.RotationAxis(axis, turns * Math.PI * 2).multiply(spinFrom);
   }
 }

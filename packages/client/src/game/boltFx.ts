@@ -208,7 +208,7 @@ void main() {
 }`;
 
 // Path of each class's bolt (see pathPoint): 0 a soaring arc, 1 spiral, 2 wave, 3 dead straight.
-const STYLES: Record<string, number> = { pretre: 0, arcaniste: 1, barde: 2, tireur: 3, ambre: 3 };
+const STYLES: Record<string, number> = { pretre: 0, arcaniste: 1, barde: 2, tireur: 3, ambre: 3, necromancien: 2 };
 const styleOf = (palette: string) => STYLES[palette.split(CAMP_MARK)[0]] ?? 0;
 // Spiral: its radius and the length of one turn (m); wave: its width and length (m).
 const SPIRAL_RADIUS = 0.3;

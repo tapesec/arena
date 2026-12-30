@@ -2,7 +2,7 @@
 // lobby itself (packages/client/src/hud/lobby/heroes.ts), at rest. To run again when a character changes; then check the
 // faces in fighters.json, run scripts/pack-interface.mjs, and publish.
 //
-//   node scripts/shoot-fighters.mjs [url=http://localhost:5173] [out=~/devProject/tripo-out/interface-3v3]
+//   node scripts/shoot-fighters.mjs [url=http://localhost:5173] [out=~/devProject/tripo-out/interface-3v3] [only=tireur,lame]
 // Needs the client's dev server (npm run dev:client) and Chrome (CHROME: its path, if it is elsewhere).
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -10,7 +10,7 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 
-const set = { url: "http://localhost:5173", out: path.join(homedir(), "devProject/tripo-out/interface-3v3") };
+const set = { url: "http://localhost:5173", out: path.join(homedir(), "devProject/tripo-out/interface-3v3"), only: "" };
 for (const arg of process.argv.slice(2)) {
   const [key, ...value] = arg.split("=");
   if (!(key in set) || !value.length) throw new Error(`Unknown option: ${arg}`);
@@ -50,7 +50,10 @@ try {
   };
   await wait(2500);
   for (const [classId, { feet, scale }] of Object.entries(FIGHTERS)) {
+    if (set.only && !set.only.split(",").includes(classId)) continue;
     for (const camp of [0, 1]) {
+      // (A class of one camp only.)
+      if (feet[camp] === null) continue;
       const picture = await run(`(async () => {
         const { Heroes } = await import("/src/hud/lobby/heroes.ts");
         const canvas = document.createElement("canvas");

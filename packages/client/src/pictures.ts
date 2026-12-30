@@ -50,15 +50,17 @@ const kept = new Map<string, HTMLImageElement>();
 const preload = (files: string[]) => {
   for (const file of files) if (!kept.has(file)) kept.set(file, Object.assign(new Image(), { src: assetUrl(file) }));
 };
+// (Some classes are of one camp only.)
+const ofEachCamp = (file: (classId: string, camp: number) => string) => [0, 1].flatMap((camp) => skirmishClasses(camp).map((id) => file(id, camp)));
 export function preloadFightPictures() {
-  preload([...SKIRMISH_CLASSES.flatMap((id) => [facePath(id, 0), facePath(id, 1)]), ...[...PAINTED_ABILITIES].map(abilityPath)]);
+  preload([...ofEachCamp(facePath), ...[...PAINTED_ABILITIES].map(abilityPath)]);
 }
 export function preloadLobbyPictures() {
-  preload([...LOBBY.map(lobbyPath), ...SKIRMISH_CLASSES.flatMap((id) => [fighterPath(id, 0), fighterPath(id, 1)])]);
+  preload([...LOBBY.map(lobbyPath), ...ofEachCamp(fighterPath)]);
 }
 
 // All of them (paths in public/), for scripts/deploy-assets.ts.
 export function productionPictures(): string[] {
-  const people = SKIRMISH_CLASSES.flatMap((id) => [0, 1].flatMap((camp) => [facePath(id, camp), fighterPath(id, camp)]));
+  const people = [...ofEachCamp(facePath), ...ofEachCamp(fighterPath)];
   return [...people, ...LOBBY.map(lobbyPath), ...[...PAINTED_ABILITIES].map(abilityPath), ...ARENA.map(arenaPath), ...SITE.map((file) => `pictures/${file}`), ...ANNOUNCEMENTS, ...Object.values(HOME_FILM)].sort();
 }

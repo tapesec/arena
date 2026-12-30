@@ -485,8 +485,8 @@ l'équilibrage et les recharges. Tous les ralentissements sont de 40 %.
 | Classe | Aube | Crépuscule |
 |---|---|---|
 | **Tireur** | la Mirage | le Nightrunner |
-| **Bâtisseur** | un Mirage | — |
-| **Nécromancien** | — | la Sonneuse, une Nightrunner |
+| **Bâtisseur** | **Jabal**, un Mirage | — |
+| **Nécromancien** | — | **Tolla**, la Sonneuse, une Nightrunner |
 
 - **Une classe exclusive par camp**, pour éviter les classes miroir : le Bâtisseur n'existe qu'à l'Aube (l'ordre bâtit), le Nécromancien qu'au
   Crépuscule (la ruine relève les morts).
@@ -542,7 +542,7 @@ pendue au bout du manche.
   ne doit coincer personne dans un angle ; Flétrissure brise le root de la Nova de givre d'un allié ; Bâtisseur contre Nécromancien, à mesurer.
 - **Construit le 2026-12-30, pas encore sorti** : les règles du Bâtisseur et du Nécromancien sont sur le serveur, avec des bots simples et des tests, mais personne ne peut
   les choisir (`UNRELEASED_CLASSES` dans `skirmish.ts`) tant qu'il manque leurs effets, sons et icônes, sauf en développement. Une Charge s'arrête au premier golem ennemi sur sa route. Un ennemi collé à la Nécromancienne est pris par le Filet.
-- **Choix faits en codant (proposés)** : la chute d'un pilier ne s'esquive, ne se bloque et ne se pare pas, on sort de l'ombre. L'explosion de la dynamite est arrêtée
+- **Choix faits en codant** (les trois premiers validés par le concepteur le 2026-12-30 : chute imparable, troisième pilier, dynamite sur tous les piliers à 4 m ; les autres proposés) : la chute d'un pilier ne s'esquive, ne se bloque et ne se pare pas, on sort de l'ombre. L'explosion de la dynamite est arrêtée
   par une ombrelle tournée vers elle (250 renvoyés) et par un pilier debout, pas par la Garde ; perdue après 15 s, elle se recharge aussi. Pioche lancée : l'ombrelle la
   pare, la Garde non ; pas d'Abattre avant son retour. Coup du Golem : un coup de mêlée, arrêté par la Garde et l'ombrelle. Le Golem empêche d'avancer mais ne pousse
   personne, et arrête une Charge dont il n'est pas la cible. Filet et Golem se lancent à 25 m, sans incantation ; le filet va tout droit, coupe l'incantation de qui il pousse, et tombe

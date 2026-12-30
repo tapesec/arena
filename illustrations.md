@@ -55,6 +55,8 @@ Celle de la Mirage aussi (`slingAttack`), prise avec la nouvelle Bille de verre,
 Peintes par planches de quatre (2 × 2, une classe par planche), découpées par `node scripts/pack-interface.mjs` (`ON_SHEETS`) en 168 px. Environ 580 crédits par planche, 820 avec une seconde
 référence, au lieu de 580 par icône. Sur vingt icônes, dix-huit gardées du premier coup ; les huit du Tireur aussi (`planche-tireur-*.png`). ElevenLabs, `creative_edit_image`, `gpt-image-2.5-sunburst`, `aspect_ratio` 1:1.
 
+Bâtisseur et Nécromancien : `planche-batisseur.png` et `planche-necromancien.png`, les huit gardées du premier coup, avec leur planche d'équipement en seconde référence (822 crédits chacune).
+
 - **Référence** : `icones-2026-12-30/sources/ref-style.png` (huit icônes du jeu, sans texte). En ajouter une seconde si l'icône montre un objet précis (ombrelles, crapaud).
 - **Style** : fond presque noir, un seul sujet qui remplit le cadre, lueur forte, silhouette lisible à 48 px. Couleur de l'école : or (Gardien, Prêtre, Aube), vert (soins), violet vif (arcane ; une version sombre a été refusée),
   bleu glace, rouge sang (Crépuscule). Quatre silhouettes bien différentes par planche.

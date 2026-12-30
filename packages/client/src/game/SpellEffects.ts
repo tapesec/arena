@@ -10,7 +10,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { MARKSMAN_SHOT_SPEED, getAbility, pullOf, revivesInArea, terrainHeight } from "@arena/shared";
+import { AUTO_SHOT_RELEASE, MARKSMAN_SHOT_SPEED, getAbility, pullOf, revivesInArea, terrainHeight } from "@arena/shared";
 import { GrappleFx } from "./grappleFx";
 import { DisarmFx } from "./disarmFx";
 import { ThrownWeaponFx } from "./thrownWeaponFx";
@@ -31,6 +31,7 @@ import { BLOOD, BLOOD_PALETTE, BLOOD_SPELLS, BloodFx } from "./bloodFx";
 import { DAWN_SPELLS, DawnFx, SUN, SUN_PALETTE, type DawnActor } from "./dawnFx";
 import { ARCANE_SPELLS, ArcaneFx } from "./arcaneFx";
 import { MARKSMAN_SPELLS, MarksmanFx } from "./marksmanFx";
+import { GRAVE_SPELLS, GraveFx } from "./graveFx";
 import type { SpellLight } from "./spellLights";
 import { AFFLICTIONS, AREA_REVIVE, BODY_CENTER, OWN_AFFLICTION, VISUALS, type CodeVisual } from "./codeVisuals";
 
@@ -167,6 +168,7 @@ export class SpellEffects {
   readonly arcane: ArcaneFx;
   // The Marksmen's shots, mirrors, contract and smoke (driven by the game too).
   readonly marksman: MarksmanFx;
+  readonly grave: GraveFx;
   // Flat marks of the spells drawn in the bolt's style (rings, circles, halos), shared by HolyFx and MeleeFx.
   readonly fxMarks: FxMarks;
   // Weapons knocked out of a disarmed character's hands (the Guardian's Riposte).
@@ -212,6 +214,7 @@ export class SpellEffects {
     this.dawn = new DawnFx(scene, this.bolts, heightAt);
     this.arcane = new ArcaneFx(scene, this.bolts, this.fxMarks);
     this.marksman = new MarksmanFx(scene, this.bolts, this.fxMarks, this.grapples, heightAt);
+    this.grave = new GraveFx(scene, this.bolts, heightAt);
     this.disarms = new DisarmFx(scene, this.fxMarks, heightAt);
     this.particles.ground = heightAt;
     this.particles.prewarm(P.RECIPES);
@@ -220,6 +223,7 @@ export class SpellEffects {
     this.overlays = new Overlays2D(scene);
     this.statuses = new StatusFx(scene, this.particles, this.scenery);
     this.statuses.disarms = this.disarms;
+    this.statuses.beforeDisarm = (character) => this.thrownWeapons.giveBack(character);
     // The ice shackles of a root shatter in a burst of frost.
     this.statuses.onShatter = (at) => this.bolts.burst("glace", at, Vector3.Up(), 0.7);
     this.targets = new TargetVisuals(this.particles, TUNING, this.scenery);
@@ -278,13 +282,13 @@ export class SpellEffects {
       // A weapon throw sends the caster's real weapon spinning, when it holds one (a glowing ball otherwise).
       const flown = flightTime(abilityId, Vector3.Distance(caster.getAbsolutePosition(), target.getAbsolutePosition()));
       const launch = (onArrive: () => void) => {
-        if (pull) this.grapples.launch(caster, target, pull.flight, pull.duration + GRAPPLE_LINGER, onArrive);
+        if (getAbility(abilityId)?.throwsWeapon) {
+          if (casterCharacter && this.throwAndCatch(casterCharacter, target, flown, onArrive)) return;
+          this.launchAfter(AUTO_SHOT_RELEASE, fx, flight, caster, target, onArrive, flown);
+        } else if (pull) this.grapples.launch(caster, target, pull.flight, pull.duration + GRAPPLE_LINGER, onArrive);
         else if (WEAPON_THROWS.has(abilityId) && casterCharacter && this.thrownWeapons.launch(casterCharacter, target, launchDelay(abilityId), PROJECTILE_TRAVEL_TIME, onArrive)) return;
-        else if (launchDelay(abilityId) > 0) {
-          setTimeout(() => {
-            if (!caster.isDisposed() && !target.isDisposed()) this.launchProjectile(fx, flight, caster, target, onArrive, undefined, flown);
-          }, launchDelay(abilityId) * 1000);
-        } else this.launchProjectile(fx, flight, caster, target, onArrive, undefined, flown);
+        else if (launchDelay(abilityId) > 0) this.launchAfter(launchDelay(abilityId), fx, flight, caster, target, onArrive, flown);
+        else this.launchProjectile(fx, flight, caster, target, onArrive, undefined, flown);
       };
       launch(() => {
         if (ownImpact) {
@@ -312,7 +316,7 @@ export class SpellEffects {
     if (HOLY_SPELLS.has(abilityId)) return;
     // The blows of the Guardian and of the Blade are drawn by MeleeFx, the Guard by GuardFx, the Blades' own spells by BloodFx and DawnFx, lights included.
     if (MELEE_SPELLS.has(abilityId) || GUARD_SPELLS.has(abilityId) || BLOOD_SPELLS.has(abilityId) || DAWN_SPELLS.has(abilityId)) return;
-    if (FIREBALL_SPELLS.has(abilityId) || FROST_NOVA_SPELLS.has(abilityId) || ARCANE_SPELLS.has(abilityId) || MARKSMAN_SPELLS.has(abilityId)) return;
+    if (FIREBALL_SPELLS.has(abilityId) || FROST_NOVA_SPELLS.has(abilityId) || ARCANE_SPELLS.has(abilityId) || MARKSMAN_SPELLS.has(abilityId) || GRAVE_SPELLS.has(abilityId)) return;
     if (ownImpact) {
       if (fx.shape !== "melee") this.flash(fx.color, anchor);
       return;
@@ -320,6 +324,24 @@ export class SpellEffects {
     if (visual) this.burst(visual, anchor);
     else if (fx.shape === "melee") this.spawnMelee(fx.color, anchor);
     else this.spawnPulse(fx.color, anchor, 1);
+  }
+
+  // The Builder's pickaxe: it whirls to its target in a streak of amber, strikes in a burst of grit, and whirls back.
+  private throwAndCatch(thrower: CharacterInstance, target: TransformNode, flight: number, onArrive: () => void): boolean {
+    const chest = () => (target.isDisposed() ? null : target.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0)));
+    const trail = (weapon: TransformNode, end: () => Vector3 | null) => {
+      const to = end();
+      if (to) this.bolts.streak("ambre", weapon.getAbsolutePosition().clone(), to, flight, { width: 0.5, tail: 0.45, fade: 0.16, follow: end });
+    };
+    return this.thrownWeapons.launch(thrower, target, AUTO_SHOT_RELEASE, flight, () => {
+      const at = chest();
+      if (at) {
+        const way = at.subtract(thrower.root.getAbsolutePosition()).normalize();
+        this.bolts.burst("ambre", at, way, 1);
+        this.marksman.dust(at, way.negate(), 5, 1.2);
+      }
+      onArrive();
+    }, { back: flight, turnsPerSecond: 3.5, onLeave: (weapon) => trail(weapon, chest), onReturn: (weapon, hand) => trail(weapon, () => (hand.isDisposed() ? null : hand.getAbsolutePosition().clone())) });
   }
 
   // How much the light of spells and their halos grow: 0 by day, 1 at night (set by the game from the hour).
@@ -339,6 +361,7 @@ export class SpellEffects {
     this.dawn.lights(out);
     this.arcane.lights(out);
     this.marksman.lights(out);
+    this.grave.lights(out);
     this.objects.lights(out);
     for (const effect of this.effects) {
       const light = effect.light;
@@ -554,6 +577,7 @@ export class SpellEffects {
     this.dawn.clear();
     this.arcane.clear();
     this.marksman.clear();
+    this.grave.clear();
     this.bolts.clear();
     this.disarms.clear();
     this.thrownWeapons.clear();
@@ -575,6 +599,7 @@ export class SpellEffects {
     this.dawn.dispose();
     this.arcane.dispose();
     this.marksman.dispose();
+    this.grave.dispose();
     this.disarms.clear();
     this.fxMarks.dispose();
     this.bolts.dispose();
@@ -586,6 +611,13 @@ export class SpellEffects {
     this.overlays.dispose();
     this.particles.dispose();
     this.effects = [];
+  }
+
+  // launchProjectile, once the gesture is made (delay, seconds).
+  private launchAfter(delay: number, fx: AbilityFx, visual: CodeVisual | undefined, caster: TransformNode, target: TransformNode, onArrive: () => void, duration?: number) {
+    setTimeout(() => {
+      if (!caster.isDisposed() && !target.isDisposed()) this.launchProjectile(fx, visual, caster, target, onArrive, undefined, duration);
+    }, delay * 1000);
   }
 
   // Projectile qui suit la cible même si elle bouge pendant le vol : un cœur lumineux, et sa traînée de particules.

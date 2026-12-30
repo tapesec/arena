@@ -379,6 +379,13 @@ export class GameAudio {
   }
 
   // Joue une suite de sons à un endroit, après "delay" secondes (la position est relevée au moment de jouer).
+  // A sound of the drawn world (a pillar, a golem), where it is.
+  readonly heard = (cue: Cue, at: Vector3): { stop(): void } | null => {
+    if (cue.track !== undefined) return this.sink.play(cue.track, at, { volume: cue.volume ?? 1, rate: cue.rate ?? 1, loop: false, offset: 0 });
+    this.playCues([cue], at.clone());
+    return null;
+  };
+
   private playCues(cues: Cue[], position: Vector3, delay = 0, priority = false) {
     for (const cue of cues) {
       const wait = delay + (cue.delay ?? 0);

@@ -285,6 +285,9 @@ const AIM_FULL_DRAG = 95;
 // Aiming may begin this long before the end of the cooldown (ms).
 const AIM_EARLY_MS = 500;
 
+// Once a match under way is loaded, the time its works and golems stay silent (ms).
+const QUIET_ON_ARRIVAL = 500;
+
 export class Game {
   private engine: Engine;
   private scene: Scene;
@@ -380,6 +383,9 @@ export class Game {
 
   private canvas: HTMLCanvasElement;
 
+  // (See QUIET_ON_ARRIVAL.)
+  private quietUntil = 0;
+
   constructor(
     // Canvas, engine, scene, map, characters: possibly made ready on the home screen (see arenaKit.ts).
     private kit: ArenaKit,
@@ -460,6 +466,11 @@ export class Game {
     this.gameAudio = new GameAudio(this.camera, this.room.sessionId);
     // Les pistes de sons des compétences réglées passent par l'audio du jeu (spatialisé).
     this.spellEffects.scenery.sounds = this.gameAudio.sink;
+    this.works.sounds = this.spellEffects.grave.sounds = (cue, at) => {
+      // (One who comes into a match under way: what already stands there makes no sound.)
+      if (this.visiting && this.loading.progress < 1) this.quietUntil = performance.now() + QUIET_ON_ARRIVAL;
+      return performance.now() < this.quietUntil ? null : this.gameAudio.heard(cue, at);
+    };
 
     this.shadows = this.kit.shadows;
     this.mapStage = this.kit.stage;
@@ -1072,6 +1083,7 @@ export class Game {
         const [shooter, target] = [this.players.get(event.sourceId), this.players.get(event.targetId)];
         if (shooter && target) this.spellEffects.sheltered(event.abilityId, shooter, target);
       }
+      this.spellEffects.grave.onCombat(event, this.players.get(event.targetId));
       this.playReaction(event);
       this.spellEffects.arcane.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       // A Divine Shield bursts once used up.
@@ -1185,6 +1197,7 @@ export class Game {
       this.spellEffects.dawn.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.arcane.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.marksman.onAbility(event.abilityId, casterPlayer, targetPlayer);
+      this.spellEffects.grave.onAbility(event.abilityId, casterPlayer, targetPlayer);
       if (event.abilityId === "chargeImpact" && casterPlayer) this.sandDust.chargeEnd(casterPlayer, this.sandAt());
       this.gameAudio.onAbility(event.abilityId, this.players.get(event.casterId), this.players.get(event.targetId));
     });
@@ -1938,6 +1951,7 @@ export class Game {
     this.spellEffects.dawn.update(dt, this.players.values());
     this.spellEffects.arcane.update(dt, this.players.values());
     this.spellEffects.marksman.update(dt, this.players.values(), this.matchState.smokes);
+    this.spellEffects.grave.update(dt, this.players.values());
     // Les effets d'état réglés d'abord : ils décident si les particules d'état du code sont jouées.
     this.spellEffects.targets.update(dt, this.players, this.team ?? null);
     this.spellEffects.statuses.update(dt, this.players.values(), this.team ?? null, this.room.sessionId);
