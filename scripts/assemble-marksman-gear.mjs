@@ -22,6 +22,8 @@ for (const [from, to] of Object.entries(BODIES)) copyFileSync(path.join(source, 
 for (const name of ["Fronde_Verre", "Tromblon_Lune", "Arbalete_Lune", "Grappin_Lune", "Voile_Miroir"]) copyFileSync(objects(name), path.join(WEAPONS, `${name}.glb`));
 // (The mirror stood on the ground is a unit of its own, see mirrorModel.ts.)
 copyFileSync(objects("Voile_Miroir"), path.join(TARGET, "../../models/summons/mirror.glb"));
+// (The grapple is only seen once shot, see moonHook.ts.)
+copyFileSync(objects("Grappin_Lune"), path.join(TARGET, "../../models/summons/moon-hook.glb"));
 
 const body = await io.read(path.join(source, "corps", "mirage-peint.glb"));
 const bone = (name) => Matrix.FromArray(body.getRoot().listNodes().find((n) => n.getName() === name).getWorldMatrix());

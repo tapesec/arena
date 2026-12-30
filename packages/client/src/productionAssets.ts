@@ -3,6 +3,7 @@ import { MUSIC } from "./game/commonSounds";
 import { gameCharacterFiles } from "./game/gameAppearances";
 import { IDOL_FILES } from "./game/idolModel";
 import { MIRROR_FILE } from "./game/mirrorModel";
+import { HOOK_FILE } from "./game/moonHook";
 import { MIXAMO_ANIMATIONS } from "./game/mixamo";
 import { CREATURE_FILES } from "./game/toadModel";
 import { saluteClips } from "./hud/lobby/salutes";
@@ -30,7 +31,7 @@ export function productionModels(): string[] {
   // Mixamo.
   for (const file of gameCharacterFiles()) paths.add(`models/${file}`);
   paths.add(`models/${MIXAMO_TEMPLATE}`);
-  for (const file of [...IDOL_FILES, ...CREATURE_FILES, MIRROR_FILE]) paths.add(`models/${file}`);
+  for (const file of [...IDOL_FILES, ...CREATURE_FILES, MIRROR_FILE, HOOK_FILE]) paths.add(`models/${file}`);
   return [...paths].sort();
 }
 

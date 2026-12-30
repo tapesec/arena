@@ -48,7 +48,7 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   // The Nightrunner's own (ElevenLabs, 2026-12-30), on the moments of marksmanFx.ts: the blast, the hook that bites.
   buckshot: { cast: [{ sound: "tromblon", delay: 0.07, volume: 1.25 }] },
   contract: { cast: [{ sound: "arbalete", delay: 0.08 }], impact: [{ sound: "carreau", delay: 0.22, volume: 0.9 }, { sound: "spellFantasy2", rate: 0.8 }] },
-  grapple: { cast: [{ sound: "grappinLance", volume: 0.8 }], impact: [{ sound: "grappinAccroche", delay: 0.08, volume: 0.9 }] },
+  grapple: { cast: [{ sound: "grappinLance", volume: 0.8 }], impact: [{ sound: "grappinAccroche", delay: 0.12, volume: 0.9 }] },
   smokeBomb: { cast: [{ sound: "fumigeneExplose", volume: 1.2 }, { sound: "fumigenePropage", delay: 0.12, volume: 0.6 }] },
   mirrorImage: { cast: [{ sound: "spellFantasy1", rate: 1.2 }] },
   mirrorReturn: { cast: [{ sound: "spellFantasy1", rate: 1.5 }] },

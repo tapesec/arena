@@ -18,6 +18,7 @@ import { preloadCreature, ToadModel } from "./toadModel";
 import { IdolModel, preloadIdol } from "./idolModel";
 import { SailsOut } from "./marksmanGear";
 import { MirrorModel, preloadMirror } from "./mirrorModel";
+import { HOOK_FILE, type HookModel } from "./moonHook";
 import type { SpellLight } from "./spellLights";
 import type { PredictedBody } from "./prediction";
 import { REDUCED_MOTION } from "./WorldOverlay";
@@ -505,6 +506,9 @@ export class PlayerVisual {
     return out.copyFrom(this.root.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
   }
 
+  // The Nightrunner's grapple, once loaded.
+  hook: HookModel | null = null;
+
   // Where the gun of this hand shoots from (null: it holds none). target: at arm's length its barrel would be past them; it
   // then shoots from just in front of them.
   muzzle(side: "l" | "r", target?: TransformNode): Vector3 | null {
@@ -657,6 +661,7 @@ export class PlayerVisual {
     if (!hasCharacterModel(shown)) return;
     if (this.modelClass === "gardien") preloadIdol(this.assets, camp);
     if (this.modelClass === "tireur" && camp === 0) preloadMirror(this.assets);
+    if (this.modelClass === "tireur" && camp === 1) void this.assets.prop(HOOK_FILE).then((hook) => (this.hook = hook));
     if (this.modelClass === "arcaniste") preloadCreature(this.assets, camp);
     const token = ++this.loadToken;
     void this.assets.create(shown, this.root, classClips(shown), gameCharacter(shown, camp)).then((model) => {

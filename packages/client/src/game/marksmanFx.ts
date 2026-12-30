@@ -12,6 +12,7 @@ import { billowTexture } from "./billows";
 import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
 import type { GrappleFx } from "./grappleFx";
+import type { HookModel } from "./moonHook";
 import { PowderFx, QuarrelFx } from "./powderFx";
 import { SmokeFx, type SmokeShown } from "./smokeFx";
 import type { SpellLight } from "./spellLights";
@@ -39,7 +40,7 @@ const NOON_TIME = 0.55;
 // The blast leaves this long after the order (s), its gun up (see MODEL_SHOTS).
 const BLAST_AFTER = 0.08;
 // The hook flies this long, and holds while he is hauled (s).
-const HOOK = { flight: 0.08, hold: 0.42 };
+const HOOK = { flight: 0.12, hold: 0.38 };
 // A jump of her place follows Passage within this long (s).
 const PASSAGE_WITHIN = 0.5;
 const SEAL_SIZE = 2.3;
@@ -78,6 +79,8 @@ export interface MarksmanActor {
   state: { classId: string; owner?: string; effects: Iterable<{ kind: string; remaining: number; duration: number }> };
   handPosition(out: Vector3, which?: "free" | "staff"): Vector3;
   muzzle(side: "l" | "r", target?: TransformNode): Vector3 | null;
+  // His grapple (null: not loaded, or not his).
+  readonly hook: HookModel | null;
   mirrorGlass(): Vector3 | null;
   flashMirror(): void;
 }
@@ -155,7 +158,10 @@ export class MarksmanFx {
         if (target) this.quarrels.shoot(() => (caster.root.isDisposed() ? null : (caster.muzzle("l", target.root) ?? hand())), target.root, caster.sessionId, 0.12, 0.12);
         break;
       case "grapple":
-        if (target) this.grapples.launch(caster.root, target.root, HOOK.flight, HOOK.hold, () => {});
+        if (target) {
+          const from = () => (caster.root.isDisposed() ? null : caster.muzzle("r", target.root));
+          this.grapples.launch(caster.root, target.root, HOOK.flight, HOOK.hold, () => this.bolts.burst(palette, chest(target).addInPlace(front(target, caster)), Vector3.Up(), 0.6), { model: caster.hook, from });
+        }
         break;
       case "smokeBomb":
         this.powder.strike(caster.root.getAbsolutePosition().add(new Vector3(0, 0.3, 0)), Vector3.Zero(), 16, 0, 1.4);
@@ -290,4 +296,9 @@ export class MarksmanFx {
 
 const CHEST = new Vector3(0, BODY_CENTER, 0);
 const LOW = new Vector3(0, -0.5, 0);
+// From the middle of a body to its side turned to someone (m).
+const front = (body: MarksmanActor, to: MarksmanActor) => {
+  const way = to.root.getAbsolutePosition().subtract(body.root.getAbsolutePosition());
+  return way.scaleInPlace(0.45 / Math.max(0.45, way.length()));
+};
 const chest = (actor: MarksmanActor) => actor.root.getAbsolutePosition().add(CHEST);
