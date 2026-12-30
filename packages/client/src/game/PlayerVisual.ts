@@ -11,7 +11,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { Scene } from "@babylonjs/core/scene";
-import { getAbility, guardConeOf, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { AUTO_SHOT_RELEASE, getAbility, guardConeOf, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import { ElementalModel } from "./elementalModel";
 import { preloadCreature, ToadModel } from "./toadModel";
@@ -474,7 +474,7 @@ export class PlayerVisual {
     gesture.play(aim);
     this.whirlsUntil = gesture.whirls ? performance.now() + VOLLEY_ENDS * 1000 : 0;
     this.model?.guns?.point(gesture.side, aim, gesture.length, gesture);
-    if (gesture.side === "r") this.model?.sling?.throws(gesture.length, gesture.whip, gesture.whirls);
+    if (gesture.side === "r") this.model?.sling?.throws(gesture.length, gesture.whip, gesture.whirls, gesture.whirls ? VOLLEY_ENDS : AUTO_SHOT_RELEASE);
   }
 
   // A heavy blow lands (MeleeFx): its animations stop for a moment, then go on where they were.

@@ -77,11 +77,13 @@ export type SlingState = "whirls" | "slows" | "hangs" | "throws";
 const LED = 40;
 const LED_WHIRL = 120;
 const FIST = 5;
+// The next bead is in the cup this long after the last one left (s; the designer, 2026-12-30).
+const RELOAD = 0.5;
 
 export interface Sling extends FollowsClips {
   // She throws, for this long (s). whip: where the sling points meanwhile (world), when the gesture leads it;
-  // whirls: round and round, very fast.
-  throws(seconds: number, whip?: () => Vector3 | null, whirls?: boolean): void;
+  // whirls: round and round, very fast; leaves: when its (last) bead is gone from the cup (s).
+  throws(seconds: number, whip?: () => Vector3 | null, whirls?: boolean, leaves?: number): void;
   readonly state: SlingState;
 }
 
@@ -89,6 +91,10 @@ export interface Sling extends FollowsClips {
 export function mountSling(scene: Scene, holder: TransformNode, body: TransformNode): Sling | null {
   const swing = holder.getDescendants(false).find((node): node is TransformNode => node.name === "swing");
   if (!swing) return null;
+  // The bead in its cup: the part of the model lit by itself (see scripts/build-marksman-gear.py).
+  const bead = swing.getChildMeshes(false).filter((mesh) => mesh.material?.name.startsWith("glow"));
+  // Until the bead leaves (s, below 0 once it has).
+  let leaving = -Infinity;
   const fist = new FistAim(holder, body);
   const motion = new Motion(body);
   const reach = lengthOf(swing);
@@ -125,6 +131,9 @@ export function mountSling(scene: Scene, holder: TransformNode, body: TransformN
     if (!(dt > 0) || swing.isDisposed()) return;
     motion.update(dt);
     throwing = Math.max(0, throwing - dt);
+    leaving -= dt;
+    const loaded = leaving > 0 || leaving <= -RELOAD;
+    for (const mesh of bead) if (mesh.isEnabled(false) !== loaded) mesh.setEnabled(loaded);
     const clip = playingClip(clips);
     const going = motion.velocity.length();
     const held = alive && fist.inHand;
@@ -188,7 +197,8 @@ export function mountSling(scene: Scene, holder: TransformNode, body: TransformN
     get state() {
       return state;
     },
-    throws: (seconds, leads, round = false) => {
+    throws: (seconds, leads, round = false, leaves = -Infinity) => {
+      leaving = leaves;
       whirls = round;
       throwing = Math.max(throwing, seconds);
       whip = leads;

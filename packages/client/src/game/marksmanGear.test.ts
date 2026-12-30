@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { refreshWorld } from "./bones";
@@ -54,12 +56,15 @@ function slinger() {
   const swing = new TransformNode("swing", scene);
   swing.parent = holders.r;
   swing.position.y = 0.12;
+  const bead = new Mesh("bead", scene);
+  bead.material = new StandardMaterial("glow", scene);
+  bead.parent = swing;
   const sling = mountSling(scene, holders.r, body)!;
   // How far from hanging straight down (degrees).
   const off = () => (Math.acos(Math.max(-1, Math.min(1, -wayOf(swing).y))) * 180) / Math.PI;
   // How low its far end is, above her feet (m): without a mesh, the glass is taken as 0.35 m to its middle.
   const end = () => refreshWorld(swing).getTranslation().y + (wayOf(swing).y * 0.35) / 0.85;
-  return { sling, off, run, hand, end };
+  return { sling, off, run, hand, end, bead };
 }
 
 describe("the sling of the Mirage", () => {
@@ -154,6 +159,18 @@ describe("the throw of the sling", () => {
     run(5, 0, off);
     assert.equal(sling.state, "hangs");
     assert.ok(off() < 4);
+  });
+});
+
+describe("the bead in the cup of the sling", () => {
+  it("is gone once thrown, and there again half a second later", () => {
+    const { sling, run, bead } = slinger();
+    const there = () => bead.isEnabled(false);
+    assert.ok(run(0.5, 0, there).every(Boolean));
+    sling.throws(0.76, () => new Vector3(0, 1, 0), false, 0.3);
+    const seen = run(1.2, 0, there);
+    const at = (time: number) => seen[Math.round(time / FRAME)];
+    assert.deepEqual([0.2, 0.4, 0.7, 0.9].map(at), [true, false, false, true]);
   });
 });
 
