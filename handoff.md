@@ -27,6 +27,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      (`keepsakes.ts`, `tripo-out/crapaud/4-huit-transformations.png`). Traînée du Trait de givre ondulée. Bulle validée. La compétence s'appelle maintenant **Métamorphose** (Metamorphosis en anglais ; identifiant `toad` inchangé).
      Cris choisis par le concepteur : une seule variante chacun (`crapaud_coassement_4`, `ombre_ronchonnement_3`).
      À publier avec son accord : `models/summons/toad.glb` et `shadow-ball.glb`, sons `coassement` et `ronchonnement`.
+     L'Ombrelle de Kasa renvoie la Métamorphose sur son lanceur (décidé et codé le 2026-12-30, seul contrôle renvoyé).
      Ouvert (mineur) : une Métamorphose lancée sur un élémentaire de feu n'a pas de visuel ; la refuser sur les invocations ?
      Filmer le retour au reflet : `film-ability.mts arcaniste 1 mirrorImage again=1100`.
    - **PROCHAINE ÉTAPE, après son essai : Lame du Crépuscule.** Même marche : règles et tests, bots, effets, film (`scripts/film-ability.mts`), relecture par un agent, commit local, puis

@@ -213,7 +213,8 @@ export class CombatSystem {
 
   // Abilities used whose effects are still to come (AbilityDef.release: a thrown weapon in the air).
   // targetId null: no target to wait for (a zone), run gets the caster twice. bolt: a spell flying to its target.
-  private pending: { at: number; bolt?: boolean; casterId: string; targetId: string | null; run: (caster: PlayerRuntime, target: PlayerRuntime) => void }[] = [];
+  // shot: a basic bolt on its way, or what the umbrellas send back.
+  private pending: { at: number; bolt?: boolean; shot?: boolean; casterId: string; targetId: string | null; run: (caster: PlayerRuntime, target: PlayerRuntime) => void }[] = [];
 
   // The way of those the Guardian's idol holds.
   private idolPaths = new IdolPaths();
@@ -773,6 +774,7 @@ export class CombatSystem {
     const blinded = attacker.has("blinded");
     this.pending.push({
       at: this.time + AUTO_SHOT_RELEASE + autoShotFlight(distance(attacker.state, target.state)),
+      shot: true,
       casterId: attacker.id,
       targetId: target.id,
       // Lost on a target gone behind cover during the flight. Blinded when it leaves: it misses, like a weapon hit.
@@ -1155,6 +1157,7 @@ export class CombatSystem {
         this.pending.push({
           // Never within the blow itself: its author could die in the middle of it.
           at: this.time + (strikes ? (i + 1) * strikes.interval : (flight ?? 0)),
+          shot: true,
           casterId: target.id,
           targetId: source.id,
           run: (blade, author) => {
@@ -1164,6 +1167,26 @@ export class CombatSystem {
           },
         });
       }
+    }
+    for (const effect of getAbility(abilityId)?.effects ?? []) {
+      if (effect.type !== "cc" || effect.cc !== "toad") continue;
+      // The Metamorphosis, alone of all controls, goes back to its caster. It holds its fire meanwhile, and its bolts
+      // still in the air are lost: sent back too, they would free it at once.
+      source.state.attacking = false;
+      source.swingTimer = Math.max(source.swingTimer, TOAD.back + 0.1);
+      this.pending.push({
+        at: this.time + TOAD.back,
+        casterId: target.id,
+        targetId: source.id,
+        run: (blade, author) => {
+          this.applyControl(blade, author, effect.cc, effect.duration, abilityId, { magic: true, sentBack: true });
+          if (!author.has(effect.cc)) return;
+          const between = [blade.id, author.id];
+          this.pending = this.pending.filter((p) => !(p.shot && between.includes(p.casterId) && p.targetId !== null && between.includes(p.targetId)));
+          // (Her next blow would free it at once.)
+          if (blade.targetId === author.id) blade.state.attacking = false;
+        },
+      });
     }
     return true;
   }
@@ -1809,7 +1832,8 @@ export class CombatSystem {
     cc: CrowdControl,
     duration: number,
     abilityId: string,
-    options: { magic?: boolean } = {},
+    // sentBack: its own spell, returned to it (the client shows the creature of its camp).
+    options: { magic?: boolean; sentBack?: boolean } = {},
   ) {
     if (isPlanted(target)) return;
     if (options.magic && this.resistsMagic(source, target, abilityId)) return;
@@ -1819,7 +1843,7 @@ export class CombatSystem {
       this.emit({ kind: "immune", sourceId: source.id, targetId: target.id, abilityId, detail: cc });
       return;
     }
-    addEffect(target, cc, this.wornDuration(target, repeated(cc), duration, target.getEffect(cc)?.remaining, source.id), source.id, { magic: options.magic });
+    addEffect(target, cc, this.wornDuration(target, repeated(cc), duration, target.getEffect(cc)?.remaining, source.id), source.id, { magic: options.magic, value: options.sentBack ? 1 : 0 });
     source.stats.controls++;
     // Un Gardien mez ou stun perd son Rempart.
     const rampart = cc !== "root" ? target.getEffect("rampart") : undefined;

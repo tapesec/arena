@@ -273,6 +273,12 @@ export class PlayerVisual {
     return this.effectTimes().has(kind);
   }
 
+  // This control is its own spell, sent back to it (see CombatSystem.applyControl).
+  ownSpell(kind: "toad"): boolean {
+    for (const effect of this.state.effects) if (effect.kind === kind) return effect.value > 0;
+    return false;
+  }
+
   // Temps restant d'un effet, en secondes (0 s'il est absent).
   effectRemaining(kind: EffectKind): number {
     return this.effectTimes().get(kind) ?? 0;
@@ -647,8 +653,8 @@ export class PlayerVisual {
   // The character is hidden while it is a toad; an image is gone as soon as it is struck.
   private updateGuise(dt: number) {
     const toad = this.isAlive && this.hasEffect("toad");
-    // (Only an enemy does it: the Arcanist is of the other camp.)
-    if (toad && !this.toad) this.toad = new ToadModel(this.scene, this.root, this.assets, 1 - this.camp, { classId: this.modelClass, camp: this.camp });
+    // (An Arcanist of the other camp did it; or its own spell came back to it, off the umbrellas of the Dawn's Blade.)
+    if (toad && !this.toad) this.toad = new ToadModel(this.scene, this.root, this.assets, this.ownSpell("toad") ? this.camp : 1 - this.camp, { classId: this.modelClass, camp: this.camp });
     if (!toad && this.toad) {
       this.toad.dispose();
       this.toad = null;

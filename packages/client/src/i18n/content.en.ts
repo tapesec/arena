@@ -276,7 +276,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   parasol: {
     name: "Parasol",
     description:
-      "For 1.5 s your two umbrellas, one in front and one at your back, stop blows and spells, and send their damage back; each one gives you a Glint. Your sides stay open, and acting closes them.",
+      "For 1.5 s your two umbrellas, one in front and one at your back, stop blows and spells, and send back their damage, or a Metamorphosis; each one gives you a Glint. Your sides stay open, and acting closes them.",
   },
   sunstroke: {
     name: "Sunstroke",

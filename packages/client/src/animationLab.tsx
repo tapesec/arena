@@ -1024,11 +1024,13 @@ class Stage {
       ...{ sessionId: caster.sessionId, root: caster.root, isAlive: true, camp: caster.camp, handPosition: caster.handPosition },
       state: { classId: this.classId, castAbility: casting ? spell : "", castElapsed: casting?.elapsed ?? 0, castDuration: casting?.duration ?? 0 },
       hasEffect: (kind) => kind === "bubble" && spell === kind && shown < 5,
+      ownSpell: () => false,
     } satisfies ArcaneActor);
     this.arcane.target = Object.assign(this.arcane.target ?? {}, {
       ...{ sessionId: target.sessionId, root: target.root, isAlive: true, camp: target.camp, handPosition: target.handPosition },
       state: { classId: "", castAbility: "", castElapsed: 0, castDuration: 0 },
       hasEffect: (kind) => kind === "toad" && spell === kind && shown < 6,
+      ownSpell: () => false,
     } satisfies ArcaneActor);
     this.codeFx.arcane.update(dt, [this.arcane.caster, this.arcane.target]);
     this.tickGuard(dt);

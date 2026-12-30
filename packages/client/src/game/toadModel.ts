@@ -49,6 +49,8 @@ const CREATURES: Creature[] = [
 ];
 export const CREATURE_FILES = CREATURES.map((creature) => creature.file);
 
+// Both against the sizes above, sign included (a little smaller, asked for on 2026-12-30).
+const SIZE = 0.87;
 const APPEAR = 0.22;
 // Cries (s): the first, then one every so often; how long it stays swollen.
 const CRY = { first: 0.35, every: 1.5, more: 1.1, swollen: 0.55 };
@@ -177,7 +179,7 @@ export class ToadModel {
     const swell = Math.sin(Math.PI * Math.min(1, this.cryAge / CRY.swollen));
     // Out of the puff past its size, then settled.
     const s = Math.min(1, this.age / APPEAR) - 1;
-    const grow = Math.max(0.01, 1 + 2.7 * s * s * s + 1.7 * s * s) * (1 + bristle * swell);
+    const grow = SIZE * Math.max(0.01, 1 + 2.7 * s * s * s + 1.7 * s * s) * (1 + bristle * swell);
     const tall = 1 + (0.16 * air - 0.22 * landed) * Math.min(1, step.height / 0.35) + breath;
     this.body.scaling.set(grow * (2 - tall), grow * tall, grow * (2 - tall));
     this.body.position.y = step.height * air;

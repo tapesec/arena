@@ -1100,7 +1100,7 @@ const list: AbilityDef[] = [
     id: "parasol",
     name: "Ombrelle",
     description:
-      "Pendant 1,5 s, vos deux ombrelles, l'une devant et l'autre dans le dos, arrêtent les coups et les sorts, et renvoient leurs dégâts à leur auteur ; chacun vous donne un Éclat. Vos flancs restent découverts, et agir les referme.",
+      "Pendant 1,5 s, vos deux ombrelles, l'une devant et l'autre dans le dos, arrêtent les coups et les sorts, et renvoient leurs dégâts à leur auteur, ou sa Métamorphose ; chacun vous donne un Éclat. Vos flancs restent découverts, et agir les referme.",
     castTime: 0,
     nature: "physical",
     range: 0,

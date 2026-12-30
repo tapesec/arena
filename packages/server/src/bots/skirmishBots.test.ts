@@ -178,7 +178,10 @@ describe("3v3 bots: human errors", () => {
 
   const calm = { killTime: new Map(), deathTime: new Map(), focus: "p1", danger: null, dangerAttackers: [], offense: 1, healing: null };
 
-  it("a caster with none of its starter spells still fights from afar", () => {
+  it("a caster with none of its starter spells still fights from afar", (t) => {
+    // (An error drawn at random lets it come closer, about once in thirty.)
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
     for (const [classId, bar] of [["pretre", ["divineShield", "lightPillar", "faithCall", "renew"]], ["arcaniste", ["frostbolt", "iceWall", "fireElementals", "frostNova"]]] as const) {
       const { bot, all: [caster, foe], run } = fight([{ classId, team: 0, x: 0, z: 0, bar: [...bar] }, { classId: "arcaniste", team: 1, x: 0, z: 20 }]);
       bot.reading = calm;

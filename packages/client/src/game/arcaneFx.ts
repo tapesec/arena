@@ -6,7 +6,7 @@ import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
-import { terrainHeight, type CombatEvent } from "@arena/shared";
+import { terrainHeight, TOAD, type CombatEvent } from "@arena/shared";
 import { campPalette, type BoltFx } from "./boltFx";
 import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
@@ -36,6 +36,7 @@ export interface ArcaneActor {
   camp: number;
   state: { classId: string; owner?: string; castAbility: string; castElapsed: number; castDuration: number };
   hasEffect(kind: "bubble" | "toad"): boolean;
+  ownSpell(kind: "toad"): boolean;
   handPosition(out: Vector3, which?: "free" | "staff"): Vector3;
 }
 
@@ -141,7 +142,10 @@ export class ArcaneFx {
   private charges = new Map<string, { flame: Mesh; halo: Mesh | null; at: Vector3; size: number; camp: number }>();
   // The image of each Arcanist, where it stands or last stood (over: its Arcanist came back to it); and who is a toad.
   private images = new Map<string, { unit: string; at: Vector3; over: boolean }>();
-  private toads = new Map<string, ArcaneActor>();
+  // (With the camp of whoever cast it.)
+  private toads = new Map<string, { actor: ArcaneActor; camp: number }>();
+  // Metamorphoses on their way back to their caster, from when.
+  private returns: { at: number; blade: ArcaneActor; caster: ArcaneActor }[] = [];
   private rings: { mark: FxMark; age: number }[] = [];
   private flashes: { at: Vector3; age: number }[] = [];
   private time = 0;
@@ -154,6 +158,11 @@ export class ArcaneFx {
 
   update(dt: number, actors: Iterable<ArcaneActor>) {
     this.time += dt;
+    this.returns = this.returns.filter(({ at, blade, caster }) => {
+      if (this.time < at) return true;
+      if (!blade.root.isDisposed() && blade.isAlive && !caster.root.isDisposed()) this.dart(this.chest(blade.root.getAbsolutePosition()), caster, caster.camp);
+      return false;
+    });
     const casting = new Set<string>();
     for (const actor of actors) {
       const { state } = actor;
@@ -177,10 +186,10 @@ export class ArcaneFx {
       }
       const toad = actor.isAlive && actor.hasEffect("toad");
       if (toad !== this.toads.has(actor.sessionId)) {
-        if (toad) this.toads.set(actor.sessionId, actor);
+        const camp = this.toads.get(actor.sessionId)?.camp ?? (actor.ownSpell("toad") ? actor.camp : 1 - actor.camp);
+        if (toad) this.toads.set(actor.sessionId, { actor, camp });
         else this.toads.delete(actor.sessionId);
-        // (In the color of whoever cast it: the other camp.)
-        this.puff(actor.root.getAbsolutePosition(), 1 - actor.camp);
+        this.puff(actor.root.getAbsolutePosition(), camp);
       }
       if (actor.isAlive && state.castAbility === "toad" && state.castDuration > 0) {
         casting.add(actor.sessionId);
@@ -193,7 +202,7 @@ export class ArcaneFx {
       if (charge.halo) this.bolts.givePiece(charge.halo);
       this.charges.delete(id);
     }
-    for (const [id, actor] of this.toads) if (actor.root.isDisposed()) this.toads.delete(id);
+    for (const [id, { actor }] of this.toads) if (actor.root.isDisposed()) this.toads.delete(id);
     for (const [id, shell] of this.shells) if (!this.updateShell(shell, dt)) this.shells.delete(id);
     for (const ring of this.rings) {
       ring.age += dt;
@@ -228,14 +237,20 @@ export class ArcaneFx {
       }
       this.puff(to, caster.camp);
     } else if (abilityId === "toad" && target) {
-      const from = caster.handPosition(new Vector3());
-      const to = this.chest(target.root.getAbsolutePosition());
-      this.bolts.tonguesAt(campPalette(PALETTE, caster.camp), from, to.subtract(from).normalize());
-      this.bolts.streak(campPalette(PALETTE, caster.camp), from, to, DART.run, { ...DART, follow: () => (target.root.isDisposed() ? null : this.chest(target.root.getAbsolutePosition())) });
+      this.dart(caster.handPosition(new Vector3()), target, caster.camp);
     }
   }
 
+  private dart(from: Vector3, target: ArcaneActor, camp: number) {
+    const palette = campPalette(PALETTE, camp);
+    const to = this.chest(target.root.getAbsolutePosition());
+    this.bolts.tonguesAt(palette, from, to.subtract(from).normalize());
+    this.bolts.streak(palette, from, to, DART.run, { ...DART, follow: () => (target.root.isDisposed() ? null : this.chest(target.root.getAbsolutePosition())) });
+  }
+
   onCombat(event: CombatEvent, source: ArcaneActor | undefined, target: ArcaneActor | undefined) {
+    // Stopped by the umbrellas: it turns round, and is on its caster as the server changes it.
+    if (target && source && event.kind === "parried" && event.abilityId === "toad") this.returns.push({ at: this.time + TOAD.back - DART.run, blade: target, caster: source });
     if (!target || event.kind !== "absorbed" || !event.detail?.startsWith("bubble")) return;
     const shell = this.shells.get(target.sessionId);
     if (!shell) return;
@@ -278,6 +293,7 @@ export class ArcaneFx {
     this.flashes = [];
     this.images.clear();
     this.toads.clear();
+    this.returns = [];
   }
 
   dispose() {

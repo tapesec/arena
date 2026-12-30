@@ -324,7 +324,7 @@ Les deux Lames ont des compétences différentes, choisies par le camp (`CAMP_AB
 
 - **Éclats** : 3 au plus, 12 s ; chaque nouveau relance la durée. Ils se voient : autant de losanges d'or tournent autour d'elle.
 - **Renvoi** (2026-12-25) : l'auteur reçoit les dégâts directs que son coup aurait faits, sans critique ni esquive ; ni les
-  contrôles, ni les saignements ne sont renvoyés. Un coup de mêlée revient aussitôt. Un projectile (trait de base, Boule de feu, boule des
+  contrôles, ni les saignements ne sont renvoyés. **Une exception : la Métamorphose** (décidé le 2026-12-30), qui change alors Vesper en sa propre boule d'ombre, pour toute sa durée, comme si la Lame l'avait lancée. Un coup de mêlée revient aussitôt. Un projectile (trait de base, Boule de feu, boule des
   Élémentaires) **fait demi-tour**, et ses dégâts tombent quand il atteint son lanceur ; il se perd si celui-ci est passé derrière
   un obstacle, ou si elle meurt avant. Les trois éclairs du Châtiment repartent un par un, en ligne droite, sur le Prêtre (120 chacun). Élimination et dégâts comptent pour elle, au nom de l'Ombrelle.
 - **L'Ombrelle n'abrite pas les alliés** placés derrière elle (décidé le 2026-12-27) : la seconde protège son dos.
