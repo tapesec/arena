@@ -18,7 +18,8 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      Bouclier divin et Colonne de lumière redessinés (`divineFx.ts`). Deuxièmes retours faits aussi : Appel de la foi en main céleste (`skyHandFx.ts`),
      armes à terre signalées (`disarmMark.ts`), nouveau signe de désarmement. **À essayer par lui.**
    - **Gardien, écrit, à essayer par le concepteur** : Faille (`riftFx.ts`) et Idole scandaleuse (`idolModel.ts`, signes `icons/entrancedDawn.svg` et `entrancedDusk.svg`). Retours du 2026-12-30 : pierres de la Faille refaites (plaques et éclats) ; l'Idole devient la caricature de l'autre camp (épouvantail,
-     mouton ; deux modèles Tripo), **à essayer**. Ricanements ajoutés (`ricanementAube`, `ricanementCrepuscule` ; un groupe de sons se
+     mouton ; deux modèles Tripo), **à essayer**. Faille : son refait le 2026-12-30 (`faille_dechirure`, craquement sec
+     monté à partir de deux prises ElevenLabs, à la place du grondement sourd), à publier. Ricanements ajoutés (`ricanementAube`, `ricanementCrepuscule` ; un groupe de sons se
      fabrique seul avec `build-sounds.mjs --only=…`), à publier aussi. L'idole reste toujours 4 s. **À publier avec les assets : `models/summons/idol-dawn.glb` et `idol-dusk.glb`** ;
      d'ici là, le test « Manifeste des assets » échoue exprès. Idole forte entre bots (61 %). Deux nouveaux
      sons à publier avec les assets (`sounds/tuned`). Sons et vrai téléphone jamais essayés.

@@ -252,6 +252,12 @@
   "duration": 10.03
  },
  {
+  "name": "faille_dechirure",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/faille_dechirure.wav",
+  "duration": 1.5
+ },
+ {
   "name": "fanfare_aube",
   "pack": "ElevenLabs",
   "file": "ElevenLabs/fanfare_aube.mp3",

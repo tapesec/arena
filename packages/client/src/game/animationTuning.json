@@ -1834,7 +1834,7 @@
         },
         {
           "type": "sound",
-          "recipe": "Raise_Stone_Pillar_Short_Thud",
+          "recipe": "faille_dechirure",
           "start": 0.38,
           "end": 2,
           "anchor": "feet",
