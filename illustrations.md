@@ -49,7 +49,7 @@ tiers du milieu, car l'image est recadrée en bandeau (1200 × 450, WebP). Réus
 
 ## Icônes des compétences (2026-12-30)
 
-L'attaque de base du Nightrunner a la sienne (`crossbowAttack`, peinte seule : `ALONE` dans `pack-interface.mjs`).
+L'attaque de base du Nightrunner a la sienne (`crossbowAttack`, peinte seule : `ALONE` dans `pack-interface.mjs`). Refaite le 2026-12-30 sans lueur verte (son carreau n'est pas magique) : retouche par `icones-2026-12-30/carreau-reel.py`, le générateur ayant refusé l'image (filtre de contenu).
 Celle de la Mirage aussi (`slingAttack`), prise avec la nouvelle Bille de verre, ambre, dans `planche-fronde.png` (deux propositions de chaque ; restent une fronde lancée et une bille qui se brise).
 
 Peintes par planches de quatre (2 × 2, une classe par planche), découpées par `node scripts/pack-interface.mjs` (`ON_SHEETS`) en 168 px. Environ 580 crédits par planche, 820 avec une seconde

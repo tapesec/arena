@@ -715,7 +715,7 @@ Elles priment sur ce qui est marqué « proposé » plus haut.
 - **Contrat** posé avant la fin du précédent : le premier tombe aussitôt, avec les dégâts déjà comptés.
 - **Attaque de base du Nightrunner** : un pistolet-arbalète ; le carreau vole comme un trait de base. L'arme pend à sa ceinture et n'est en main que pour tirer (demande du concepteur, 2026-12-30).
 - **Voiles de la Mirage** : chaque miroir au sol en retire une de son dos, la gauche d'abord ; elle y revient quand ce miroir disparaît.
-- **Tireur, règles construites le 2026-12-30** (serveur, bots, effets, salon : jouable, pas encore essayé par le concepteur). Une équipe de bots joue trois des cinq classes, d'autres à chaque match. Points que la fiche ne disait pas, **proposés**, à confirmer par le concepteur :
+- **Tireur, règles construites le 2026-12-30** (serveur, bots, effets, salon : jouable, essayé et validé par le concepteur ; les points proposés ci-dessous restent à confirmer). Une équipe de bots joue trois des cinq classes, d'autres à chaque match. Points que la fiche ne disait pas, **proposés**, à confirmer par le concepteur :
   - Passage choisit le miroir visé ; sans viser, le plus éloigné. Impossible enraciné, comme Pas de lumière.
   - Le miroir laissé à un chargeur éclate comme à Plein midi (150 dégâts à 4 m, ralentissement 3 s).
   - Un troisième miroir casse le plus ancien. Un miroir cassé avant l'arrivée de son rayon perd ce rayon.

@@ -35,7 +35,7 @@ const ON_SHEETS = {
   "planche-retouches": [null, "charge", "mirrorImage", null],
 };
 // Painted alone, with room added all round (share of its size).
-const ALONE = { crossbowAttack: ["arbalete", 0.05] };
+const ALONE = { crossbowAttack: ["arbalete-carreau-reel", 0.05] };
 const ICON_SIZE = 168;
 // Too dark once small.
 const BRIGHTER = { mirrorImage: 1.5, riposte: 1.3 };
