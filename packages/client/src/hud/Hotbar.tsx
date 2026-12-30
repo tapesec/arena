@@ -6,6 +6,7 @@ import {
   barAbilities,
   chainStep,
   chainSteps,
+  chargesLeft,
   getAbility,
   leavesImage,
 } from "@arena/shared";
@@ -103,6 +104,7 @@ export function AbilitySlot({
   const cooldownEnds = useHudStore((s) => s.cooldownEnds);
   const cooldownDurations = useHudStore((s) => s.cooldownDurations);
   const shared = useHudStore((s) => s.cooldownShared[abilityId]);
+  const chargesReady = useHudStore((s) => s.chargesReady[abilityId]);
   const camp = useHudStore((s) => s.match?.camp ?? 0);
   const wellTimed = useHudStore((s) => s.wellTimed);
   useKeyBindings();
@@ -115,6 +117,7 @@ export function AbilitySlot({
   if (!ability) return null;
   const chain = chainSteps(classAbilities, abilityId);
   const remaining = Math.max(0, ((cooldownEnds[abilityId] ?? 0) - now) / 1000);
+  const charges = ability.charges ? chargesLeft(ability, (chargesReady ?? 0) / 1000, now / 1000) : 0;
   const total = cooldownDurations[abilityId] ?? ability.cooldown;
   const status = abilityStatus(ability, self, target);
   const active = abilityId === self.song;
@@ -148,6 +151,7 @@ export function AbilitySlot({
       )}
       <span className="slot-key">{slotLabel(index)}</span>
       {chain.length > 1 && <span className="slot-chain">{chain.indexOf(shownId) + 1}/{chain.length}</span>}
+      {charges > 0 && <span className="slot-charges">{charges}</span>}
       {ability.position && <PositionBadge position={ability.position} wrong={status.state === "position"} />}
       {remaining > 0 && !image && (
         <>
@@ -182,16 +186,24 @@ export function PositionBadge({ position, wrong }: { position: "back" | "side"; 
 // Heure courante pour les cadrans de recharge : rafraîchie tant qu'une recharge court.
 export function useCooldownClock(): number {
   const cooldownEnds = useHudStore((s) => s.cooldownEnds);
-  return useNow(Object.values(cooldownEnds).some((end) => end > performance.now()));
+  const chargesReady = useHudStore((s) => s.chargesReady);
+  const now = performance.now();
+  // (Until the last charge is back: its number must change.)
+  const charging = Object.entries(chargesReady).some(([id, ready]) => {
+    const ability = getAbility(id);
+    return !!ability && chargesLeft(ability, ready / 1000, now / 1000) < (ability.charges ?? 1);
+  });
+  return useNow(charging || Object.values(cooldownEnds).some((end) => end > now));
 }
 
 // Rafraîchit l'heure courante 10 fois par seconde, uniquement quand c'est utile.
 function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => performance.now());
+  const [, setTick] = useState(0);
   useEffect(() => {
     if (!active) return;
-    const interval = setInterval(() => setNow(performance.now()), 100);
+    const interval = setInterval(() => setTick((tick) => tick + 1), 100);
     return () => clearInterval(interval);
   }, [active]);
-  return active ? now : performance.now();
+  // (Not the time of the last tick: after a pause, it would be long past.)
+  return performance.now();
 }

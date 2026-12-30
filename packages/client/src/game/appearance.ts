@@ -222,6 +222,9 @@ export const CUSTOM_MODELS: Record<string, string> = {
   // Porcelain mended with gold, a wide hat, two umbrellas (Dawn, 2026-12-24).
   Aube_Lame: "Lame de l’Aube (parapluies)",
   Ombre_Lame: "Lame du Crépuscule (sabres)",
+  // The two Marksmen (2026-12-30): a sling and mirror sails, a blunderbuss and a pistol crossbow.
+  Aube_Tireur: "Tireuse de l’Aube (fronde)",
+  Ombre_Tireur: "Tireur du Crépuscule (tromblon)",
   Lame_DA: "Lame",
   Barde_DA: "Barde",
   Gobelin_DA: "Lame gobelin",

@@ -118,7 +118,8 @@ Lire d'abord `direction-artistique-sorts.md`.
 - une **unité invoquée** : `SUMMONS` (`classes.ts`), `combat/Summons.ts`, `SUMMON_NAMES_EN`, son modèle dans `PlayerVisual.ts`, et la façon dont les bots adverses la visent (`elemental()`) ;
 - un **type de cible** (comme `otherAnyone`) : `targeting.ts`, `abilityStatus.ts`, le ciblage automatique de `Game.ts`,
   `canHaveProjectile` (`abilityAnimations.ts`) ;
-- une couleur de trait de base : `BOLT_COLORS` (`spellFx.ts`), une par **classe** et non par camp ; une voix aussi (`VOICES`, `commonSounds.ts`).
+- le **salon** : `CHARACTER_NAMES`, `SALUTES`, `fighters.json` et ses images (`shoot-fighters.mjs`, puis `pack-interface.mjs`), `abilityLines.ts` ; le **signe du crapaud** (`keepsakes.ts`) ; les **répliques** (`KILL_LINES`, à enregistrer) ;
+- une couleur de trait de base : `BOLT_COLORS` (`spellFx.ts`), une par **classe** et non par camp ; une voix aussi (`voiceOf`, `commonSounds.ts`, qui peut dépendre du camp).
 
 **Voir le résultat** dans un vrai match, sans toucher aux serveurs de développement (40 s, une seule prise à la fois) :
 

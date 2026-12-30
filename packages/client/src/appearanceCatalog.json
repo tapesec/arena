@@ -6535,6 +6535,78 @@
           "color": "#ffffff"
         }
       ]
+    },
+    {
+      "id": "TwilightRift/Arbalete_Lune",
+      "pack": "Twilight Rift",
+      "name": "Arbalete_Lune",
+      "file": "weapons/TwilightRift/Arbalete_Lune.glb",
+      "colors": [
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
+        },
+        {
+          "id": "m:glow",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
+      "id": "TwilightRift/Fronde_Verre",
+      "pack": "Twilight Rift",
+      "name": "Fronde_Verre",
+      "file": "weapons/TwilightRift/Fronde_Verre.glb",
+      "colors": [
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
+        },
+        {
+          "id": "m:glow",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
+      "id": "TwilightRift/Grappin_Lune",
+      "pack": "Twilight Rift",
+      "name": "Grappin_Lune",
+      "file": "weapons/TwilightRift/Grappin_Lune.glb",
+      "colors": [
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
+      "id": "TwilightRift/Tromblon_Lune",
+      "pack": "Twilight Rift",
+      "name": "Tromblon_Lune",
+      "file": "weapons/TwilightRift/Tromblon_Lune.glb",
+      "colors": [
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
+      "id": "TwilightRift/Voile_Miroir",
+      "pack": "Twilight Rift",
+      "name": "Voile_Miroir",
+      "file": "weapons/TwilightRift/Voile_Miroir.glb",
+      "colors": [
+        {
+          "id": "m:mirror",
+          "color": "#ffffff"
+        },
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
+        }
+      ]
     }
   ],
   "accessories": [
@@ -8950,6 +9022,36 @@
         {
           "id": "c37",
           "color": "#5379b7"
+        }
+      ]
+    },
+    {
+      "id": "TwilightRift/Voiles_Dos",
+      "socket": "back",
+      "file": "weapons/TwilightRift/Voiles_Dos.glb",
+      "colors": [
+        {
+          "id": "m:mirror",
+          "color": "#ffffff"
+        },
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
+      "id": "TwilightRift/Fioles_Ambre",
+      "socket": "hip",
+      "file": "weapons/TwilightRift/Fioles_Ambre.glb",
+      "colors": [
+        {
+          "id": "m:glow",
+          "color": "#ffffff"
+        },
+        {
+          "id": "m:paint",
+          "color": "#ffffff"
         }
       ]
     }

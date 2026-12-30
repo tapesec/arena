@@ -28,6 +28,8 @@ const ON_SHEETS = {
   "planche-arcaniste": ["frostbolt", null, "bubble", "toad"],
   "planche-lame-crepuscule": ["stalk", "bloodPact", "openWound", "bloodCall"],
   "planche-lame-aube": ["thrownParasol", "backlight", "plantedParasol", "daybreak"],
+  "planche-tireur-aube": ["glassBead", "standingMirror", "passage", "highNoon"],
+  "planche-tireur-crepuscule": ["buckshot", "contract", "grapple", "smokeBomb"],
   "planche-riposte": [null, "riposte", null, null],
   "planche-retouches": [null, "charge", "mirrorImage", null],
 };

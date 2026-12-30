@@ -56,6 +56,7 @@ import {
   iceWallOf,
   riftLine,
   riftOf,
+  placeMirrorOf,
   boomerangOf,
   umbrellaReach,
   type UmbrellaThrown,
@@ -77,7 +78,7 @@ import {
   buildLoading,
   buildMatchFrame,
   buildSelfFrame,
-  buildTargetFrame,
+  buildTargetFrame, hiddenBySmoke,
   buildTeammates, buildWatched,
 } from "./hudFrames";
 import { PerfBench } from "./perfBench";
@@ -270,6 +271,9 @@ const OCCLUDER_FOCUS_HEIGHT = new Vector3(0, 1.2, 0);
 
 // A thumb dragged less than this (px) from where it pressed an aimed ability casts it straight ahead.
 const AIM_DEAD_ZONE = 14;
+// Aiming at a mirror (Passage): how far the pointer or the thumb reaches (m); the disc shown under a mirror (m).
+const PASSAGE_REACH = 40;
+const MIRROR_MARK = 1.3;
 // Dragged this far (px) or more, it is cast as far as it goes.
 const AIM_FULL_DRAG = 95;
 // Aiming may begin this long before the end of the cooldown (ms).
@@ -1047,6 +1051,10 @@ export class Game {
       this.spellEffects.guard.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId), (id) => this.players.get(id));
       this.spellEffects.blood.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       if (event.kind === "damage" || event.kind === "absorbed") this.spellEffects.fireball.onHit(event.abilityId, this.players.get(event.sourceId), this.players.get(event.targetId));
+      if (event.abilityId === "contract" && (event.kind === "damage" || event.kind === "absorbed")) {
+        const prey = this.players.get(event.targetId);
+        if (prey) this.spellEffects.marksman.onPaid(prey);
+      }
       if (event.kind === "parried") this.spellEffects.fireball.onParried(event.abilityId, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.dawn.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       if (event.kind === "sheltered") {
@@ -1129,7 +1137,7 @@ export class Game {
         if (shooter && target) this.spellEffects.basicBolt("flamme", () => shooter.elementalMouth, target.root, shooter.camp, shooter.sessionId);
         return;
       }
-      this.players.get(event.casterId)?.playAbility(event.abilityId);
+      this.players.get(event.casterId)?.playAbility(event.abilityId, this.players.get(event.targetId));
       const casterPlayer = this.players.get(event.casterId);
       const targetPlayer = this.players.get(event.targetId);
       const myTeam = this.team;
@@ -1153,7 +1161,9 @@ export class Game {
           ? () => casterPlayer.isAlive && !(["mez", "stun", "rampart", "pacified", "entranced", "toad"] as const).some((kind) => casterPlayer.hasEffect(kind))
           : undefined,
       );
-      if (event.abilityId === "mirrorReturn" || getAbility(event.abilityId)?.effects.some((e) => e.type === "blink" || e.type === "ambush")) this.players.get(event.casterId)?.expectBlink();
+      if (event.abilityId === "mirrorReturn" || getAbility(event.abilityId)?.effects.some((e) => e.type === "blink" || e.type === "ambush" || e.type === "swapMirror")) this.players.get(event.casterId)?.expectBlink();
+      // The mirror she trades places with jumps too.
+      if (event.abilityId === "passage") for (const unit of this.mirrorsOf(event.casterId)) unit.expectBlink();
       this.spellEffects.targets.onAbility(event.casterId, event.abilityId, event.targetId, this.players);
       this.spellEffects.holy.onAbility(event.abilityId, casterPlayer, targetPlayer, this.players.values());
       this.spellEffects.fireball.onAbility(event.abilityId, casterPlayer, targetPlayer);
@@ -1162,11 +1172,13 @@ export class Game {
       this.spellEffects.blood.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.dawn.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.arcane.onAbility(event.abilityId, casterPlayer, targetPlayer);
+      this.spellEffects.marksman.onAbility(event.abilityId, casterPlayer, targetPlayer);
       if (event.abilityId === "chargeImpact" && casterPlayer) this.sandDust.chargeEnd(casterPlayer, this.sandAt());
       this.gameAudio.onAbility(event.abilityId, this.players.get(event.casterId), this.players.get(event.targetId));
     });
     this.room.onMessage("cooldown", (event: CooldownEvent) => {
       hud.startCooldown(event.abilityId, event.duration, event.resync, event.shared);
+      if (event.charges) hud.setCharges(event.abilityId, event.charges);
       // A hastened cooldown (Second Wind) moves its "ready" sound instead of adding one.
       if (!event.shared) this.gameAudio.onCooldown(event.abilityId, event.duration, event.resync);
     });
@@ -1535,7 +1547,7 @@ export class Game {
   // at: where its middle would be. dragged: the thumb has left the dead zone at least once (then lifting it casts at
   // the last direction, even back over the button). stage: the phase and round it began in (a new one gives it up).
   private aiming: { abilityId: string; angle: number; at: Position; touch: { dx: number; dy: number; dragged: boolean } | null; stage: string } | null = null;
-  private readonly aimTrace = { from: new Vector3(), at: new Vector3(), angle: 0, length: 10, thickness: 0.8, rift: false };
+  private readonly aimTrace = { from: new Vector3(), at: new Vector3(), angle: 0, length: 10, thickness: 0.8, rift: false, disc: false };
   private readonly aimRay = new Ray(Vector3.Zero(), Vector3.Forward(), 1);
   private readonly identity = Matrix.Identity();
 
@@ -1562,6 +1574,7 @@ export class Game {
     if (!self || isIncapacitated(self.state.effects)) return "incapacitated";
     if ((ability.weapon || ability.melee) && self.hasEffect("disarmed")) return "disarmed";
     if (isMagic(ability) && self.hasEffect("silenced")) return "silenced";
+    if (ability.needsMirror && !this.mirrorsOf(self.sessionId).length) return "needMirror";
     const { cooldownEnds, cooldownShared } = useHudStore.getState();
     const left = cooldownShared[ability.id] ? 0 : (cooldownEnds[ability.id] ?? 0) - performance.now();
     return left > AIM_EARLY_MS ? "cooldown" : null;
@@ -1593,10 +1606,12 @@ export class Game {
     const wall = iceWallOf(getAbility(aiming.abilityId));
     const rift = riftOf(getAbility(aiming.abilityId));
     const thrown = boomerangOf(getAbility(aiming.abilityId));
-    if (!wall && !rift && !thrown) return this.cancelAim();
+    const mirror = placeMirrorOf(getAbility(aiming.abilityId));
+    const swaps = !!getAbility(aiming.abilityId)?.effects.some((e) => e.type === "swapMirror");
+    if (!wall && !rift && !thrown && !mirror && !swaps) return this.cancelAim();
     const from = self.root.position;
     // (A rift, or an umbrella thrown, always goes from the feet: only its direction is aimed.)
-    const reach = wall?.reach ?? { min: 0, max: 1, usual: 1 };
+    const reach = wall?.reach ?? mirror?.reach ?? (swaps ? { min: 0, max: PASSAGE_REACH, usual: 0 } : { min: 0, max: 1, usual: 1 });
     let distance = reach.usual;
     if (!aiming.touch) {
       const point = this.groundUnder(this.scene.pointerX, this.scene.pointerY, from.y);
@@ -1623,6 +1638,7 @@ export class Game {
     trace.at.set(aiming.at.x, heightAt(aiming.at.x, aiming.at.z), aiming.at.z);
     trace.angle = aiming.angle;
     trace.rift = !!rift || !!thrown;
+    trace.disc = !!mirror || swaps;
     if (rift || thrown) {
       const clear = (at: { x: number; z: number }) => hasLineOfSight(from, at);
       const reach = thrown ? umbrellaReach(from, aiming.angle, thrown.length, clear) : 0;
@@ -1636,8 +1652,27 @@ export class Game {
     } else if (wall) {
       trace.length = wall.length;
       trace.thickness = wall.thickness;
+    } else if (mirror) {
+      // (Against the first wall on the way, as the server has it.)
+      const reached = umbrellaReach(from, aiming.angle, kept, (at) => hasLineOfSight(from, at));
+      const [x, z] = [from.x + Math.sin(aiming.angle) * reached, from.z + Math.cos(aiming.angle) * reached];
+      trace.at.set(x, heightAt(x, z), z);
+      trace.length = trace.thickness = MIRROR_MARK;
+    } else {
+      // Passage: the mirror she would go to, the nearest to the pointer; without a point, the farthest from her.
+      const free = aiming.touch && !aiming.touch.dragged;
+      const goal = free ? from : aiming.at;
+      const gap = ({ state }: PlayerVisual) => Math.hypot(state.x - goal.x, state.z - goal.z);
+      const [chosen] = this.mirrorsOf(self.sessionId).sort((a, b) => (free ? gap(b) - gap(a) : gap(a) - gap(b)));
+      if (!chosen) return this.cancelAim();
+      trace.at.copyFrom(chosen.root.position);
+      trace.length = trace.thickness = MIRROR_MARK;
     }
     this.iceWalls.showAim(trace);
+  }
+
+  private mirrorsOf(ownerId: string): PlayerVisual[] {
+    return [...this.players.values()].filter((p) => p.isAlive && p.state.owner === ownerId && (p.state.classId as string) === "mirror");
   }
 
   // Where a point of the screen (CSS pixels in the canvas) falls on the level ground at this height (null above the
@@ -1671,7 +1706,7 @@ export class Game {
       candidates.push({
         id: p.sessionId,
         distance: d,
-        lineOfSight: hasLineOfSight(self.state, p.state),
+        lineOfSight: this.canAimAt(self, p),
         inRange: (range <= 0 || d <= range) && d >= minRange,
         inFront: isFacing(self.state, p.state),
         controlled: p.hasEffect("mez") || p.hasEffect("root") || p.hasEffect("toad"),
@@ -1680,12 +1715,12 @@ export class Game {
     return candidates;
   }
 
-  // Meilleur ennemi selon ranking, ou null. (Never an idol nor an image: it is struck on purpose, chosen by a click or Tab.)
+  // Meilleur ennemi selon ranking, ou null. (Never an idol, an image nor a mirror: it is struck on purpose, chosen by a click or Tab.)
   // ability: for whom it can take on.
   private bestEnemy(ranking: EnemyRanking, range = 0, minRange = 0, ability?: AbilityDef): string | null {
     const candidates = this.enemyCandidates(range, minRange).filter((c) => {
       const classId = this.players.get(c.id)?.state.classId ?? "";
-      return !["idol", "mirrorImage"].includes(classId) && !(ability && resistsChange(ability, classId));
+      return !["idol", "mirrorImage", "mirror"].includes(classId) && !(ability && resistsChange(ability, classId));
     });
     // Bite, Stalk, Call of Blood: one that bleeds from the player, if any.
     const bleeding = ability?.needsBleed
@@ -1855,6 +1890,7 @@ export class Game {
     this.spellEffects.dawn.sync(this.matchState.shelters);
     this.spellEffects.dawn.update(dt, this.players.values());
     this.spellEffects.arcane.update(dt, this.players.values());
+    this.spellEffects.marksman.update(dt, this.players.values(), this.matchState.smokes);
     // Les effets d'état réglés d'abord : ils décident si les particules d'état du code sont jouées.
     this.spellEffects.targets.update(dt, this.players, this.team ?? null);
     this.spellEffects.statuses.update(dt, this.players.values(), this.team ?? null, this.room.sessionId);
@@ -1967,6 +2003,11 @@ export class Game {
     this.overlay.setTargetBar(shown ? target!.sessionId : null, target?.state.hp ?? 0, target?.state.maxHp ?? 0, enemy ? "enemy" : "ally");
   }
 
+  // Neither obstacle nor smoke between them, as the server judges it.
+  private canAimAt(self: PlayerVisual, target: PlayerVisual): boolean {
+    return hasLineOfSight(self.state, target.state) && !hiddenBySmoke(self, target, this.matchState.smokes?.values());
+  }
+
   // Ligne de vue coupée entre le joueur (vivant) et sa cible (vivante) : calculée une fois par image.
   private targetBlocked(self: PlayerVisual | undefined, target: PlayerVisual | undefined): boolean {
     return (
@@ -1976,7 +2017,7 @@ export class Game {
       target !== self &&
       target.isAlive &&
       target.root.isEnabled() &&
-      !hasLineOfSight(self.state, target.state)
+      !this.canAimAt(self, target)
     );
   }
 
@@ -2150,7 +2191,7 @@ export class Game {
     this.announcer.prepare([...this.players.values()].filter((p) => !p.state.owner).map((p) => p.state));
 
     const selfFrame = self ? buildSelfFrame(self, target, nameOf, this.players.values()) : null;
-    const targetFrame = self && target ? buildTargetFrame(self, target, nameOf) : null;
+    const targetFrame = self && target ? buildTargetFrame(self, target, nameOf, this.matchState.smokes?.values()) : null;
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const watched = (team: number) => (this.watcher ? buildWatched(this.players.values(), team, nameOf) : []);
     const group = self ? buildGroup(self, this.groupMembers(), target, nameOf) : watched(0);

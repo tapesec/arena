@@ -207,8 +207,8 @@ void main() {
   gl_FragColor = vec4(tone, alpha);
 }`;
 
-// Path of each class's bolt (see pathPoint): 0 a soaring arc, 1 spiral, 2 wave.
-const STYLES: Record<string, number> = { pretre: 0, arcaniste: 1, barde: 2 };
+// Path of each class's bolt (see pathPoint): 0 a soaring arc, 1 spiral, 2 wave, 3 dead straight.
+const STYLES: Record<string, number> = { pretre: 0, arcaniste: 1, barde: 2, tireur: 3 };
 const styleOf = (palette: string) => STYLES[palette.split(CAMP_MARK)[0]] ?? 0;
 // Spiral: its radius and the length of one turn (m); wave: its width and length (m).
 const SPIRAL_RADIUS = 0.3;
@@ -722,7 +722,7 @@ export class BoltFx {
       const angle = (along / SPIRAL_STEP) * Math.PI * 2;
       bolt.side.scaleAndAddToRef(Math.cos(angle) * SPIRAL_RADIUS * envelope, out);
       bolt.lift.scaleAndAddToRef(Math.sin(angle) * SPIRAL_RADIUS * envelope, out);
-    } else {
+    } else if (style === 2) {
       bolt.side.scaleAndAddToRef(Math.sin((along / WAVE_STEP) * Math.PI * 2) * WAVE_WIDTH * envelope, out);
     }
   }

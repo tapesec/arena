@@ -35,6 +35,8 @@ const MELEE_CLASSES: ClassId[] = ["lame", "gardien"];
 // Combattant au contact, ou lanceur de sorts.
 export const isMelee = (p: PlayerRuntime): boolean => MELEE_CLASSES.includes(p.classDef.id);
 export const isCaster = (p: PlayerRuntime): boolean => CASTER_CLASSES.includes(p.classDef.id);
+// Strikes from afar: the casters, and the Marksman.
+export const isRanged = (p: PlayerRuntime): boolean => isCaster(p) || p.classDef.id === "tireur";
 
 // Fréquence des décisions (le déplacement, lui, est ajusté à chaque tick).
 const THINK_INTERVAL = 0.25;

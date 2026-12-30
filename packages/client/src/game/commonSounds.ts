@@ -20,6 +20,7 @@ export const SWINGS: Record<string, SoundName> = {
   arcaniste: "swingHeavy",
   pretre: "swingHeavy",
   barde: "swingMelee",
+  tireur: "swingMelee",
 };
 
 // Voix des personnages : trois hommes, et une voix de femme différente pour l'Arcaniste et la Prêtre.
@@ -36,7 +37,11 @@ export const VOICES: Record<string, Voice> = {
   barde: MALE,
   arcaniste: { pain: "female1Pain", death: { sound: "female1Pain", rate: 0.85, volume: 1.3 }, healed: "female1Healed" },
   pretre: { pain: "female2Pain", death: { sound: "female2Pain", rate: 0.85, volume: 1.3 }, healed: "female2Healed" },
+  // (Knave; Zahra has a voice of her own.)
+  tireur: MALE,
 };
+const ZAHRA: Voice = { pain: "female3Pain", death: { sound: "female3Pain", rate: 0.85, volume: 1.3 }, healed: "female3Healed" };
+export const voiceOf = (classId: string, camp: number): Voice | undefined => (classId === "tireur" && camp === 0 ? ZAHRA : VOICES[classId]);
 // The Guardian sniggers as it plants its idol, by camp (it starts once the stone has struck the ground).
 export const IDOL_LAUGHS: Cue[] = [
   { sound: "ricanementAube", volume: 1.4, delay: 0.25 },

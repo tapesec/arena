@@ -64,7 +64,7 @@ export interface Fighter {
   maxHp: number;
   x: number;
   z: number;
-  // Fights at range (casters): its reach is that of its spells.
+  // Fights at range (casters, Marksman): its reach is that of its spells.
   ranged: boolean;
   // Spell under way, and its target.
   casting: string;
@@ -90,6 +90,8 @@ export interface TeamReading {
 // casters a little less than their spells.
 const MELEE_REACH = 12;
 const RANGED_REACH = 28;
+// Beyond the reach of its own bolts (the Nightrunner carries 15 m), what a few steps make up for.
+const RANGED_STEPS = 3;
 // An ally whose death is further than this (seconds) is not in danger.
 const DANGER_HORIZON = 10;
 // How strongly the comparison of the two clocks swings the team (seconds for a full swing).
@@ -110,6 +112,8 @@ export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ran
     let damage = 0;
     for (const effect of ability.effects) {
       if (effect.type === "damage") damage += effect.amount;
+      // (One of her mirrors shoots with her most of the time.)
+      else if (effect.type === "mirrorShot" || effect.type === "burstMirrors") damage += effect.amount;
       else if (effect.type === "bleed") damage += effect.amount;
       // (About two bleeds to drink each time.)
       else if (effect.type === "drinkBleeds") damage += effect.amount * 2;
@@ -136,7 +140,7 @@ export function readTeam(team: number, fighters: readonly Fighter[], rates: Mete
   const allies = fighters.filter((f) => f.team === team);
   const enemies = fighters.filter((f) => f.team !== team);
   const output = (f: Fighter) => Math.max(rates.dealt.get(f.id) ?? 0, barOutput(f));
-  const within = (a: Fighter, b: Fighter) => Math.hypot(a.x - b.x, a.z - b.z) <= (a.ranged ? RANGED_REACH : MELEE_REACH);
+  const within = (a: Fighter, b: Fighter) => Math.hypot(a.x - b.x, a.z - b.z) <= (a.ranged ? Math.min(RANGED_REACH, (a.classDef.autoAttack.range ?? RANGED_REACH) + RANGED_STEPS) : MELEE_REACH);
 
   const killTime = new Map<string, number>();
   for (const enemy of enemies) {

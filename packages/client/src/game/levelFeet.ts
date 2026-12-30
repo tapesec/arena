@@ -21,6 +21,8 @@ export const FOOT_TURNS: Record<string, { roll: readonly [left: number, right: n
   // they are flat in it. (Kasa on high heels: the tip of the heel level with the ball of the foot.)
   Aube_Lame: { roll: [20, 22], pitch: [22, 22], lift: 0.03 },
   Ombre_Lame: { roll: [11, 9], pitch: [16, 13], lift: 0.035 },
+  // (Flat already, a little low.)
+  Aube_Tireur: { roll: [0, 0], lift: 0.03 },
 };
 
 // The tracks already made, by source (shared by the characters of a same model).

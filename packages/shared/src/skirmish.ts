@@ -12,7 +12,7 @@ import type { Position } from "./movement";
 export const SKIRMISH_TEAM_SIZE = 3;
 
 // Classes one can play for now, in the order of the lobby.
-export const SKIRMISH_CLASSES: ClassId[] = ["gardien", "pretre", "arcaniste", "lame"];
+export const SKIRMISH_CLASSES: ClassId[] = ["gardien", "pretre", "arcaniste", "lame", "tireur"];
 
 // Abilities of a class that differ from one camp to the other (0: Dawn, 1: Dusk). A class listed here is only played
 // in the camps that have a bar.

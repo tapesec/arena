@@ -126,6 +126,20 @@ body,
   color: #7cf0ff;
   text-shadow: 0 0 2px #000, 0 0 3px #000;
 }
+/* An ability with charges: how many are there to use. */
+.slot-charges {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  min-width: 15px;
+  padding: 1px 3px;
+  border-radius: 8px;
+  background: rgba(20, 14, 30, 0.82);
+  color: #ffe2a0;
+  font: 700 11px/1.1 "Cinzel", Georgia, serif;
+  text-align: center;
+  pointer-events: none;
+}
 .slot-touch .slot-chain { left: 50%; top: -4px; bottom: auto; transform: translateX(-50%); }
 
 .tooltip-chain { margin-top: 4px; color: #7cf0ff; font-size: 12px; }

@@ -114,6 +114,14 @@ node scripts/prepare-tripo-weapon.mjs tripo.glb sortie.glb <hammer|shield|staff>
 Pour un objet aux formes simples : `scripts/build-marksman-gear.py` (Blender sans fenêtre, 10 s, usage en tête du fichier). Chaque forme est tracée **en pixels sur le dessin**, qui est ensuite projeté
 sur elle, devant et derrière : elle garde la peinture. 600 à 1 500 triangles, 40 à 90 Ko, manche et prise justes du premier coup. Demander un dessin bien de face, objets séparés, fond gris uni.
 Les trous de l'objet, où le gris se voit, se notent dans `HOLES`, sinon du gris bave sur les bords.
+Ce qui se porte sur le corps (voiles, fioles) : `scripts/assemble-marksman-gear.mjs` réunit les pièces dans le repère de l'os (placement à zéro dans `mounts`), chacune un nœud qui bouge seul.
+Dans le catalogue, une arme va dans `weapons`, le reste dans `accessories`.
+
+### Un tireur : il tire par-dessus sa course (2026-12-30)
+
+- `MODEL_SHOTS` (`shotGesture.ts`) : pour l'attaque de base et chaque compétence, l'animation, le bras qui tire et l'instant du tir. Seuls le bras et le buste jouent, les jambes courent toujours. Dans `CLASS_ANIMATIONS`, ces compétences valent `""`.
+- `marksmanGear.ts` : les armes à feu pointent vers la cible (`mountGuns`) ; la fronde tourne en course puis se balance à l'arrêt (`mountSling`, réglages `WHIRL`, `LET_GO`, `DAMPING`) ; voiles et fioles suivent la course (`mountSway`).
+- **Voir le mouvement** : `node scripts/check-character.mjs <classe> <1|2> film=1` filme course, tirs et arrêts (`film.mp4`, `film.jpg`). Les planches ne montrent que le pire instant de chaque pose.
 
 ## 4 bis. Un objet posé au sol (les idoles du Gardien, 2026-12-30)
 

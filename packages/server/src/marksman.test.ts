@@ -80,13 +80,13 @@ const at = (player: PlayerRuntime, x: number, z: number) => {
 };
 
 describe("the class", () => {
-  it("has its own life and reach in each camp, and is not on offer yet", () => {
+  it("has its own life and reach in each camp, and is played in both", () => {
     const [mirage, nightrunner] = [skirmishClass("tireur", 0), skirmishClass("tireur", 1)];
     assert.deepEqual([mirage.maxHp, mirage.autoAttack.range], [1000, 25]);
     assert.deepEqual([nightrunner.maxHp, nightrunner.autoAttack.range], [1150, 15]);
     assert.deepEqual(mirage.abilities, ["glassBead", "standingMirror", "passage", "highNoon"]);
     assert.deepEqual(nightrunner.abilities, ["buckshot", "contract", "grapple", "smokeBomb"]);
-    assert.ok(!isSkirmishClass("tireur", 0));
+    assert.ok(isSkirmishClass("tireur", 0) && isSkirmishClass("tireur", 1));
   });
 });
 

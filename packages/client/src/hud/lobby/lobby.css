@@ -108,6 +108,9 @@
 .lb-hot .lb-row .lb-title { color: var(--title); }
 .lb-row-mini .lb-row { left: 14px; align-content: end; bottom: 10px; }
 .lb-row-mini .lb-row .lb-title { font-size: 20px; }
+/* (Two to a row: no room for the class beside the name.) */
+.lb-row-mini .lb-title .who-class { display: block; font-size: 0.65em; line-height: 1; }
+.lb-row-mini .lb-title .who-comma { display: none; }
 .lb-level { left: 40px; top: 776px; font-size: 19px; color: var(--on-sky); text-shadow: var(--sky-shadow); white-space: nowrap; }
 .lb-level-choices { display: flex; gap: 2px; margin-top: 4px; }
 .lb-level-choices button { padding: 7px 13px; }

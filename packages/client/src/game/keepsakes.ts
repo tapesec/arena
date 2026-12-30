@@ -67,6 +67,31 @@ const KEEPSAKES: Record<string, Keepsake> = {
       { at: [0, -1.23, 0.66], size: [0.18, 0.24, 0.18], hex: CLOUD },
     ],
   },
+  // Zahra: her turban, cream and sea green, and her big round glasses.
+  "tireur-0": {
+    pieces: [
+      { at: [0, 0.14, 0], size: [0.78, 0.4, 0.74], hex: "#3f9c94" },
+      { at: [0.06, 0.36, -0.06], size: [0.62, 0.36, 0.6], hex: "#ecdcb8" },
+      { at: [-0.06, 0.54, -0.12], size: [0.42, 0.3, 0.42], hex: "#3f9c94" },
+      { shape: "ring", at: [-0.2, 0.02, 0.44], size: [0.32, 0.4, 0.32], hex: "#8a5a34", turn: [1.45, 0, 0] },
+      { shape: "ring", at: [0.2, 0.02, 0.44], size: [0.32, 0.4, 0.32], hex: "#8a5a34", turn: [1.45, 0, 0] },
+    ],
+    glow: [
+      { at: [-0.2, 0.02, 0.43], size: [0.24, 0.24, 0.07], hex: "#ff9a3c" },
+      { at: [0.2, 0.02, 0.43], size: [0.24, 0.24, 0.07], hex: "#ff9a3c" },
+    ],
+  },
+  // Knave: his wide hat, its brim raised in two horns, and a jade band.
+  "tireur-1": {
+    pieces: [
+      { at: [0, 0.06, 0], size: [1.2, 0.1, 0.86], hex: "#2b2833" },
+      { at: [0, 0.26, -0.02], size: [0.56, 0.42, 0.52], hex: "#2b2833" },
+      { at: [-0.62, 0.24, 0], size: [0.13, 0.46, 0.3], hex: "#2b2833", turn: [0, 0, 0.35] },
+      { at: [0.62, 0.24, 0], size: [0.13, 0.46, 0.3], hex: "#2b2833", turn: [0, 0, -0.35] },
+      { at: [0, -0.16, 0.5], size: [0.5, 0.24, 0.16], hex: "#7b2f5c" },
+    ],
+    glow: [{ shape: "ring", at: [0, 0.14, -0.02], size: [0.6, 0.6, 0.56], hex: "#5fe0a0" }],
+  },
   // Gloam: his white crest, from the brow to the nape.
   "gardien-1": {
     pieces: [],

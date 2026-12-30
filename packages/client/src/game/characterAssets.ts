@@ -41,7 +41,8 @@ import { levelFeet } from "./levelFeet";
 import { LOOK_UPS, lookUp } from "./lookUp";
 import { getClass } from "@arena/shared";
 import { CAST_LOOP, playedAnimations, relaxedAnimations } from "./CharacterAnimator";
-import { SHOT_CLIP } from "./shotGesture";
+import { GUNS, SLING, SWAYING, mountGuns, mountSling, mountSway, type Guns, type Sling } from "./marksmanGear";
+import { MODEL_SHOTS, SHOT_CLIP, shotClips } from "./shotGesture";
 import { shootsBolts } from "./spellFx";
 import { gameCharacter, gameCharacterFilesByClass } from "./gameAppearances";
 import { paintCells, tintImage } from "./textureTint";
@@ -501,6 +502,12 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
     casts: { buffHp: "Mixamo_Idle_03", buffStrength: "Mixamo_Idle_03" },
   },
   barde: { idle: "Idle_Loop", attacks: ["Sword_Attack"], abilities: { default: CAST_RELEASE } },
+  // Both shoot over their run, their abilities too: see MODEL_SHOTS. (Passage: she is elsewhere, still running.)
+  tireur: {
+    idle: "Idle_Loop",
+    attacks: CASTER_ATTACKS,
+    abilities: { glassBead: "", standingMirror: "", passage: "", highNoon: "", buckshot: "", contract: "", grapple: "", smokeBomb: "", default: CAST_RELEASE },
+  },
 };
 
 // Noms de toutes les animations attribuées aux classes (attente, coups, compétences, incantations), et de celles
@@ -518,6 +525,7 @@ export function usedAnimations(): Set<string> {
     ];
     for (const name of lists.flat()) if (name) names.add(name);
   }
+  for (const name of shotClips(Object.keys(MODEL_SHOTS))) names.add(name);
   for (const entries of Object.values(TUNING)) {
     for (const entry of Object.values(entries)) {
       for (const clip of entry.clips) names.add(clip.animation);
@@ -526,6 +534,8 @@ export function usedAnimations(): Set<string> {
   }
   return names;
 }
+
+const modelsOf = (classId: string) => [0, 1].flatMap((camp) => gameCharacter(classId, camp)?.appearance.model.replace(/^custom:/, "") ?? []);
 
 // The clips a class plays in the game: its characters are only given these (adapting and copying every clip of the
 // libraries to each character took most of the memory of a match).
@@ -539,7 +549,7 @@ export function classClips(classId: string): ReadonlySet<string> {
       : [];
     const names = themes.flatMap((theme) => theme.clips.map(({ clip }) => clip));
     // What a gesture without a clip of its own falls back to, and the open hand the staff carriers borrow (staffCarry.ts).
-    clips = new Set([...names, ...(set ? [set.abilities.default, ...set.attacks] : []), CAST_LOOP]);
+    clips = new Set([...names, ...(set ? [set.abilities.default, ...set.attacks] : []), ...shotClips(modelsOf(classId)), CAST_LOOP]);
     clipsOfClass.set(classId, clips);
   }
   return clips;
@@ -587,6 +597,11 @@ export interface CharacterInstance {
   starHorn?: StarHorn | null;
   // The pair of umbrellas in its hands (see heldUmbrellas.ts).
   umbrellas?: HeldUmbrellas | null;
+  // The Marksmen's (see marksmanGear.ts).
+  sling?: Sling | null;
+  guns?: Guns | null;
+  // Key of CUSTOM_MODELS ("" for the others).
+  model: string;
   // The hand that throws the bolts of its basic attack (the left one unless told).
   throwsWith?: "l" | "r";
   // How far its chest is turned from its facing (radians, to its right): a rider sits aside.
@@ -1026,6 +1041,14 @@ export class CharacterAssets {
     const [left, right] = [inHand("left"), inHand("right")];
     if (left && right) paired = aimPair(this.scene, { l: left, r: right }, parent);
     if (paired) lights.push(paired);
+    // The Marksmen's gear.
+    const itemAt = (key: string | undefined) => attachments.find((a) => a.key === key)?.node;
+    const slingNode = itemAt(`${SLING}@right`);
+    const sling = slingNode ? mountSling(this.scene, slingNode, parent) : null;
+    const [gunLeft, gunRight] = [itemAt(`${GUNS.l}@left`), itemAt(`${GUNS.r}@right`)];
+    const guns = gunLeft || gunRight ? mountGuns(this.scene, { l: gunLeft, r: gunRight }, parent) : null;
+    for (const gear of [sling, guns]) if (gear) lights.push(gear);
+    for (const { key, node } of attachments) if (SWAYING.has(key.replace(/@[^@]*$/, ""))) lights.push(mountSway(this.scene, node, parent));
 
     // The living cloud of its hair or beard.
     const swayDef = CLOUD_SWAYS[model];
@@ -1156,7 +1179,7 @@ export class CharacterAssets {
     const removeTwist = twistWrists(this.scene, bones, validWristTwist(appearance.wristRight) ?? 0, validWristTwist(appearance.wristLeft) ?? 0);
     if (removeTwist) cleanup.push(removeTwist);
 
-    paired?.follow(animations, editSources);
+    for (const gear of [paired, sling, guns]) gear?.follow(animations, editSources);
     this.shadows?.cast(meshes.filter((mesh) => !NO_SHADOW_PIECES.test(mesh.name)));
     outline(meshes);
     // They stand out in the dark.
@@ -1186,7 +1209,10 @@ export class CharacterAssets {
       moon,
       starHorn,
       umbrellas,
-      throwsWith: leftHanded ? "r" : "l",
+      sling,
+      guns,
+      model,
+      throwsWith: MODEL_SHOTS[model]?.basic.side ?? (leftHanded ? "r" : "l"),
       chestAside: (mountDef?.turn ?? 0) + ((LOOK_UPS[model]?.chestTurn ?? 0) * Math.PI) / 180,
       setShown: (shown) => {
         root.setEnabled(shown);

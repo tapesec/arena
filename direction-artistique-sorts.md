@@ -475,3 +475,10 @@ tracés `<path>`, sans dégradé ni rotation.
 Même vol que la Boule de feu (`HURLED`, un réglage par sort), en glace : une **lance de cristal** se forme devant les mains (décalée en avant, sinon le chapeau la cache), file en tournant sur un ruban qui ondule (`FROST_WAVE` ; droit, il paraissait trop rigide),
 puis **éclate** sur la cible : neuf pointes qui jaillissent et se retirent, vingt-quatre éclats qui volent, rebondissent et restent un instant au sol, un nuage de givre.
 Leçon : une lumière bleue forte brûle le sable en blanc ; garder l'éclair d'impact d'un sort de glace très faible.
+
+## Le Tireur (2026-12-30, `marksmanFx.ts`, `mirrorModel.ts`, `smokeFx.ts`)
+
+- **Mirage** : verre de mer et or. Bille et rayons des miroirs droits, sans arc ; le miroir s'ouvre comme un éventail, brille quand il tire, éclate en morceaux. Sa glace se tourne vers la caméra : vu par la tranche, il ne serait qu'un bâton.
+  Passage : deux rubans croisés entre elle et le miroir. Plein midi : un anneau doré à la taille exacte de la zone.
+- **Nightrunner** : jade. Décharge en éventail qui s'ouvre avec la distance ; Contrat : un sceau aux pieds de la proie, dont le bord s'épuise avec le temps.
+- **Fumigène** : nuages violets à plat, denses au bord et clairs au centre, pour voir où s'arrête la fumée et qui est dedans. Le premier essai, en petites boules espacées, ressemblait à des buissons : des bouffées larges, sur deux hauteurs, qui se recouvrent.

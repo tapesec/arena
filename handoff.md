@@ -3,7 +3,7 @@
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
 
-> **EN COURS : le Tireur** (point 3 ci-dessous). Personnages et objets modélisés le 2026-12-30, à valider par le concepteur ; ensuite règles sur le serveur et entrée dans le jeu. Continuer sur la branche `ability-choice` (PR 128 en brouillon, à ne pas fusionner). Sons des gestes du salon : plus tard, s'il en reparle.
+> **EN COURS : le Tireur** (point 3 ci-dessous). **Jouable en local depuis le 2026-12-30** (dans `SKIRMISH_CLASSES`), à essayer par le concepteur ; rien n'est publié : il veut d'abord y jouer.
 
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)
 
@@ -55,20 +55,24 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    - Maquette : `~/devProject/tripo-out/interface-3v3/choix-competences-2026-12-29/`.
 3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule). Images dans `~/devProject/tripo-out/tireur/concepts/` : `1` et `2` propositions, `3` et `4` corps sans armes en pose A, `5` et `6` équipement
    (voile, fronde, fiole ; tromblon, pistolet-arbalète, grappin). Corps (Tripo Studio) dans `tireur/corps/` : `-rig`, `-decode`, `-aligne` (2,15 m, non peint), `-peint`.
-   Objets faits dans Blender par `scripts/build-marksman-gear.py`, dans `tireur/objets/` (`Voile_Miroir` ouverte pour le sol, `Voile_Dos` à demi repliée). Assemblage : `tireur/ensemble.png` (`ensemble.py`). Rien n'est encore dans le jeu.
+   Objets faits dans Blender par `scripts/build-marksman-gear.py`, dans `tireur/objets/` (`Voile_Miroir` ouverte pour le sol, `Voile_Dos` à demi repliée). Assemblage : `tireur/ensemble.png` (`ensemble.py`). **Entrés dans le client le 2026-12-30** (modèles `Aube_Tireur` et `Ombre_Tireur`, armes, gestes, fronde qui tourne : `marksmanGear.ts`, `MODEL_SHOTS`) ; films dans `tireur/films/`.
+   **Le test `productionAssets.test.ts` échoue** tant que leurs fichiers ne sont pas publiés : `npm run deploy-assets` (accord du concepteur), puis commiter le manifeste ; et `npm run assets:push`.
    Fronde : cordons, poche et bille sont une pièce à part, `swing`, dont l'origine est en haut du manche. À animer en code comme demandé (`gdd-3v3.md` : elle tourne en déplacement, se balance à l'arrêt).
    Pieds : semelles à plat corrigées dans `align-tripo-skeleton.mjs` (nouveaux modèles) et `levelFeet.ts` (`FOOT_TURNS`, pointes relevées de Cirra, Vesper, Kasa, Rue, Gloam) ; à regarder en jeu par le concepteur, surtout à la course.
    À l'entrée de la Mirage dans le jeu : ses semelles sont environ 3 cm sous le sol au repos (mesuré hors du jeu), à remonter par `lift` dans `FOOT_TURNS` (roulis 0).
    Nightrunner, dans l'ordre : `-aligne`, `tilt-nightrunner-hat.mjs` (chapeau basculé de 14°, yeux dégagés ; `-chapeau`), `paint-shadow-glow.mjs … 110 175 from=0.35 full=0.75 gain=0.55` (peau et yeux qui luisent), `paint-light.mjs` (`-peint`).
-   Mirage : aligner avec `toes-up=6`, puis `paint-light.mjs`. Noms choisis : **Zahra** (Mirage) et **Knave** (Nightrunner). À faire : manteau du Nightrunner à regarder à la course. Flow ElevenLabs `YuHILiG6VNnBkOpbayrW` ; environ 4 100 crédits restants, recharge le 2027-01-23.
-   **Règles sur le serveur : faites le 2026-12-30** (classe `tireur`, `marksman.test.ts`), volontairement hors de `SKIRMISH_CLASSES` tant que les personnages ne sont pas en jeu. Vie et portée par camp : `CAMP_STATS` (`skirmish.ts`).
-   Miroir : une unité (`mirror`, `Summons.placeMirror`). Fumée : `shared/smoke.ts`, `state.smokes`, `CombatSystem.hidden`. Charges : `AbilityDef.charges`, `chargesLeft`, `CooldownEvent.charges`.
-   Reste côté client : visée de Miroir et Passage, compteur de charges, cases grisées (`needMirror`, fumée), miroirs et nuage à dessiner, événements `mirrorRay` et `mirrorBurst` (lanceur : le miroir), icônes peintes, phrases du salon ;
-   Passage déplace le miroir d'un coup (ne pas le faire glisser). Puis bots, voix, équilibrage. Points proposés à confirmer : `gdd-3v3.md`, « Précisions tranchées ».
+   Mirage : aligner avec `toes-up=6`, puis `paint-light.mjs`. Noms choisis : **Zahra** (Mirage) et **Knave** (Nightrunner). À faire : manteau du Nightrunner à regarder à la course. Flow ElevenLabs `YuHILiG6VNnBkOpbayrW` ; environ 3 000 crédits restants, recharge le 2027-01-23.
+   **Règles, bots, effets, visée, salon, icônes : faits le 2026-12-30.** Serveur : classe `tireur`, `marksman.test.ts` ; vie et portée par camp : `CAMP_STATS` (`skirmish.ts`) ; miroir : une unité (`mirror`, `Summons.placeMirror`) ; fumée : `shared/smoke.ts`, `state.smokes`, `CombatSystem.hidden` ;
+   charges : `AbilityDef.charges`, `CooldownEvent.charges`. Client : `marksmanFx.ts`, `smokeFx.ts`, `mirrorModel.ts`, compteur de charges dans `Hotbar.tsx`. Bots : `SkirmishMirage`, `SkirmishNightrunner`. Une équipe de bots se passe de deux classes sur cinq, d'autres à chaque match (`BENCHES`, `SkirmishRoom.ts`).
+   Équilibrage entre bots (48 matchs au plus par duel, petit échantillon) : à la place du Gardien, 35 à 40 % de victoires ; à la place de la Lame, 55 à 77 %. Rien réglé : attendre les parties du concepteur.
+   Relu le 2026-12-30 et corrigé (bots devant la fumée, Plein midi à travers un mur, ciblage automatique dans la fumée).
+   Une relecture tardive de la Lame de l'Aube signale deux défauts d'affichage rares, lus dans le code et jamais reproduits : par à-coup du réseau, un trait arrêté par l'Ombrelle plantée semble toucher ; ouvrir l'Ombrelle pendant que l'autre vole fait disparaître un instant celle de devant. Ses autres points étaient déjà corrigés.
+   **Reste** : répliques des annonceurs avec Zahra et Knave (44 répliques, deux voix ; textes à faire valider avant d'enregistrer ; `commentary.test.ts` échoue d'ici là, les répliques manquantes sont muettes en jeu) ; sons propres aux huit compétences (pour l'instant des sons du jeu,
+   `codeSounds.ts`) ; grappin de lune (`Grappin_Lune`) à la place du crochet de fer du Gardien ; publication (`deploy-assets`, `assets:push`). Points de règle proposés à confirmer : `gdd-3v3.md`, « Précisions tranchées ».
 4. **Bâtisseur** (Aube seulement) et **Nécromancien** (Crépuscule seulement), livrés ensemble.
 
-Ordre validé par le concepteur. Images des quatre personnages : possibles pendant le lot 2, choix sur image par le concepteur. À prévoir : tirage des bots à plus de quatre classes (`assignBotClasses`), changement de camp avec une
-classe exclusive, salon à cinq classes par camp sur téléphone (jamais vu), crédits Tripo pour quatre personnages. Tailleur de nuit (fils entre personnages) :
+Ordre validé par le concepteur. Images des quatre personnages : possibles pendant le lot 2, choix sur image par le concepteur. À prévoir : changement de camp avec une
+classe exclusive, salon à six classes par camp, crédits Tripo pour quatre personnages. Tailleur de nuit (fils entre personnages) :
 idée gardée pour une future classe de soutien.
 
 ## Voix, musiques et bande-annonce (références, lot 1)

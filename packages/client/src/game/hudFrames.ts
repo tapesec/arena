@@ -6,10 +6,12 @@ import { readBar,
   hasLineOfSight,
   isInMeleeRange,
   positionRelativeTo,
+  smokeBetween,
   ROUND_DRAW,
   ROUND_RUNNING,
   type EffectCategory,
   type EffectKind,
+  type SmokeCloud,
 } from "@arena/shared";
 import { abilityName } from "../i18n";
 import type { CastFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, PartyFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
@@ -22,7 +24,8 @@ import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 type NameOf = (id: string) => string;
 
 export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf, players: Iterable<PlayerVisual> = []): SelfFrame {
-  const image = [...players].find((p) => p.isAlive && p.state.owner === self.sessionId && (p.state.classId as string) === "mirrorImage");
+  const units = [...players];
+  const image = units.find((p) => p.isAlive && p.state.owner === self.sessionId && (p.state.classId as string) === "mirrorImage");
   return {
     ...unitFrame(self.state, nameOf),
     classId: self.state.classId,
@@ -35,10 +38,17 @@ export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefi
     blockOpen: self.state.blockOpen ?? 0,
     image: image ? image.bornAt : 0,
     charging: self.state.charging,
+    mirror: units.some((p) => p.isAlive && p.state.owner === self.sessionId && (p.state.classId as string) === "mirror"),
   };
 }
 
-export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameOf: NameOf): TargetFrame {
+// Smoke hides the target from us. (His prey, the Nightrunner always sees.)
+export function hiddenBySmoke(self: PlayerVisual, target: PlayerVisual, clouds: Iterable<SmokeCloud> | undefined): boolean {
+  if (!clouds || target === self || !smokeBetween(self.state, target.state, clouds)) return false;
+  return ![...target.state.effects].some((e) => e.kind === "contract" && e.source === self.sessionId);
+}
+
+export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameOf: NameOf, clouds?: Iterable<SmokeCloud>): TargetFrame {
   return {
     ...unitFrame(target.state, nameOf),
     classId: target.state.classId,
@@ -48,6 +58,7 @@ export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameO
     distanceUp: Math.ceil(distance(self.state, target.state)),
     inMeleeRange: isInMeleeRange(self.state, target.state),
     inLineOfSight: hasLineOfSight(self.state, target.state),
+    smoked: hiddenBySmoke(self, target, clouds),
     position: positionRelativeTo(target.state, self.state),
   };
 }

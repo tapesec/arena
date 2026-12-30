@@ -47,6 +47,8 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
 
   if (ability.needsGlint && !self.effects.some((e) => e.kind === "glint")) return refused("disabled", "needGlint");
 
+  if (ability.needsMirror && !self.mirror) return refused("disabled", "needMirror");
+
   switch (ability.target) {
     case "self":
     case "enemiesAround":
@@ -92,5 +94,6 @@ function reach(ability: AbilityDef, self: SelfFrame, target: TargetFrame): Abili
   }
   if (ability.minRange && target.distance < ability.minRange) return refused("range", "tooClose");
   if (!target.inLineOfSight) return refused("range", "noLineOfSight");
+  if (target.smoked) return refused("range", "smoke");
   return READY;
 }

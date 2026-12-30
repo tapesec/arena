@@ -58,7 +58,7 @@ import { HOLY_SPELLS, type HolyActor } from "./game/holyFx";
 import { FIREBALL_SPELLS, type FireballActor } from "./game/fireballFx";
 import { ARCANE_SPELLS, type ArcaneActor } from "./game/arcaneFx";
 import { MELEE_SPELLS, type MeleeActor } from "./game/meleeFx";
-import { SHOT_CLIP, createShotGesture, liveBonePosition, setShotTimeScale, type ShotGesture } from "./game/shotGesture";
+import { createShots, liveBonePosition, setShotTimeScale, type ShotGesture } from "./game/shotGesture";
 import { BODY_CENTER, codeImpact, codeProjectile, codeSoundTracks, codeStatus, codeZone } from "./game/codeVisuals";
 import { ABILITY_SOUNDS, type Cue } from "./game/codeSounds";
 import { COMMON_SOUND_CHOICES, audio, type CommonSoundChoice } from "./audio/AudioManager";
@@ -760,7 +760,7 @@ class Stage {
   private ensureShot(instance: CharacterInstance) {
     if (this.shotOf === instance) return;
     this.shot?.dispose();
-    this.shot = createShotGesture(this.scene, this.holder, instance.bones, instance.animations.get(SHOT_CLIP), instance.throwsWith, instance.chestAside);
+    this.shot = createShots(this.scene, this.holder, instance.bones, instance.animations, instance.model, instance.throwsWith, instance.chestAside).basic;
     this.shotOf = instance;
   }
 

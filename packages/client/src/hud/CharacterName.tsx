@@ -6,7 +6,10 @@ export function CharacterName({ classId, camp }: { classId: string; camp: number
   return (
     <>
       {characterName(classId, camp)}
-      <small className="who-class">, {classTitle(classId)}</small>
+      <small className="who-class">
+        <span className="who-comma">, </span>
+        {classTitle(classId)}
+      </small>
     </>
   );
 }

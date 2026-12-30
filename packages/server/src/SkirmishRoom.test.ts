@@ -30,8 +30,9 @@ function openRoom() {
 
 const classesOf = (state: any, team: number): string[] => [...state.players.values()].filter((p: any) => p.team === team).map((p: any) => p.classId);
 
-test("a team of bots goes without another class from match to match; beside a player, the usual ones", () => {
-  const benched = SKIRMISH_CLASSES.map(() => {
+test("a team of bots plays other classes from match to match; beside a player, the usual ones", () => {
+  // (Ten pairs of classes to go without, out of five.)
+  const benched = Array.from({ length: 10 }, () => {
     const { room, state } = openRoom();
     room.onJoin({ sessionId: "me" }, { name: "Me" });
     const team = state.players.get("me").team;
@@ -42,7 +43,7 @@ test("a team of bots goes without another class from match to match; beside a pl
     assert.deepEqual(classesOf(state, 1 - team), foes);
     return SKIRMISH_CLASSES.filter((c) => !foes.includes(c)).join();
   });
-  assert.deepEqual(benched.sort(), [...SKIRMISH_CLASSES].sort());
+  assert.equal(new Set(benched).size, 10);
 });
 
 test("the match goes to the first team two rounds ahead", () => {
@@ -111,14 +112,14 @@ test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () =>
 
 test("the bots keep the bars drawn for their match, whoever comes, changes class or leaves", () => {
   const { room, state, step } = openRoom();
-  // (None of them the starter one.)
-  for (const team of [0, 1]) for (const classId of skirmishClasses(team)) room.botBars[barKey(classId, team)] = botBars(classId, team)[1];
+  // (None of them the starter one, but for the Marksman, who has no other.)
+  for (const team of [0, 1]) for (const classId of skirmishClasses(team)) room.botBars[barKey(classId, team)] = botBars(classId, team).slice(0, 2).at(-1)!;
   const client: any = { sessionId: "me", send: () => {} };
   room.onJoin(client, { name: "Me" });
   room.clients.push(client);
   const me = state.players.get("me");
   const check = () => {
-    for (const p of state.players.values()) if (p.isBot) assert.equal(p.bar, botBars(p.classId, p.team)[1].join(), `${p.classId} ${p.team}`);
+    for (const p of state.players.values()) if (p.isBot) assert.equal(p.bar, botBars(p.classId, p.team).slice(0, 2).at(-1)!.join(), `${p.classId} ${p.team}`);
   };
   check();
   for (const classId of ["pretre", "arcaniste", "gardien"]) {
@@ -135,7 +136,7 @@ test("the bots keep the bars drawn for their match, whoever comes, changes class
   assert.equal(state.players.size, 6);
   check();
   assert.ok(step(60, () => state.phase === "preparation"));
-  for (const { state: p, classDef } of room.combat.players.values()) assert.deepEqual(classDef.abilities, botBars(p.classId, p.team)[1]);
+  for (const { state: p, classDef } of room.combat.players.values()) assert.deepEqual(classDef.abilities, botBars(p.classId, p.team).slice(0, 2).at(-1)!);
 });
 
 test("a composed bar follows the class and the camp, and is the one played; what is not valid is left out", () => {

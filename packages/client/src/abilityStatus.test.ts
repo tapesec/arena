@@ -27,6 +27,7 @@ function self(overrides: Partial<SelfFrame> = {}, effects: EffectKind[] = []): S
     blockOpen: 0,
     image: 0,
     charging: false,
+    mirror: false,
     ...overrides,
   };
 }
@@ -46,6 +47,7 @@ function enemy(overrides: Partial<TargetFrame> = {}): TargetFrame {
     distanceUp: 10,
     inMeleeRange: false,
     inLineOfSight: true,
+    smoked: false,
     position: "front",
     ...overrides,
   };
@@ -128,10 +130,21 @@ test("the Riposte is greyed until a block opens it, then only its reach holds it
 });
 
 test("the Metamorphosis is refused on a summoned creature, not the other spells", () => {
-  for (const summon of ["fireElemental", "idol", "mirrorImage"]) {
+  for (const summon of ["fireElemental", "idol", "mirrorImage", "mirror"]) {
     // (The state of a summoned unit carries its kind as its class.)
     const classId = summon as TargetFrame["classId"];
     assert.equal(abilityStatus(ability("toad"), self(), enemy({ classId })).reason, errorText("summoned"));
     assert.equal(state(ability("firebolt"), self(), enemy({ classId })), "ready");
   }
+});
+
+test("the Marksman: no mirror, no Passage nor High Noon; smoke hides an enemy; no Contract on a mirror", () => {
+  for (const id of ["passage", "highNoon"]) {
+    assert.equal(abilityStatus(ability(id), self({ classId: "tireur" }), null).reason, errorText("needMirror"));
+    assert.equal(state(ability(id), self({ classId: "tireur", mirror: true }), null), "ready");
+  }
+  const mine = self({ classId: "tireur" });
+  assert.equal(abilityStatus(ability("buckshot"), mine, enemy({ smoked: true })).reason, errorText("smoke"));
+  assert.equal(state(ability("buckshot"), mine, enemy()), "ready");
+  assert.equal(abilityStatus(ability("contract"), mine, enemy({ classId: "mirror" as TargetFrame["classId"] })).reason, errorText("summoned"));
 });

@@ -1,3 +1,4 @@
+import type { SmokeShown } from "./smokeFx";
 import type { ShelterShown } from "./umbrellasAway";
 import type { MatchPhase, PartyAnnounce, PartyPlace } from "@arena/shared";
 
@@ -30,6 +31,8 @@ export interface MatchStateView {
   iceWalls?: Map<string, IceWallView>;
   // Umbrellas planted (the Dawn Blade's), by number.
   shelters?: Map<string, ShelterShown>;
+  // The Nightrunners' smoke.
+  smokes?: Map<string, SmokeShown>;
   // Private room (party "": public match), see server/src/state.ts.
   party?: string;
   partyMembers?: Map<string, { name: string; team: number; session: string; ready: boolean; leader: boolean; place: PartyPlace; asks: string; refusedBy: string }>;

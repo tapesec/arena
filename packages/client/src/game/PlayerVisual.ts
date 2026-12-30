@@ -16,6 +16,7 @@ import type { BoltFx } from "./boltFx";
 import { ElementalModel } from "./elementalModel";
 import { preloadCreature, ToadModel } from "./toadModel";
 import { IdolModel, preloadIdol } from "./idolModel";
+import { MirrorModel, preloadMirror } from "./mirrorModel";
 import type { SpellLight } from "./spellLights";
 import type { PredictedBody } from "./prediction";
 import { REDUCED_MOTION } from "./WorldOverlay";
@@ -28,7 +29,7 @@ import { gameCharacter } from "./gameAppearances";
 import { ServerGlide } from "./glide";
 import { createGolfSwing, type GolfSwing } from "./golfSwing";
 import { createFallGesture, type FallGesture } from "./fallGesture";
-import { SHOT_CLIP, createShotGesture, liveBonePosition, type ShotGesture } from "./shotGesture";
+import { createShots, liveBonePosition, type ShotGesture, type Shots } from "./shotGesture";
 import { BODY_CENTER } from "./codeVisuals";
 import { shootsBolts } from "./spellFx";
 import type { SoundName } from "../audio/AudioManager";
@@ -172,6 +173,8 @@ export class PlayerVisual {
   private elemental: ElementalModel | null = null;
   // The Guardian's idol (see idolModel.ts).
   private idol: IdolModel | null = null;
+  // One of the Mirage's mirrors.
+  private mirror: MirrorModel | null = null;
   // What it is changed into (see toadModel.ts), its character hidden meanwhile.
   private toad: ToadModel | null = null;
   private hiddenModel: CharacterInstance | null = null;
@@ -180,7 +183,7 @@ export class PlayerVisual {
   bolts: BoltFx | null = null;
   private animator: CharacterAnimator | null = null;
   // Gesture of the caster's ranged basic attack (null for the other classes).
-  private shot: ShotGesture | null = null;
+  private shots: Shots | null = null;
   // Its arms beating the air while it is thrown.
   private fall: FallGesture | null = null;
   // The Guardian's Battering Ram, over its animations.
@@ -438,13 +441,21 @@ export class PlayerVisual {
   playShot(target: PlayerVisual): () => Vector3 | null {
     const aim = new Vector3();
     if (this.isAlive && !this.animator?.performingAbility && !this.hasEffect("stun")) {
-      this.shot?.play(() => (target.root.isDisposed() ? null : aim.copyFrom(target.root.getAbsolutePosition())));
+      this.shoot(this.shots?.basic, () => (target.root.isDisposed() ? null : aim.copyFrom(target.root.getAbsolutePosition())));
     }
     return () => {
-      const hand = this.shot?.hand;
+      const hand = this.shots?.basic?.hand;
       if (hand && !hand.isDisposed()) return liveBonePosition(hand);
       return this.root.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
     };
+  }
+
+  // A gesture over the run, and the weapon that goes with it.
+  private shoot(gesture: ShotGesture | null | undefined, aim: () => Vector3 | null) {
+    if (!gesture) return;
+    gesture.play(aim);
+    this.model?.guns?.point(gesture.side, aim, gesture.length);
+    if (gesture.side === "r") this.model?.sling?.throws(gesture.length);
   }
 
   // A heavy blow lands (MeleeFx): its animations stop for a moment, then go on where they were.
@@ -471,7 +482,7 @@ export class PlayerVisual {
   // Where a hand is now, or else its chest: the free one (that throws the bolts, the left but for the
   // left-handed), or the one holding the staff (raised as a spell is cast).
   handPosition(out: Vector3, which: "free" | "staff" = "free"): Vector3 {
-    const hand = which === "free" ? this.shot?.hand : this.model?.bones.get(this.model.throwsWith === "r" ? "hand_l" : "hand_r");
+    const hand = which === "free" ? this.shots?.basic?.hand : this.model?.bones.get(this.model.throwsWith === "r" ? "hand_l" : "hand_r");
     if (hand && !hand.isDisposed()) return out.copyFrom(liveBonePosition(hand));
     return out.copyFrom(this.root.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
   }
@@ -495,8 +506,13 @@ export class PlayerVisual {
     return this.model?.starHorn?.[which](out) ?? null;
   }
 
-  playAbility(abilityId: string) {
+  // target: whom it is used on, if anyone.
+  playAbility(abilityId: string, target?: PlayerVisual) {
     this.animator?.ability(abilityId);
+    if (this.isAlive && !this.hasEffect("stun")) {
+      const aim = new Vector3();
+      this.shoot(this.shots?.abilities.get(abilityId), () => (!target || target === this || target.root.isDisposed() ? null : aim.copyFrom(target.root.getAbsolutePosition())));
+    }
     if (abilityId !== "batteringRam") this.swing?.finish();
     else if (this.isAlive) this.swing?.play();
     if (this.isAlive) this.character?.moon?.release(abilityId);
@@ -510,6 +526,15 @@ export class PlayerVisual {
   elementalLights(out: SpellLight[]) {
     this.elemental?.lights(out);
     this.idol?.lights(out);
+    this.mirror?.lights(out);
+  }
+
+  // A mirror: the middle of its glass (null for the others), and its flash as it shoots.
+  mirrorGlass(): Vector3 | null {
+    return this.mirror?.glass() ?? null;
+  }
+  flashMirror() {
+    this.mirror?.flash();
   }
 
   // Personnage animé (null tant qu'il n'est pas chargé ou si la classe n'en a pas).
@@ -555,8 +580,8 @@ export class PlayerVisual {
     this.swing = null;
     this.fall?.dispose();
     this.fall = null;
-    this.shot?.dispose();
-    this.shot = null;
+    this.shots?.dispose();
+    this.shots = null;
     this.animator?.dispose();
     this.model?.dispose();
     this.model = null;
@@ -568,11 +593,14 @@ export class PlayerVisual {
     this.elemental = null;
     this.idol?.dispose();
     this.idol = null;
+    this.mirror?.dispose();
+    this.mirror = null;
     // An image wears the character of the Arcanist who left it.
     const image = this.isImage;
     if (isSummon(this.modelClass) && !image) {
       if (!this.bolts) return;
       if (this.modelClass === "idol") this.idol = new IdolModel(this.scene, this.root, this.bolts, this.assets, camp);
+      else if (this.modelClass === "mirror") this.mirror = new MirrorModel(this.scene, this.root, this.bolts, this.assets);
       else this.elemental = new ElementalModel(this.scene, this.root, this.bolts, camp);
       this.root.rotation.y = this.state.facing;
       this.showCapsule(false);
@@ -585,6 +613,7 @@ export class PlayerVisual {
     }
     if (!hasCharacterModel(shown)) return;
     if (this.modelClass === "gardien") preloadIdol(this.assets, camp);
+    if (this.modelClass === "tireur" && camp === 0) preloadMirror(this.assets);
     if (this.modelClass === "arcaniste") preloadCreature(this.assets, camp);
     const token = ++this.loadToken;
     void this.assets.create(shown, this.root, classClips(shown), gameCharacter(shown, camp)).then((model) => {
@@ -605,7 +634,7 @@ export class PlayerVisual {
         this.showCapsule(false);
         return;
       }
-      if (shootsBolts(this.modelClass)) this.shot = createShotGesture(this.scene, this.root, model.bones, model.animations.get(SHOT_CLIP), model.throwsWith, model.chestAside);
+      if (shootsBolts(this.modelClass)) this.shots = createShots(this.scene, this.root, model.bones, model.animations, model.model, model.throwsWith, model.chestAside);
       if (this.modelClass === "gardien") {
         const swing = (this.swing = createGolfSwing(this.scene, this.root, model.bones, model.weapons));
         if (swing) model.letGo = () => swing.stop();
@@ -668,16 +697,17 @@ export class PlayerVisual {
       hidden?.setShown(false);
       this.hiddenModel = hidden;
     }
-    if (!this.model && !this.elemental && !this.idol) this.body.setEnabled(!changed);
+    if (!this.model && !this.elemental && !this.idol && !this.mirror) this.body.setEnabled(!changed);
   }
 
   private updateAnimation() {
-    if (this.elemental || this.idol) {
+    if (this.elemental || this.idol || this.mirror) {
       const now = performance.now();
       const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
       this.lastTime = now;
       this.elemental?.update(dt, this.isAlive);
       this.idol?.update(dt, this.isAlive, this.state.hp);
+      this.mirror?.update(dt, this.isAlive);
       return;
     }
     const now = performance.now();
@@ -757,10 +787,11 @@ export class PlayerVisual {
     this.disposed = true;
     this.toad?.dispose();
     this.idol?.dispose();
+    this.mirror?.dispose();
     this.elemental?.dispose();
     this.swing?.dispose();
     this.fall?.dispose();
-    this.shot?.dispose();
+    this.shots?.dispose();
     this.animator?.dispose();
     this.model?.dispose();
     this.root.dispose(false, true);
@@ -768,7 +799,7 @@ export class PlayerVisual {
 
   // Un mort est couché au sol et grisé (le personnage animé joue sa propre animation de mort).
   private applyLifeState() {
-    if (this.model || this.elemental || this.idol) return;
+    if (this.model || this.elemental || this.idol || this.mirror) return;
     const alive = this.isAlive;
     this.body.rotation.x = alive ? 0 : Math.PI / 2;
     this.body.position.y = alive ? BODY_HEIGHT / 2 : 0.5;

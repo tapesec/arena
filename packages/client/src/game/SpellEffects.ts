@@ -30,6 +30,7 @@ import { CAMP_EDGES, MELEE_SPELLS, MeleeFx, STEEL, VENOM } from "./meleeFx";
 import { BLOOD, BLOOD_PALETTE, BLOOD_SPELLS, BloodFx } from "./bloodFx";
 import { DAWN_SPELLS, DawnFx, SUN, SUN_PALETTE, type DawnActor } from "./dawnFx";
 import { ARCANE_SPELLS, ArcaneFx } from "./arcaneFx";
+import { MARKSMAN_SPELLS, MarksmanFx } from "./marksmanFx";
 import type { SpellLight } from "./spellLights";
 import { AFFLICTIONS, AREA_REVIVE, BODY_CENTER, OWN_AFFLICTION, VISUALS, type CodeVisual } from "./codeVisuals";
 
@@ -164,6 +165,8 @@ export class SpellEffects {
   readonly dawn: DawnFx;
   // The Arcanist's Bubble, Mirror Image and Toad (driven by the game too).
   readonly arcane: ArcaneFx;
+  // The Marksmen's shots, mirrors, contract and smoke (driven by the game too).
+  readonly marksman: MarksmanFx;
   // Flat marks of the spells drawn in the bolt's style (rings, circles, halos), shared by HolyFx and MeleeFx.
   readonly fxMarks: FxMarks;
   // Weapons knocked out of a disarmed character's hands (the Guardian's Riposte).
@@ -208,6 +211,7 @@ export class SpellEffects {
     this.blood = new BloodFx(scene, this.bolts, heightAt, CAMP_EDGES);
     this.dawn = new DawnFx(scene, this.bolts, heightAt);
     this.arcane = new ArcaneFx(scene, this.bolts, this.fxMarks);
+    this.marksman = new MarksmanFx(scene, this.bolts, this.fxMarks, this.grapples, heightAt);
     this.disarms = new DisarmFx(scene, this.fxMarks, heightAt);
     this.particles.ground = heightAt;
     this.particles.prewarm(P.RECIPES);
@@ -308,7 +312,7 @@ export class SpellEffects {
     if (HOLY_SPELLS.has(abilityId)) return;
     // The blows of the Guardian and of the Blade are drawn by MeleeFx, the Guard by GuardFx, the Blades' own spells by BloodFx and DawnFx, lights included.
     if (MELEE_SPELLS.has(abilityId) || GUARD_SPELLS.has(abilityId) || BLOOD_SPELLS.has(abilityId) || DAWN_SPELLS.has(abilityId)) return;
-    if (FIREBALL_SPELLS.has(abilityId) || FROST_NOVA_SPELLS.has(abilityId) || ARCANE_SPELLS.has(abilityId)) return;
+    if (FIREBALL_SPELLS.has(abilityId) || FROST_NOVA_SPELLS.has(abilityId) || ARCANE_SPELLS.has(abilityId) || MARKSMAN_SPELLS.has(abilityId)) return;
     if (ownImpact) {
       if (fx.shape !== "melee") this.flash(fx.color, anchor);
       return;
@@ -334,6 +338,7 @@ export class SpellEffects {
     this.blood.lights(out);
     this.dawn.lights(out);
     this.arcane.lights(out);
+    this.marksman.lights(out);
     this.objects.lights(out);
     for (const effect of this.effects) {
       const light = effect.light;
@@ -540,6 +545,7 @@ export class SpellEffects {
     this.blood.clear();
     this.dawn.clear();
     this.arcane.clear();
+    this.marksman.clear();
     this.bolts.clear();
     this.disarms.clear();
     this.thrownWeapons.clear();
@@ -560,6 +566,7 @@ export class SpellEffects {
     this.blood.dispose();
     this.dawn.dispose();
     this.arcane.dispose();
+    this.marksman.dispose();
     this.disarms.clear();
     this.fxMarks.dispose();
     this.bolts.dispose();

@@ -522,5 +522,120 @@
         }
       }
     }
+  ],
+  "tireur": [
+    {
+      "appearance": {
+        "model": "custom:Aube_Tireur",
+        "parts": [],
+        "hair": [],
+        "weapons": [
+          {
+            "item": "TwilightRift/Fronde_Verre",
+            "slot": "right"
+          }
+        ],
+        "accessories": [
+          "TwilightRift/Voiles_Dos",
+          "TwilightRift/Fioles_Ambre"
+        ],
+        "brightness": 1.15,
+        "armSpread": 12
+      },
+      "body": "appearances/tireur-1.glb",
+      "items": [
+        {
+          "key": "TwilightRift/Fronde_Verre@right",
+          "file": "appearances/items/weapons/TwilightRift/Fronde_Verre.glb",
+          "socket": {
+            "bone": "hand_r"
+          }
+        },
+        {
+          "key": "TwilightRift/Voiles_Dos@c",
+          "file": "appearances/items/weapons/TwilightRift/Voiles_Dos.glb",
+          "socket": {
+            "bone": "spine_03"
+          },
+          "hang": false
+        },
+        {
+          "key": "TwilightRift/Fioles_Ambre@c",
+          "file": "appearances/items/weapons/TwilightRift/Fioles_Ambre.glb",
+          "socket": {
+            "bone": "pelvis"
+          },
+          "hang": false
+        }
+      ],
+      "mounts": {
+        "TwilightRift/Voiles_Dos@c": {
+          "bone": "spine_03",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": 1
+        },
+        "TwilightRift/Fioles_Ambre@c": {
+          "bone": "pelvis",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    {
+      "appearance": {
+        "model": "custom:Ombre_Tireur",
+        "parts": [],
+        "hair": [],
+        "weapons": [
+          {
+            "item": "TwilightRift/Tromblon_Lune",
+            "slot": "right"
+          },
+          {
+            "item": "TwilightRift/Arbalete_Lune",
+            "slot": "left"
+          }
+        ],
+        "accessories": [],
+        "brightness": 1.5,
+        "armSpread": 12
+      },
+      "body": "appearances/tireur-2.glb",
+      "items": [
+        {
+          "key": "TwilightRift/Tromblon_Lune@right",
+          "file": "appearances/items/weapons/TwilightRift/Tromblon_Lune.glb",
+          "socket": {
+            "bone": "hand_r"
+          }
+        },
+        {
+          "key": "TwilightRift/Arbalete_Lune@left",
+          "file": "appearances/items/weapons/TwilightRift/Arbalete_Lune.glb",
+          "socket": {
+            "bone": "hand_l"
+          }
+        }
+      ],
+      "mounts": {}
+    }
   ]
 }

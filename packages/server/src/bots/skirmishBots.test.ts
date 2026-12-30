@@ -87,6 +87,7 @@ describe("3v3 bots: human errors", () => {
       sendTo: () => {},
       idol: (caster, effect, abilityId) => summons.current!.plant(caster, effect, abilityId),
       mirror: (caster, effect) => summons.current!.mirror(caster, effect),
+      placeMirror: (caster, at, effect) => summons.current!.placeMirror(caster, at, effect),
     }, () => 0.99);
     summons.current = new Summons(combat, { addState: () => {}, removeState: () => {} });
     const all = fighters.map(({ classId, team, x, z, life = 1, bar }, i) => {
@@ -106,7 +107,7 @@ describe("3v3 bots: human errors", () => {
         combat.tick(0.05);
       }
     };
-    return { bot, all, run, combat, used };
+    return { bot, all, run, combat, used, summons: summons.current };
   }
 
   it("takes a moment to notice an enemy that appears", () => {
@@ -407,5 +408,89 @@ describe("3v3 bots: human errors", () => {
     };
     assert.ok(healed(0.3));
     assert.ok(!healed(0.7));
+  });
+
+  const marksman = (t: { after(run: () => void): void }, team: 0 | 1, ...others: Parameters<typeof fight>[0]) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    return fight([{ classId: "tireur", team, x: 0, z: 0 }, ...others]);
+  };
+
+  it("a Mirage stands her mirrors where they shoot too, then bursts them beside the enemy", (t) => {
+    const { bot, run, used } = marksman(t, 0, { classId: "pretre", team: 1, x: 0, z: 10 });
+    bot.reading = { ...calm, focus: "p1" };
+    run(3);
+    assert.ok(used.includes("standingMirror") && used.includes("glassBead") && used.includes("mirrorRay"), used.join(" "));
+    run(8);
+    assert.ok(used.includes("highNoon"), used.join(" "));
+  });
+
+  it("a Mirage trades places with a mirror to get away from a Blade", (t) => {
+    const { bot, run, all: [mirage, blade], used } = marksman(t, 0, { classId: "lame", team: 1, x: 0, z: 12 });
+    // (Otherwise she bursts them on the Blade, which is as good.)
+    mirage.cooldowns.set("highNoon", 1e9);
+    bot.reading = { ...calm, focus: "p1" };
+    run(3);
+    // The Blade is on her, and stays there until she is gone.
+    for (let i = 0; i < 20 && !used.includes("passage"); i++) {
+      Object.assign(blade.state, { x: mirage.state.x, z: mirage.state.z + 2 });
+      run(0.1);
+    }
+    assert.ok(used.includes("passage"), used.join(" "));
+    assert.ok(Math.hypot(blade.state.x - mirage.state.x, blade.state.z - mirage.state.z) >= 7);
+  });
+
+  it("a Nightrunner signs a Contract, then hauls himself to his prey and empties his gun", (t) => {
+    const { bot, run, used } = marksman(t, 1, { classId: "pretre", team: 0, x: 0, z: 14 });
+    bot.reading = { ...calm, focus: "p1" };
+    run(6);
+    assert.ok(["contract", "grapple", "buckshot"].every((id) => used.includes(id)), used.join(" "));
+    assert.ok(used.indexOf("contract") < used.indexOf("grapple"), used.join(" "));
+  });
+
+  it("a Nightrunner hides in his smoke from those who shoot at him from afar, not from a Blade", (t) => {
+    const smokes = (classId: ClassId, z: number) => {
+      const { bot, run, combat, all: [knave, foe], used } = marksman(t, 1, { classId, team: 0, x: 0, z });
+      bot.reading = { ...calm, offense: 0 };
+      knave.state.hp = Math.round(knave.state.maxHp * 0.3);
+      combat.setTarget(foe.id, "p0");
+      foe.state.attacking = true;
+      run(1);
+      return used.includes("smokeBomb");
+    };
+    assert.ok(smokes("arcaniste", 14));
+    assert.ok(!smokes("lame", 2));
+  });
+
+  it("a Mirage with a kill in hand bursts her mirror before standing another, but not through a wall", (t) => {
+    t.after(() => useArena(testArenaMap()));
+    const first = (walled: boolean) => {
+      const { bot, run, summons, all: [mirage, prey], used } = marksman(t, 0, { classId: "pretre", team: 1, x: 0, z: 2 });
+      if (walled) useArena(testArenaMap({ boxes: [{ x: 0, z: 0, ry: 0, minX: -3, maxX: 3, minZ: -0.3, maxZ: 0.3, bottom: 0, top: 5, move: true, sight: true }] }));
+      bot.reading = { ...calm, focus: "p1" };
+      Object.assign(mirage.state, { x: -8, z: 0 });
+      prey.state.hp = 140;
+      const place = getAbility("standingMirror")!.effects.find((e) => e.type === "placeMirror")!;
+      summons.placeMirror(mirage, { x: 0, z: -1.2 }, place);
+      // (Her first decision comes at a moment drawn at random.)
+      for (let i = 0; i < 40 && used.length === 0; i++) run(0.05);
+      return used[0];
+    };
+    assert.equal(first(false), "highNoon");
+    assert.notEqual(first(true), "highNoon");
+  });
+
+  it("a caster turns from a target in smoke to another, or walks up to it", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const smoked = (...others: Parameters<typeof fight>[0]) => {
+      const scene = fight([{ classId: "arcaniste", team: 0, x: 0, z: 0 }, { classId: "tireur", team: 1, x: 0, z: 14 }, ...others]);
+      scene.bot.reading = { ...calm, focus: "p1" };
+      scene.combat.useAbility("p1", "smokeBomb");
+      scene.run(2.5);
+      return scene;
+    };
+    assert.equal(smoked({ classId: "pretre", team: 1, x: 14, z: 0 }).all[0].targetId, "p2");
+    assert.ok(smoked().all[0].state.z > 6, "it stood still before the smoke");
   });
 });

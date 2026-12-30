@@ -163,6 +163,43 @@
         "brightness": 1.5,
         "armSpread": 14
       }
+    ],
+    "tireur": [
+      {
+        "model": "custom:Aube_Tireur",
+        "parts": [],
+        "hair": [],
+        "weapons": [
+          {
+            "item": "TwilightRift/Fronde_Verre",
+            "slot": "right"
+          }
+        ],
+        "accessories": [
+          "TwilightRift/Voiles_Dos",
+          "TwilightRift/Fioles_Ambre"
+        ],
+        "brightness": 1.15,
+        "armSpread": 12
+      },
+      {
+        "model": "custom:Ombre_Tireur",
+        "parts": [],
+        "hair": [],
+        "weapons": [
+          {
+            "item": "TwilightRift/Tromblon_Lune",
+            "slot": "right"
+          },
+          {
+            "item": "TwilightRift/Arbalete_Lune",
+            "slot": "left"
+          }
+        ],
+        "accessories": [],
+        "brightness": 1.5,
+        "armSpread": 12
+      }
     ]
   },
   "mounts": {
@@ -1084,6 +1121,36 @@
           0,
           1.5708,
           1.5708
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Aube_Tireur": {
+      "TwilightRift/Voiles_Dos@c": {
+        "bone": "spine_03",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1
+      },
+      "TwilightRift/Fioles_Ambre@c": {
+        "bone": "pelvis",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
         ],
         "scale": 1
       }

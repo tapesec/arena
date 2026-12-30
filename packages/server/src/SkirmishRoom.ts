@@ -49,7 +49,7 @@ import {
   type XpEvent,
   type CombatEvent,
 } from "@arena/shared";
-import { isCaster } from "./bots/BotBrain";
+import { isRanged } from "./bots/BotBrain";
 import { SKIRMISH_BOT_LEVELS, createSkirmishBrain, skirmishBotLevel, type SkirmishBot } from "./bots/skirmishBots";
 import { CombatMeter, readTeam, type Fighter } from "./bots/skirmishReading";
 import { Pathfinder } from "./bots/Pathfinder";
@@ -89,16 +89,18 @@ const TEAMS = [0, 1] as const;
 // Refusal while a room is being opened: answered over HTTP, so an HTTP status (Colyseus fails on any other).
 const REFUSED = 409;
 
-// Each new room moves on to the next class, from one drawn when the server starts.
-let nextBenched = Math.floor(Math.random() * SKIRMISH_CLASSES.length);
+// The classes a team of bots can go without (it has three places): every pair of them. Each new room moves on to the next,
+// from one drawn when the server starts.
+const BENCHES = SKIRMISH_CLASSES.flatMap((a, i) => SKIRMISH_CLASSES.slice(i + 1).map((b) => [a, b]));
+let nextBenched = Math.floor(Math.random() * BENCHES.length);
 
 // The 3v3 format (see shared/skirmish.ts): one room, one match. It opens with two teams of bots; each player who
 // arrives takes the place of a bot, picks a camp (team 0: Dawn, team 1: Dusk) and a class, and the match starts when
 // every player there is ready, or at the end of the lobby. Then rounds to the death, until a team is two rounds ahead.
 // No fog of war: it is an arena, everyone sees everyone.
 export class SkirmishRoom extends Room<{ state: ArenaState }> {
-  // The class that a team of bots goes without in this match.
-  private readonly benched = SKIRMISH_CLASSES[nextBenched++ % SKIRMISH_CLASSES.length];
+  // The classes that a team of bots goes without in this match.
+  private readonly benched = BENCHES[nextBenched++ % BENCHES.length];
   maxClients = SKIRMISH_TEAM_SIZE * 2;
   state = new ArenaState();
 
@@ -762,13 +764,13 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 
   // Classes of the bots of each team, from what its players picked: the bots first take the Priest and the Arcanist
   // that none of them plays (decided 2026-12-20: each side has its Arcanist), then Guardians for the rest. A team of
-  // bots only plays all the classes but one, another one from match to match (decided 2026-12-25).
+  // bots only plays three of the classes, others from match to match (decided 2026-12-25).
   private assignBotClasses() {
     if (this.phase !== "classSelect") return;
     for (const team of TEAMS) {
       const members = [...this.state.players.values()].filter((p) => p.team === team);
       const missing: ClassId[] = members.every((p) => p.isBot)
-        ? skirmishClasses(team).filter((c) => c !== this.benched)
+        ? skirmishClasses(team).filter((c) => !this.benched.includes(c))
         : (["pretre", "arcaniste"] as ClassId[]).filter((c) => !members.some((p) => !p.isBot && p.classId === c));
       for (const bot of members.filter((p) => p.isBot)) {
         bot.classId = missing.shift() ?? "gardien";
@@ -1072,7 +1074,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
         maxHp: p.state.maxHp,
         x: p.state.x,
         z: p.state.z,
-        ranged: isCaster(p),
+        ranged: isRanged(p),
         casting: p.state.castAbility,
         castTarget: p.castTargetId ?? null,
       }));

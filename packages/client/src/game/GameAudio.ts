@@ -40,7 +40,7 @@ import {
   SWINGS,
   SWING_VOLUME,
   IDOL_LAUGHS,
-  VOICES,
+  voiceOf,
   CROAK_VOLUME,
   VOICE_VOLUME,
   WALK_STRIDE,
@@ -151,7 +151,7 @@ export class GameAudio {
           this.playCues([heavy ? HEAVY_HIT : HIT], position, HIT_DELAY);
         }
         if (event.killed) {
-          const voice = VOICES[target.state.classId];
+          const voice = voiceOf(target.state.classId, target.state.team);
           if (voice) this.playCues([{ ...voice.death, volume: (voice.death.volume ?? 1) * VOICE_VOLUME }], position, 0, isSelf);
           if (isSelf) audio.play(ALERTS.death, { priority: true });
         } else this.pain(target, isSelf);
@@ -300,7 +300,7 @@ export class GameAudio {
 
   // Cri de douleur, pas à chaque coup.
   private pain(target: PlayerVisual, isSelf: boolean) {
-    const voice = VOICES[target.state.classId];
+    const voice = voiceOf(target.state.classId, target.state.team);
     const tracked = this.track(target);
     const now = performance.now() / 1000;
     if (!voice || now - tracked.lastPain < PAIN_INTERVAL || Math.random() > PAIN_CHANCE) return;
@@ -310,7 +310,7 @@ export class GameAudio {
 
   // Soupir de soulagement d'un personnage soigné (seules les voix de femme en ont un).
   private healed(target: PlayerVisual) {
-    const voice = VOICES[target.state.classId];
+    const voice = voiceOf(target.state.classId, target.state.team);
     const tracked = this.track(target);
     const now = performance.now() / 1000;
     if (!voice?.healed || now - tracked.lastHealed < HEALED_INTERVAL) return;

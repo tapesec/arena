@@ -99,7 +99,7 @@ const list: ClassDef[] = [
     passives: [],
   },
   // The Marksman (2026-12-30): two characters with nothing in common but their distance. The values are the Mirage's; those
-  // of the Nightrunner: CAMP_STATS. Not in SKIRMISH_CLASSES until both are in the game.
+  // of the Nightrunner: CAMP_STATS.
   {
     id: "tireur",
     name: "Tireur",

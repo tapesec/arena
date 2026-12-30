@@ -6,4 +6,5 @@ export const CHARACTER_NAMES: Readonly<Partial<Record<string, readonly [dawn: st
   arcaniste: ["Cirra", "Vesper"],
   lame: ["Kasa", "Rue"],
   pretre: ["Ambrose", "Lull"],
+  tireur: ["Zahra", "Knave"],
 };

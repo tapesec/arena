@@ -2,7 +2,7 @@ import type { Client } from "@colyseus/sdk";
 import { create } from "zustand";
 import type { Wounds } from "./game/wounds";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { CHAT_KEPT, type ChatMessage, type ChatPhrase, barKey, clampSkill, cleanBars, cleanName, defaultPlayerName, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, starterAbilities, type SkirmishBars, validBar, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
+import { CHAT_KEPT, type ChatMessage, type ChatPhrase, barKey, clampSkill, cleanBars, cleanName, defaultPlayerName, getAbility, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, starterAbilities, type SkirmishBars, validBar, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
 import { partyInAddress, showPartyInAddress } from "./party";
 import { readItem, writeItem } from "./storage";
 
@@ -62,6 +62,8 @@ export interface SelfFrame extends UnitFrame {
   image: number;
   // Le Gardien fonce sur sa cible (Charge).
   charging: boolean;
+  // One of her mirrors stands (the Mirage).
+  mirror: boolean;
 }
 
 export interface TargetFrame extends UnitFrame {
@@ -73,6 +75,8 @@ export interface TargetFrame extends UnitFrame {
   distanceUp: number;
   inMeleeRange: boolean;
   inLineOfSight: boolean;
+  // A smoke hides it from us (the Nightrunner's Smoke Bomb).
+  smoked: boolean;
   // Où se trouve le joueur par rapport à la cible : devant, sur son flanc, dans son dos.
   position: RelativePosition;
 }
@@ -330,6 +334,8 @@ interface HudState {
   cooldownDurations: Record<string, number>;
   // The dial shows the global cooldown, not the ability's own one.
   cooldownShared: Record<string, boolean>;
+  // Abilities with charges: when one was, or will be, there to use (performance.now(), see chargesLeft in shared).
+  chargesReady: Record<string, number>;
   // The last ability used at the right moment (gdd-3v3.md, "Le bon moment"), for the time it shows. seq: replays it.
   wellTimed: { abilityId: string; seq: number } | null;
   showWellTimed: (abilityId: string) => void;
@@ -367,6 +373,7 @@ interface HudState {
   setMatchTold: (told: boolean) => void;
   // resync: a running cooldown moved (hastened by Second Wind): only its end changes.
   startCooldown: (abilityId: string, durationSeconds: number, resync?: boolean, shared?: boolean) => void;
+  setCharges: (abilityId: string, charges: { left: number; next: number }) => void;
   // 3v3 format, new round: every ability is ready again.
   clearCooldowns: () => void;
   flash: (message: string) => void;
@@ -395,6 +402,7 @@ const freshGame = {
   cooldownEnds: {},
   cooldownDurations: {},
   cooldownShared: {},
+  chargesReady: {},
   wellTimed: null,
   flashMessage: null,
   hint: null,
@@ -597,7 +605,9 @@ export const useHudStore = create<HudState>((set) => ({
         cooldownShared: { ...s.cooldownShared, [abilityId]: !!shared },
       };
     }),
-  clearCooldowns: () => set({ cooldownEnds: {}, cooldownDurations: {}, cooldownShared: {} }),
+  setCharges: (abilityId, { left, next }) =>
+    set((s) => ({ chargesReady: { ...s.chargesReady, [abilityId]: performance.now() + (next - left * (getAbility(abilityId)?.cooldown ?? 0)) * 1000 } })),
+  clearCooldowns: () => set({ cooldownEnds: {}, cooldownDurations: {}, cooldownShared: {}, chargesReady: {} }),
   showHint: (key, message) => {
     const storageKey = `arena.hint.${key}`;
     if (shownHints.has(key)) return;

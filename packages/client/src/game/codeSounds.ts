@@ -39,6 +39,16 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   // Pas encore de son choisi dans le tableur : un son de sort générique, plus grave.
   arcanePower: { cast: [{ sound: "spellGeneric", rate: 0.7 }, { sound: "spellFantasy3", volume: 0.7 }] },
   bubble: { cast: [{ sound: "spellFantasy1", rate: 1.3 }] },
+  // Marksman: to be replaced by sounds of their own.
+  glassBead: { cast: [{ sound: "traitLanceur", rate: 1.25, volume: 0.6 }] },
+  standingMirror: { cast: [{ sound: "spellIceSnap", rate: 1.3, volume: 0.6 }] },
+  passage: { cast: [{ sound: "spellFantasy1", rate: 1.4 }] },
+  highNoon: { cast: [{ sound: "spellFantasy3", rate: 1.1 }] },
+  mirrorBurst: { cast: [{ sound: "ICEBrk_Skill_Freeze_Whoosh_Break_Impact_Layered_Movement_Shatter_03", rate: 1.2 }] },
+  buckshot: { cast: [{ sound: "spellFire", rate: 1.5, delay: 0.08 }, { sound: "hitWoodHeavy", rate: 0.7, delay: 0.08 }] },
+  contract: { impact: [{ sound: "spellFantasy2", rate: 0.8 }] },
+  grapple: { cast: [{ sound: "swingHeavy", rate: 1.2 }], impact: [{ sound: "hitMetalLight" }] },
+  smokeBomb: { cast: [{ sound: "Wind_effects_5" }, { sound: "hitSoftHeavy", volume: 0.8 }] },
   mirrorImage: { cast: [{ sound: "spellFantasy1", rate: 1.2 }] },
   mirrorReturn: { cast: [{ sound: "spellFantasy1", rate: 1.5 }] },
   toad: { impact: [{ sound: "spellFantasy2", rate: 1.3 }] },
