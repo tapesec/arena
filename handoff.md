@@ -3,6 +3,9 @@
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
 
+> **PROCHAINE ÉTAPE : le Tireur** (point 3 ci-dessous), en commençant par proposer au concepteur des images des deux personnages, Mirage et Nightrunner,
+> à choisir avant toute modélisation. Continuer sur la branche `ability-choice` (PR 128 en brouillon, à ne pas fusionner). Sons des gestes du salon : plus tard, s'il en reparle.
+
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)
 
 Conçu avec le concepteur. À lire dans `gdd-3v3.md`, section 2 : « Le bon moment », « Choisir ses
@@ -11,7 +14,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
 
 1. **Le bon moment : FAIT**, en ligne depuis le 2026-12-29 (PR 126 et 127), avec les noms des personnages, les deux commentateurs, l'ouverture et la fin du match, les musiques et
    le film d'accueil. Règles et chiffres : `gdd-3v3.md`, section 1. Références pour y revenir : « Voix, musiques et bande-annonce », plus bas.
-2. **EN COURS : nouvelles compétences des classes actuelles**, branche `ability-choice` (poussée, PR 128 en brouillon). Règles et chiffres : `gdd-3v3.md`, section 2.
+2. **FAIT, pas en ligne : nouvelles compétences des classes actuelles**, branche `ability-choice` (poussée, PR 128 en brouillon). Règles et chiffres : `gdd-3v3.md`, section 2.
    - **Étape 1, écrite** : choix de la barre au salon (maquette B, validée) et sept compétences déjà codées au catalogue (Riposte, Coup de bélier, Bouclier divin,
      Colonne de lumière, Appel de la foi, Renouveau, Trait de givre). Essayé dans Chrome sans fenêtre (ordinateur et format téléphone), jamais sur un vrai téléphone.
    - **Retours du concepteur après essai (2026-12-29), faits, à essayer** : Coup de bélier à 13 m (8 avant) et bras qui battent l'air en vol (`fallGesture.ts`) ; Riposte allumée ou grisée ;
@@ -36,7 +39,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      Pas vus à l'écran : la visée de l'ombrelle (souris et pouce), le Contre-jour sur une cible qui court, l'Aurore à 3 Éclats. Taillade et sons de l'Aurore : jamais écoutés à part.
    - Mesurer avec 400 matchs par barre (`BARS='{"lame-0":[…]}' npx tsx scripts/balance-skirmish-teams.mts <Aube> <Crépuscule> 200`, deux moitiés en même temps, six processus au plus) : à 60 matchs, la même barre donne 46 ou 54 %.
    - **Barres préparées des bots : FAITES le 2026-12-30, à essayer par le concepteur** : une barre tirée par classe et par camp à chaque match, parmi quatre. Liste, mesures et barres écartées : `gdd-3v3.md`, section 2. Changer une barre : `PREPARED_BARS` (`shared/src/skirmish.ts`).
-     Pas encore vu à l'écran. À voir avec lui : les bots se servent peu de l'Appel de la foi et de l'Ombrelle plantée. Prochaine étape : le reste de « Ensuite », plus bas.
+     Pas encore vu à l'écran. À voir avec lui : les bots se servent peu de l'Appel de la foi et de l'Ombrelle plantée.
    - Faire écouter un son au concepteur : mélange `ffmpeg` des fichiers de `public/dev-sounds` avec les vitesses et volumes du réglage, joué par `afplay`, chaque variante annoncée par `say` ; il choisit, puis on règle `animationTuning.json`.
      Ne pas lancer `build-sounds.mjs --tuned` en même temps que les tests du client (faux échec). Films (`film-ability.mts`) : deux à la fois au plus.
    - **Sons des gestes du salon : essayés et refusés en bloc** (concepteur, 2026-12-30 ; quinze bruitages ElevenLabs, un jeu par geste). Le salon reste sans son de geste ; ne pas les remettre, repartir de ce qu'il a en tête.
