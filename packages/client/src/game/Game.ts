@@ -35,7 +35,10 @@ import {
   hasClearPath,
   wallBlocks,
   pillarOf,
-  toppleOf,
+  tunnelOf,
+  tunnelExit,
+  digs,
+  fallenLine,
   wallHolds,
   isFacing,
   facingTowards,
@@ -69,6 +72,7 @@ import {
   placeMirrorOf,
   boomerangOf,
   umbrellaReach,
+  wallCenter,
   type UmbrellaThrown,
   isIncapacitated,
   type GroundAim,
@@ -88,7 +92,7 @@ import {
   buildGroup,
   buildLoading,
   buildMatchFrame,
-  buildSelfFrame, canTopple,
+  buildSelfFrame,
   buildTargetFrame, hiddenBySmoke,
   buildTeammates, buildWatched,
 } from "./hudFrames";
@@ -288,6 +292,8 @@ const PASSAGE_REACH = 40;
 const MIRROR_MARK = 1.3;
 // Dragged this far (px) or more, it is cast as far as it goes.
 const AIM_FULL_DRAG = 95;
+// A pillar placed with the thumb waits this long (ms) for the way it falls.
+const PLACE_KEPT_MS = 5000;
 // Aiming may begin this long before the end of the cooldown (ms).
 const AIM_EARLY_MS = 500;
 
@@ -1170,6 +1176,7 @@ export class Game {
       }
       this.players.get(event.casterId)?.playAbility(event.abilityId, this.players.get(event.targetId));
       if (event.abilityId === "dynamiteBlast") this.works.blast(event.casterId);
+      if (event.abilityId === "tunnel") this.works.dugThrough(event.casterId);
       const casterPlayer = this.players.get(event.casterId);
       const targetPlayer = this.players.get(event.targetId);
       const myTeam = this.team;
@@ -1193,7 +1200,7 @@ export class Game {
           ? () => casterPlayer.isAlive && !(["mez", "stun", "rampart", "pacified", "entranced", "toad", "feared"] as const).some((kind) => casterPlayer.hasEffect(kind))
           : undefined,
       );
-      if (event.abilityId === "mirrorReturn" || getAbility(event.abilityId)?.effects.some((e) => e.type === "blink" || e.type === "ambush" || e.type === "swapMirror")) this.players.get(event.casterId)?.expectBlink();
+      if (event.abilityId === "mirrorReturn" || getAbility(event.abilityId)?.effects.some((e) => e.type === "blink" || e.type === "ambush" || e.type === "swapMirror" || e.type === "tunnel")) this.players.get(event.casterId)?.expectBlink();
       // The mirror she trades places with jumps too.
       if (event.abilityId === "passage") for (const unit of this.mirrorsOf(event.casterId)) unit.expectBlink();
       this.spellEffects.targets.onAbility(event.casterId, event.abilityId, event.targetId, this.players);
@@ -1558,20 +1565,20 @@ export class Game {
   private castAbility(abilityId: string, aim: GroundAim | null = null) {
     // An aimed ability (the Ice Wall) pressed on the keyboard or the bar: where it would rise is shown first, a click (or the
     // key again) casts it there (see startAim). On a touch screen the button is dragged instead (aimStart…).
-    if (aim === null && getAbility(abilityId)?.aimed && !this.aiming?.touch && !this.commands(abilityId)) {
+    if (aim === null && getAbility(abilityId)?.aimed && (!this.aiming?.touch || this.aiming.place) && !this.commands(abilityId)) {
       if (this.aiming?.abilityId === abilityId) this.confirmAim();
       else this.startAim(abilityId, false);
       return;
     }
     // Another ability while aiming: the aim is given up.
-    if (aim === null && this.aiming && !this.aiming.touch) this.cancelAim();
+    if (aim === null && this.aiming && (!this.aiming.touch || this.aiming.place)) this.cancelAim();
     PlayerVisual.nextFrame();
     this.autoTarget(abilityId);
     const ability = getAbility(abilityId);
     // Le personnage fera face à cette cible pendant toute l'incantation, même après un Tab (le serveur
     // vérifie à la fin qu'il fait face à la cible du début). Pas pour un sort sur un allié.
     if (ability && ability.castTime > 0) this.castTargetId = ability.target === "enemy" ? this.targetId : null;
-    this.room.send("cast", aim === null ? { abilityId } : { abilityId, aim: aim.angle, at: aim.at });
+    this.room.send("cast", aim === null ? { abilityId } : { abilityId, aim: aim.angle, at: aim.at, fall: aim.fall });
     this.restoreMove();
   }
 
@@ -1582,7 +1589,9 @@ export class Game {
   // drag, lifting it casts; a tap without dragging casts it straight ahead, a few meters away.
   // at: where its middle would be. dragged: the thumb has left the dead zone at least once (then lifting it casts at
   // the last direction, even back over the button). stage: the phase and round it began in (a new one gives it up).
-  private aiming: { abilityId: string; angle: number; at: Position; touch: { dx: number; dy: number; dragged: boolean } | null; stage: string } | null = null;
+  // A pillar is aimed in two steps (2026-12-31): the first click (or the thumb lifted) chooses its place, kept here with
+  // the way it falls, which the second one chooses. until: left alone by the thumb, it is given up then (ms). A tap on a phone: straight ahead, falling away from him.
+  private aiming: { abilityId: string; angle: number; at: Position; place?: { at: Position; fall: number; until: number }; touch: { dx: number; dy: number; dragged: boolean } | null; stage: string } | null = null;
   private readonly aimTrace = { from: new Vector3(), at: new Vector3(), angle: 0, length: 10, thickness: 0.8, rift: false, disc: false, refused: false };
   private readonly aimRay = new Ray(Vector3.Zero(), Vector3.Forward(), 1);
   private readonly identity = Matrix.Identity();
@@ -1596,6 +1605,14 @@ export class Game {
     const ability = getAbility(abilityId);
     if (!self?.isAlive || !ability) return;
     if (this.commands(abilityId)) return this.castAbility(abilityId);
+    // The thumb back on the button of a pillar already placed: now the way it falls.
+    if (touch && this.aiming?.touch && this.aiming.place && this.aiming.abilityId === abilityId) {
+      this.aiming.touch = { dx: 0, dy: 0, dragged: false };
+      this.aiming.place.until = Infinity;
+      return;
+    }
+    // (Another button: that pillar is given up, even if this ability is refused.)
+    if (this.aiming?.touch) this.cancelAim();
     // Not ready (its cooldown, a stun…): said here, never sent. The server may already have it ready, and would raise the
     // wall straight ahead before the player has aimed it.
     const refusal = this.aimRefusal(ability);
@@ -1620,7 +1637,6 @@ export class Game {
     if (isMagic(ability) && self.hasEffect("silenced")) return "silenced";
     if ((ability.weapon || ability.melee) && self.hasEffect("weaponAway")) return "weaponAway";
     if (ability.needsMirror && !this.mirrorsOf(self.sessionId).length) return "needMirror";
-    if (ability.needsPillar && !canTopple(self, this.matchState.iceWalls?.values())) return "needPillar";
     const { cooldownEnds, cooldownShared } = useHudStore.getState();
     const left = cooldownShared[ability.id] ? 0 : (cooldownEnds[ability.id] ?? 0) - performance.now();
     return left > AIM_EARLY_MS ? "cooldown" : null;
@@ -1631,9 +1647,18 @@ export class Game {
     this.updateAim();
     const aiming = this.aiming;
     if (!aiming) return;
-    this.cancelAim();
+    if (aiming.place) {
+      this.cancelAim();
+      return this.castAbility(aiming.abilityId, { angle: aiming.angle, at: aiming.at, fall: aiming.place.fall });
+    }
     // A tap without dragging: no point, the server takes the usual distance from where the character is then.
     const tapped = aiming.touch && !aiming.touch.dragged;
+    if (!tapped && pillarOf(getAbility(aiming.abilityId))) {
+      aiming.place = { at: aiming.at, fall: aiming.angle, until: aiming.touch ? performance.now() + PLACE_KEPT_MS : Infinity };
+      if (aiming.touch) aiming.touch = { dx: 0, dy: 0, dragged: false };
+      return this.updateAim();
+    }
+    this.cancelAim();
     this.castAbility(aiming.abilityId, { angle: aiming.angle, at: tapped ? null : aiming.at });
   }
 
@@ -1648,19 +1673,20 @@ export class Game {
     if (!aiming) return;
     const self = this.self;
     // Dead, or the round (or the phase) has moved on since: given up.
-    if (!self?.isAlive || aiming.stage !== this.aimStage()) return this.cancelAim();
+    if (!self?.isAlive || aiming.stage !== this.aimStage() || (aiming.place && performance.now() > aiming.place.until)) return this.cancelAim();
     const wall = iceWallOf(getAbility(aiming.abilityId));
-    // (A pillar about to fall: only its direction is aimed, like a rift.)
-    const fall = toppleOf(getAbility(aiming.abilityId));
-    const rift = riftOf(getAbility(aiming.abilityId)) ?? (fall && { length: fall.length, thickness: 2 });
+    const rift = riftOf(getAbility(aiming.abilityId));
+    const pillar = pillarOf(getAbility(aiming.abilityId));
+    const tunnel = tunnelOf(getAbility(aiming.abilityId));
     const thrown = boomerangOf(getAbility(aiming.abilityId));
-    const mirror = placeMirrorOf(getAbility(aiming.abilityId)) ?? pillarOf(getAbility(aiming.abilityId)) ?? dynamiteOf(getAbility(aiming.abilityId));
+    const mirror = placeMirrorOf(getAbility(aiming.abilityId)) ?? pillar ?? dynamiteOf(getAbility(aiming.abilityId));
     const net = netOf(getAbility(aiming.abilityId));
     const swaps = !!getAbility(aiming.abilityId)?.effects.some((e) => e.type === "swapMirror");
-    if (!wall && !rift && !thrown && !mirror && !net && !swaps) return this.cancelAim();
+    if (!wall && !rift && !thrown && !mirror && !net && !tunnel && !swaps) return this.cancelAim();
     const from = self.root.position;
+    if (pillar && aiming.place) return this.aimFall(aiming, aiming.place, pillar);
     // (A rift, or an umbrella thrown, always goes from the feet: only its direction is aimed.)
-    const reach = wall?.reach ?? mirror?.reach ?? net?.reach ?? (swaps ? { min: 0, max: PASSAGE_REACH, usual: 0 } : { min: 0, max: 1, usual: 1 });
+    const reach = wall?.reach ?? mirror?.reach ?? net?.reach ?? tunnel?.reach ?? (swaps ? { min: 0, max: PASSAGE_REACH, usual: 0 } : { min: 0, max: 1, usual: 1 });
     let distance = reach.usual;
     if (!aiming.touch) {
       const point = this.groundUnder(this.scene.pointerX, this.scene.pointerY, from.y);
@@ -1671,11 +1697,7 @@ export class Game {
       const { dx, dy } = aiming.touch;
       const drag = Math.hypot(dx, dy);
       distance = reach.min + (reach.max - reach.min) * Math.max(0, (drag - AIM_DEAD_ZONE) / (AIM_FULL_DRAG - AIM_DEAD_ZONE));
-      if (drag >= AIM_DEAD_ZONE) {
-        const center = this.projector.project(from.x, from.y, from.z);
-        const point = this.groundUnder(center.x + (dx / drag) * 120, center.y + (dy / drag) * 120, from.y);
-        if (point) aiming.angle = Math.atan2(point.x - from.x, point.z - from.z);
-      }
+      if (drag >= AIM_DEAD_ZONE) aiming.angle = this.dragged(from, dx / drag, dy / drag) ?? aiming.angle;
     } else {
       aiming.angle = self.root.rotation.y;
       // (As the server places it.)
@@ -1689,7 +1711,7 @@ export class Game {
     trace.at.set(aiming.at.x, heightAt(aiming.at.x, aiming.at.z), aiming.at.z);
     trace.angle = aiming.angle;
     trace.rift = !!rift || !!thrown;
-    trace.disc = !!mirror || swaps;
+    trace.disc = !!mirror || !!tunnel || swaps;
     trace.refused = false;
     if (rift || thrown) {
       const clear = (at: { x: number; z: number }) => canSee(from, at, this.pillars());
@@ -1719,6 +1741,12 @@ export class Game {
       const [x, z] = [from.x + Math.sin(aiming.angle) * reached, from.z + Math.cos(aiming.angle) * reached];
       trace.at.set(x, heightAt(x, z), z);
       trace.length = trace.thickness = MIRROR_MARK;
+    } else if (tunnel) {
+      // (Where he will really come out: before a wall if the point is on it, out of a closed pen.)
+      const free = tunnelExit(from, aiming.at, tunnel.reach.min, this.confinement());
+      if (free) trace.at.set(free.x, heightAt(free.x, free.z), free.z);
+      trace.refused = !free;
+      trace.length = trace.thickness = MIRROR_MARK;
     } else {
       // Passage: the mirror she would go to, the nearest to the pointer; without a point, the farthest from her.
       const free = aiming.touch && !aiming.touch.dragged;
@@ -1730,6 +1758,45 @@ export class Game {
       trace.length = trace.thickness = MIRROR_MARK;
     }
     this.iceWalls.showAim(trace);
+  }
+
+  // A pillar whose place is chosen: the strip it will fall on, turned by the mouse or the thumb around its foot.
+  private aimFall(aiming: NonNullable<Game["aiming"]>, place: NonNullable<NonNullable<Game["aiming"]>["place"]>, pillar: NonNullable<ReturnType<typeof pillarOf>>) {
+    const from = this.self!.root.position;
+    // (He may walk meanwhile: it stays where it was chosen, as far as he reaches.)
+    aiming.angle = Math.atan2(place.at.x - from.x, place.at.z - from.z);
+    aiming.at = wallCenter(from, { angle: aiming.angle, at: place.at }, pillar.reach);
+    const reached = umbrellaReach(from, aiming.angle, Math.hypot(aiming.at.x - from.x, aiming.at.z - from.z), (at) => canSee(from, at, []));
+    const foot = { x: from.x + Math.sin(aiming.angle) * reached, z: from.z + Math.cos(aiming.angle) * reached };
+    const heightAt = (x: number, z: number) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z);
+    const ground = new Vector3(foot.x, heightAt(foot.x, foot.z), foot.z);
+    if (!aiming.touch) {
+      const point = this.groundUnder(this.scene.pointerX, this.scene.pointerY, ground.y);
+      if (point && Math.hypot(point.x - foot.x, point.z - foot.z) > 0.5) place.fall = Math.atan2(point.x - foot.x, point.z - foot.z);
+    } else {
+      const { dx, dy } = aiming.touch;
+      const drag = Math.hypot(dx, dy);
+      if (drag >= AIM_DEAD_ZONE) place.fall = this.dragged(ground, dx / drag, dy / drag) ?? place.fall;
+    }
+    // (From its foot to its tip, stopped by a wall as on the server.)
+    const line = fallenLine(foot, place.fall, pillar, (at) => canSee(foot, at, []));
+    const middle = { x: (line.x1 + line.x2) / 2, z: (line.z1 + line.z2) / 2 };
+    const trace = this.aimTrace;
+    trace.from.copyFrom(from);
+    trace.at.set(middle.x, heightAt(middle.x, middle.z), middle.z);
+    trace.angle = place.fall - Math.PI / 2;
+    trace.length = Math.hypot(line.x2 - line.x1, line.z2 - line.z1);
+    trace.thickness = line.half * 2;
+    trace.rift = true;
+    trace.disc = trace.refused = false;
+    this.iceWalls.showAim(trace);
+  }
+
+  // The way on the ground, around that point, of a thumb dragged that way on the screen.
+  private dragged(around: Vector3, x: number, y: number): number | null {
+    const center = this.projector.project(around.x, around.y, around.z);
+    const point = this.groundUnder(center.x + x * 120, center.y + y * 120, around.y);
+    return point && Math.atan2(point.x - around.x, point.z - around.z);
   }
 
   // The enemies a net would take, where they stand (see CombatSystem.netTakes).
@@ -2187,6 +2254,8 @@ export class Game {
       !self.state.charging &&
       // Thrown, hauled or leaping: the server leads too.
       !self.state.forced &&
+      // Digging: he does not move whatever the keys.
+      !digs(self.state.castAbility) &&
       // Caught by an idol: walked to it.
       !self.hasEffect("entranced") &&
       !self.hasEffect("feared") &&
@@ -2195,7 +2264,6 @@ export class Game {
       !this.isSpectating &&
       this.loading.progress >= 1;
     const target = this.targetId && this.targetId !== this.room.sessionId ? this.players.get(this.targetId) : undefined;
-    const zone = startZoneOf(self.state.team);
     const root = self.root;
     self.predicted = this.predictor.update(
       dt,
@@ -2208,7 +2276,7 @@ export class Game {
           this.matchState.time,
         ),
         targetAlive: !!target?.isAlive,
-        confine: phase === "preparation" && zone ? (pos) => confineToZone(pos, zone) : this.penGuard(phase),
+        confine: this.confinement(),
         serverTime: this.matchState.time,
         walls: this.wallLines(),
         bodies: this.golems(),
@@ -2218,6 +2286,13 @@ export class Game {
     );
     // Reprise (fin de charge…) : les touches tenues sont renvoyées pour être prédites.
     if (this.predictor.takeRestart()) this.sendMove();
+  }
+
+  // Where one's own character is held: its pen before the fight, out of the pens once the gates are down.
+  private confinement(): ((pos: Position) => Position) | null {
+    const { phase } = this.matchState;
+    const zone = this.self && startZoneOf(this.self.state.team);
+    return phase === "preparation" && zone ? (pos) => confineToZone(pos, zone) : this.penGuard(phase);
   }
 
   // 3v3 format, gates down during the fight: nobody walks into a pen (same rule as the server, see SkirmishRoom).
@@ -2291,7 +2366,7 @@ export class Game {
     const nameOf = (id: string) => this.players.get(id)?.state.name ?? "";
     this.announcer.prepare([...this.players.values()].filter((p) => !p.state.owner).map((p) => p.state));
 
-    const selfFrame = self ? buildSelfFrame(self, target, nameOf, this.players.values(), canTopple(self, this.matchState.iceWalls?.values())) : null;
+    const selfFrame = self ? buildSelfFrame(self, target, nameOf, this.players.values()) : null;
     const targetFrame = self && target ? buildTargetFrame(self, target, nameOf, this.matchState.smokes?.values(), this.pillars()) : null;
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const watched = (team: number) => (this.watcher ? buildWatched(this.players.values(), team, nameOf) : []);

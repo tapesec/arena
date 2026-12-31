@@ -20,6 +20,8 @@ export interface WallLine {
 export interface GroundAim {
   angle: number;
   at: Position | null;
+  // Aimed in two steps (a pillar): the way it falls, once set down there (radians).
+  fall?: number;
 }
 
 // No map reaches this far (m): a point beyond makes no sense.
@@ -27,12 +29,12 @@ const FARTHEST = 10_000;
 
 // The aim of a "cast" message (untrusted), null when there is none that makes sense.
 export function readAim(message: unknown): GroundAim | null {
-  const { aim, at } = (message ?? {}) as { aim?: unknown; at?: { x?: unknown; z?: unknown } | null };
+  const { aim, at, fall } = (message ?? {}) as { aim?: unknown; at?: { x?: unknown; z?: unknown } | null; fall?: unknown };
   if (typeof aim !== "number" || !Number.isFinite(aim)) return null;
   const x = at?.x;
   const z = at?.z;
   const point = typeof x === "number" && typeof z === "number" && Math.abs(x) < FARTHEST && Math.abs(z) < FARTHEST ? { x, z } : null;
-  return { angle: normalizeAngle(aim), at: point };
+  return { angle: normalizeAngle(aim), at: point, ...(typeof fall === "number" && Number.isFinite(fall) ? { fall: normalizeAngle(fall) } : {}) };
 }
 
 // How far a wall may be raised from the caster, and how far without a distance drawn (meters, to its middle line).

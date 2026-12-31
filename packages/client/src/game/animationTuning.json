@@ -3956,5 +3956,41 @@
         ]
       }
     }
+  },
+  "batisseur": {
+    "tunnel": {
+      "clips": [
+        {
+          "animation": "Sword_GroundPound",
+          "start": 0.05,
+          "end": 0.42,
+          "rate": 1.85
+        },
+        {
+          "animation": "Sword_GroundPound",
+          "start": 0.05,
+          "end": 0.42,
+          "rate": 1.85
+        },
+        {
+          "animation": "Sword_GroundPound",
+          "start": 0.05,
+          "end": 0.42,
+          "rate": 1.85
+        },
+        {
+          "animation": "Sword_GroundPound",
+          "start": 0.05,
+          "end": 0.42,
+          "rate": 1.85
+        },
+        {
+          "animation": "Sword_GroundPound",
+          "start": 0.05,
+          "end": 0.42,
+          "rate": 1.85
+        }
+      ]
+    }
   }
 }

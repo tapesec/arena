@@ -4,8 +4,6 @@ import { readBar,
   SPELL_RANGE,
   distance,
   canSee,
-  toppleOf,
-  getAbility,
   isInMeleeRange,
   positionRelativeTo,
   smokeBetween,
@@ -18,26 +16,15 @@ import { readBar,
 } from "@arena/shared";
 import { abilityName } from "../i18n";
 import type { CastFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, PartyFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
-import type { IceWallView, MatchStateView } from "./matchState";
+import type { MatchStateView } from "./matchState";
 import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
 // Cadres du HUD (soi, cible, groupe, partie, équipe, chargement) construits à partir de l'état synchronisé : le jeu les
 // compare au dernier envoi et ne prévient React que s'ils ont changé (voir Game.refreshHud).
 
-const TOPPLE_REACH = toppleOf(getAbility("topple"))?.reach ?? 3;
-
-// One of this Builder's own pillars, standing, is near enough to be toppled: measured like the server (pillarBeside).
-export function canTopple(self: PlayerVisual, walls: Iterable<IceWallView> | undefined): boolean {
-  for (const w of walls ?? []) {
-    if (w.kind !== "pillar" || w.owner !== self.sessionId || w.falling) continue;
-    if (distance(self.state, { x: (w.x1 + w.x2) / 2, z: (w.z1 + w.z2) / 2 }) - w.half <= TOPPLE_REACH) return true;
-  }
-  return false;
-}
-
 type NameOf = (id: string) => string;
 
-export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf, players: Iterable<PlayerVisual> = [], pillar = false): SelfFrame {
+export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf, players: Iterable<PlayerVisual> = []): SelfFrame {
   const units = [...players];
   const image = units.find((p) => p.isAlive && p.state.owner === self.sessionId && (p.state.classId as string) === "mirrorImage");
   return {
@@ -53,7 +40,6 @@ export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefi
     image: image ? image.bornAt : 0,
     charging: self.state.charging,
     mirror: units.some((p) => p.isAlive && p.state.owner === self.sessionId && (p.state.classId as string) === "mirror"),
-    pillar,
   };
 }
 

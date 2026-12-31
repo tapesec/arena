@@ -16,6 +16,7 @@ export * from "./mapGeometry";
 export * from "./arenaMap";
 export * from "./skirmish";
 export * from "./iceWalls";
+export * from "./tunnel";
 export * from "./umbrellas";
 export * from "./smoke";
 export * from "./sight";

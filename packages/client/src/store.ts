@@ -65,8 +65,6 @@ export interface SelfFrame extends UnitFrame {
   charging: boolean;
   // One of her mirrors stands (the Mirage).
   mirror: boolean;
-  // A pillar stands close enough to be toppled (the Builder).
-  pillar: boolean;
 }
 
 export interface TargetFrame extends UnitFrame {

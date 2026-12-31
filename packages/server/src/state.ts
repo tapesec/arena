@@ -60,8 +60,6 @@ export const IceWallState = schema(
     duration: t.float32().default(0),
     team: t.uint8().default(0),
     owner: t.string().default(""),
-    // A pillar on its way down: it cannot be toppled again.
-    falling: t.boolean().default(false),
     // The pillar whose shadow this is, or which lies here: its number when it stood (0: none).
     pillar: t.uint32().default(0),
   },

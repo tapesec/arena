@@ -5,7 +5,7 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
-import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, dynamiteOf, facingTowards, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, healGlintsOf, iceWallLine, pillarOf, riftLine, riftOf, idolOf, iceWallOf, netOf, placeMirrorOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, toppleOf, wallBlocks, type GroundAim, type Position } from "@arena/shared";
+import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, dynamiteOf, facingTowards, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, healGlintsOf, iceWallLine, pillarOf, riftLine, riftOf, idolOf, iceWallOf, netOf, placeMirrorOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, tunnelOf, wallBlocks, type GroundAim, type Position } from "@arena/shared";
 import { CHARGE_STOP_DISTANCE, type CombatSystem, type IceWall } from "../CombatSystem";
 import { isGolem, isImage, isMirror, type PlayerRuntime } from "../PlayerRuntime";
 import { idolSpot } from "../combat/Summons";
@@ -361,22 +361,22 @@ export abstract class SkirmishBot extends BotBrain {
   }
 
   // Where to raise this ability across a Charge it seizes, if it is ready.
-  protected acrossCharge(abilityId: string, enemies: PlayerRuntime[], barrier: Barrier): Position | undefined {
+  protected acrossCharge(abilityId: string, enemies: PlayerRuntime[], barrier: Barrier): { at: Position; from: Position } | undefined {
     if (!this.has(abilityId) || !this.isReady(abilityId)) return undefined;
     for (const { enemy, goal, moment } of this.charging(enemies)) {
       const at = this.seizes(abilityId, enemy, moment) ? wallAgainstCharge(this.self.state, enemy, goal.state, barrier) : undefined;
       // (A net needs room to walk.)
-      if (at && this.combat.netFits(this.self, getAbility(abilityId)!, this.aimAt(at))) return at;
+      if (at && this.combat.netFits(this.self, getAbility(abilityId)!, this.aimAt(at))) return { at, from: enemy.state };
     }
     return undefined;
   }
 
-  // A wall, a pillar or a net raised there; a clumsy bot aims off.
-  protected raise(abilityId: string, at: Position): boolean {
+  // A wall, a pillar or a net raised there; a clumsy bot aims off. onto: where a pillar falls.
+  protected raise(abilityId: string, at: Position, onto?: Position): boolean {
     const { x, z } = this.self.state;
     const angle = Math.atan2(at.x - x, at.z - z) + (Math.random() * 2 - 1) * WALL_AIM_ERROR * Math.max(0, this.level.misjudge);
     const d = Math.hypot(at.x - x, at.z - z);
-    return this.tryUse(abilityId, undefined, { angle, at: { x: x + Math.sin(angle) * d, z: z + Math.cos(angle) * d } });
+    return this.tryUse(abilityId, undefined, { angle, at: { x: x + Math.sin(angle) * d, z: z + Math.cos(angle) * d }, ...(onto ? { fall: facingTowards(at, onto) } : {}) });
   }
 
   protected think() {
@@ -941,7 +941,7 @@ class SkirmishArcaniste extends SkirmishBot {
         leaves && { name: "laisse un reflet", score: 82, urgent: true, act: () => this.tryUse("mirrorImage") },
         toad && { name: "change un ennemi en crapaud", score: toad.score, act: () => this.cast("toad", toad.enemy) },
         novaCharge && { name: "arrête une Charge d'une nova", score: 92, urgent: true, act: () => this.tryUse("frostNova") },
-        wallCharge && { name: "arrête une Charge d'un Mur", score: 91, urgent: true, act: () => this.raiseWall(wallCharge) },
+        wallCharge && { name: "arrête une Charge d'un Mur", score: 91, urgent: true, act: () => this.raiseWall(wallCharge.at) },
         canNova && coming && { name: "nova sur la mêlée qui arrive", score: 85, urgent: true, act: () => this.tryUse("frostNova") },
         canNova && striker && { name: "nova sur qui tue un allié", score: 55 + 35 * danger!.urgency, urgent: true, act: () => this.tryUse("frostNova") },
         threats.length > 0 && { name: "fuit la mêlée", score: 60 + 25 * (1 - this.hpRatio(self)), urgent: true, act: () => this.flee(threats) },
@@ -1540,20 +1540,20 @@ class SkirmishNightrunner extends SkirmishBot {
   }
 }
 
-// --- Builder (Dawn, 2026-12-30): a melee fighter who raises a pillar beside his target and brings it down on it; the pickaxe for
+// --- Builder (Dawn, 2026-12-30): a melee fighter who raises pillars that fall on his target; the pickaxe for
 // who runs, the dynamite for who stays. A pillar also hides an ally from a spell about to go off. First notes, to be
 // tuned once he is played. ---
 
 const PILLAR = pillarOf(getAbility("pillar"))!;
 export const PILLAR_BARRIER: Barrier = { reach: PILLAR.reach, length: PILLAR.width, thickness: PILLAR.width, delay: 0, speed: 0 };
-const FALL = toppleOf(getAbility("topple"))!;
+const TUNNEL = tunnelOf(getAbility("tunnel"))!;
 const DYNAMITE = dynamiteOf(getAbility("dynamite"))!;
 const PICKAXE_REACH = getAbility("thrownPickaxe")?.range ?? 15;
-// The pillar he means to topple rises this far from him, towards the target, or behind him when they are toe to toe (m); it
-// reaches who stands between these distances.
-const PILLAR_STEP = 3;
-const PILLAR_BEHIND = -2;
-const FALL_REACH = { min: PILLAR_STEP + 1.5, max: PILLAR_STEP + FALL.length - 0.5 };
+// The pillar he means to bring down on someone rises this far beside them (m), and falls across them.
+const PILLAR_BESIDE = 2.6;
+// He digs his way to a target at least this far (m), and out of a fight he is losing under this share of his life.
+const DIG_FROM = 8;
+const DIG_AWAY = 0.35;
 // A pillar hides someone from a spell from this far ahead of them (m), if the cast still lasts this long (s).
 const COVER_AHEAD = 2.2;
 const COVER_CAST = 0.3;
@@ -1571,27 +1571,29 @@ class SkirmishBatisseur extends SkirmishBot {
     const weapons = this.weaponsToPick();
     const stray = this.strayed();
     const canRaise = this.has("pillar") && this.isReady("pillar");
-    const canTopple = this.has("topple") && this.isReady("topple") && !self.has("weaponAway") && !self.has("disarmed");
     const cover = canRaise ? this.coverFrom(enemies) : undefined;
     const parry = canRaise ? this.acrossCharge("pillar", enemies, PILLAR_BARRIER) : undefined;
-    // Whom the pillar beside him would reach.
-    const pillar = canTopple ? this.combat.pillarBeside(self) : undefined;
-    const foot = pillar && { x: (pillar.line.x1 + pillar.line.x2) / 2, z: (pillar.line.z1 + pillar.line.z2) / 2 };
-    const under = foot && [...(target ? [target] : []), ...enemies].find((e) => distance(foot, e.state) <= FALL.length - 0.5 && !e.has("immuneStun"));
-    const builds = canRaise && canTopple && !pillar && !!target && gap <= FALL_REACH.max && (gap >= FALL_REACH.min || gap <= FALL.length - 0.5 + PILLAR_BEHIND);
+    // (Someone running is out from under it in 3 s.)
+    const drop = canRaise && target && !target.has("immuneStun") && (!target.isMoving || gap <= MELEE_RANGE + 1) && !this.combat.raised.some((w) => w.kind === "pillar" && w.casterId === self.id) ? this.dropOn(target) : undefined;
+    const canDig = this.has("tunnel") && this.isReady("tunnel") && !self.has("root");
+    const chasers = enemies.filter((e) => isMelee(e) && this.distanceTo(e) <= MELEE_RANGE + 2);
+    const way = canDig && target && gap >= DIG_FROM && !isMelee(target) ? this.digTo(target.state) : undefined;
+    const life = this.hpRatio(self);
+    const refuge = canDig && life < DIG_AWAY && chasers.length > 0 ? this.digAway(chasers) : undefined;
     const laid = this.combat.dynamiteOf(self);
     const blown = laid ? enemies.filter((e) => distance(laid, e.state) <= DYNAMITE.radius - 0.3 && this.combat.sees(laid, e.state)) : [];
     // (Above the plain attack at its highest, 85: they come on top of it.)
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
-        parry && { name: "arrête une Charge d'un pilier", score: 94, urgent: true, act: () => this.raise("pillar", parry) },
-        cover && { name: "cache un allié derrière un pilier", score: 93, urgent: true, act: () => this.tryUse("pillar", undefined, aimFrom(self.state, cover)) },
+        parry && { name: "arrête une Charge d'un pilier", score: 94, urgent: true, act: () => this.raise("pillar", parry.at, parry.from) },
+        cover && { name: "cache un allié derrière un pilier", score: 93, urgent: true, act: () => this.raise("pillar", cover.at, cover.from) },
         weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
         blown.length > 0 && { name: "fait sauter sa dynamite", score: 90 + blown.length, act: () => this.tryUse("dynamite") },
-        under && foot && { name: "abat un pilier", score: 89, act: () => this.tryUse("topple", undefined, { angle: facingTowards(foot, under.state), at: null }) },
+        refuge && { name: "s'enfuit par un tunnel", score: 88, urgent: true, act: () => this.tryUse("tunnel", undefined, aimFrom(self.state, refuge)) },
+        way && { name: "creuse jusqu'à la cible", score: 86, act: () => this.tryUse("tunnel", undefined, aimFrom(self.state, way)) },
         target && gap <= DYNAMITE.reach.max && !laid && this.has("dynamite") && this.isReady("dynamite") && { name: "pose sa dynamite", score: 88, act: () => this.tryUse("dynamite", undefined, aimFrom(self.state, target.state)) },
-        builds && { name: "dresse un pilier à abattre", score: 87, act: () => this.tryUse("pillar", undefined, this.towards(target, gap >= FALL_REACH.min ? PILLAR_STEP : PILLAR_BEHIND)) },
+        drop && target && { name: "dresse un pilier qui tombera sur la cible", score: 87, act: () => this.raise("pillar", drop, target.state) },
         target && gap <= PICKAXE_REACH - 0.5 && gap > MELEE_RANGE && this.has("thrownPickaxe") && this.isReady("thrownPickaxe") && { name: "lance sa pioche", score: 86, act: () => this.tryUse("thrownPickaxe", target) },
         pest && { name: "écrase une unité", score: 52 + 20 * pest.threat, act: () => (this.meleeAttack(pest.imp), true) },
         target && { name: "attaque la cible commune", score: 45 + 40 * offense, act: () => (this.meleeAttack(target), true) },
@@ -1602,14 +1604,48 @@ class SkirmishBatisseur extends SkirmishBot {
     );
   }
 
-  private towards(target: PlayerRuntime, reach: number) {
+  // Beside the target, on his side of it when he can: it stands 2 s, then takes 1 s to fall (who runs is long gone; who
+  // casts or fights at close quarters may still be there).
+  private dropOn(target: PlayerRuntime): Position | undefined {
+    const { x, z } = target.state;
+    const back = facingTowards(target.state, this.self.state);
+    // (Aside first: across the way it would stop his own blows.)
+    for (const turn of [1.2, -1.2, 2.2, -2.2]) {
+      const at = { x: x + Math.sin(back + turn) * PILLAR_BESIDE, z: z + Math.cos(back + turn) * PILLAR_BESIDE };
+      const reach = this.distanceTo(at);
+      if (reach >= PILLAR.reach.min && reach <= PILLAR.reach.max && this.combat.sees(this.self.state, at) && this.combat.sees(at, target.state)) return at;
+    }
+    return undefined;
+  }
+
+  // Out right behind the target, or before it.
+  private digTo({ x, z }: Position): Position | undefined {
+    const angle = facingTowards(this.self.state, { x, z });
+    for (const beyond of [1.5, -1.5]) {
+      const at = { x: x + Math.sin(angle) * beyond, z: z + Math.cos(angle) * beyond };
+      const exit = this.distanceTo(at) <= TUNNEL.reach.max ? this.combat.wayOut(this.self, at, TUNNEL.reach.min) : null;
+      if (exit && distance(exit, { x, z }) <= MELEE_RANGE && this.safeAt(exit)) return exit;
+    }
+    return undefined;
+  }
+
+  // As far as he can from those on him: of eight ways, the one that leaves him farthest from every enemy.
+  private digAway(chasers: PlayerRuntime[]): Position | undefined {
     const { x, z } = this.self.state;
-    const angle = facingTowards(this.self.state, target.state);
-    return aimFrom(this.self.state, { x: x + Math.sin(angle) * reach, z: z + Math.cos(angle) * reach });
+    const threats = [...chasers, ...this.foes()];
+    let [best, far] = [undefined as Position | undefined, DIG_FROM];
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * Math.PI) / 4;
+      const exit = this.combat.wayOut(this.self, { x: x + Math.sin(angle) * TUNNEL.reach.max, z: z + Math.cos(angle) * TUNNEL.reach.max }, TUNNEL.reach.min);
+      if (!exit || !this.safeAt(exit)) continue;
+      const room = Math.min(...threats.map((e) => distance(e.state, exit)));
+      if (room > far) [best, far] = [exit, room];
+    }
+    return best;
   }
 
   // Where to raise a pillar between an enemy about to end its cast and its target, him or an ally.
-  private coverFrom(enemies: PlayerRuntime[]): Position | undefined {
+  private coverFrom(enemies: PlayerRuntime[]): { at: Position; from: Position } | undefined {
     for (const enemy of enemies) {
       const { castAbility, castDuration, castElapsed, castSeq } = enemy.state;
       const victim = this.player_(enemy.castTargetId);
@@ -1620,7 +1656,7 @@ class SkirmishBatisseur extends SkirmishBot {
       const at = { x: victim.state.x + (enemy.state.x - victim.state.x) * share, z: victim.state.z + (enemy.state.z - victim.state.z) * share };
       const reach = this.distanceTo(at);
       if (reach < PILLAR.reach.min || reach > PILLAR.reach.max || !this.seizes("pillar", enemy, castSeq)) continue;
-      return at;
+      return { at, from: enemy.state };
     }
     return undefined;
   }
@@ -1680,7 +1716,7 @@ class SkirmishNecromancien extends SkirmishBot {
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
-        parry && { name: "arrête une Charge d'un filet", score: 91, urgent: true, act: () => this.raise("net", parry) },
+        parry && { name: "arrête une Charge d'un filet", score: 91, urgent: true, act: () => this.raise("net", parry.at) },
         caster && { name: "effraie qui incante", score: 84, urgent: true, act: () => this.cast("dread", caster) },
         swept && { name: "repousse la mêlée d'un filet", score: 62 + 8 * threats.length + 15 * (1 - this.hpRatio(self)), urgent: threats.length > 0, act: () => this.sweep(swept) },
         attacker && danger && { name: "effraie qui tue un allié", score: 52 + 34 * danger.urgency, act: () => this.cast("dread", attacker) },

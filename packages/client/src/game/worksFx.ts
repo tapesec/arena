@@ -8,6 +8,7 @@ import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { digs } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import { type CharacterAssets, type PlacedProp } from "./characterAssets";
 import { gameCharacter } from "./gameAppearances";
@@ -19,6 +20,7 @@ import type { SpellLight } from "./spellLights";
 // What the Builder and the Necromancer put in the way (2026-12-30), as the server has it:
 // - a pillar bursts out of the sand; brought down, its shadow marks the ground for a second, it leans, then crashes along
 //   it and lies there;
+// - the Tunnel: earth flying from where he digs, then from where he comes out;
 // - a stick of dynamite on the ground, its fuse burning, a ring as wide as its blast;
 // - the net and its two skeletons: see netFx.ts.
 
@@ -55,6 +57,9 @@ const RISE = 0.4;
 const SINK = 0.45;
 // It leans slowly, then goes all at once: lying when its shadow has run out.
 const LEAN = 3.2;
+// The Tunnel: time between two blows of the pickaxe, and how long a hole is seen once he has left it (s).
+const DIG_BLOW = 0.2;
+const HOLE_STAYS = 2.5;
 
 interface Pillar {
   root: TransformNode;
@@ -112,6 +117,7 @@ export class WorksFx {
   }
 
   sync(walls: Shown, dynamites: Map<string, DynamiteShown> | undefined, team: number, heightAt: HeightAt) {
+    this.heightAt = heightAt;
     const seen = new Set<string>();
     const brought = new Set<string>();
     walls?.forEach((wall, id) => {
@@ -309,8 +315,80 @@ export class WorksFx {
 
   // ----
 
-  update(dt: number, actors: Iterable<NetActor>) {
+  // ---- The tunnels.
+
+  private dig(id: string, actor: NetActor, dt: number) {
+    const digging = actor.isAlive && digs(actor.state.castAbility);
+    let hole = this.holes.get(id);
+    if (digging && (!hole || hole.overFor >= 0)) {
+      hole?.cracks.dispose();
+      // (Where the server has him: what is shown may still be gliding there.)
+      const { x, z } = actor.state;
+      const at = new Vector3(x, this.heightAt(x, z), z);
+      this.holes.set(id, (hole = { at, cracks: new GroundCracks(this.scene, x, z, 1.7, 8, this.heightAt), age: 0, blows: 0, overFor: -1, through: false, out: false }));
+      this.sounds?.({ sound: "tunnelCreuse", volume: 1.1 }, at);
+    }
+    if (!hole) return;
+    if (digging) {
+      // A handful of earth at each blow, on one side then the other, more and more of it.
+      hole.age += dt;
+      if (hole.age < hole.blows * DIG_BLOW) return;
+      const blow = hole.blows++;
+      const side = blow * 2.4;
+      const way = new Vector3(Math.sin(side), 1.1, Math.cos(side));
+      this.puffs(hole.at.add(new Vector3(way.x * 0.5, 0.2, way.z * 0.5)), way, 4, 1 + 0.12 * blow);
+      return;
+    }
+    if (hole.overFor < 0) hole.overFor = 0;
+    hole.overFor += dt;
+    // Dug through: he is elsewhere (stopped, nothing bursts, wherever he is thrown).
+    const { x, z } = actor.state;
+    if (hole.through && !hole.out && actor.isAlive && hole.overFor < 0.5 && Math.hypot(x - hole.at.x, z - hole.at.z) > 2) {
+      hole.out = true;
+      this.surface(id, new Vector3(x, this.heightAt(x, z), z));
+    }
+  }
+
+  // The server says his tunnel is dug (it may say so just before he is moved).
+  dugThrough(id: string) {
+    const hole = this.holes.get(id);
+    if (hole) hole.through = true;
+  }
+
+  private surface(id: string, at: Vector3) {
+    this.sounds?.({ sound: "tunnelSort", volume: 1.2 }, at);
+    for (let i = 0; i < 6; i++) {
+      const way = new Vector3(Math.sin((i * Math.PI) / 3), 1, Math.cos((i * Math.PI) / 3));
+      this.puffs(at.add(new Vector3(way.x * 0.6, 0.2, way.z * 0.6)), way, 4, 1.5);
+    }
+    this.bolts.burst("ambre", at.add(new Vector3(0, 0.4, 0)), Vector3.Up(), 0.9, false);
+    this.holes.get(`${id}:out`)?.cracks.dispose();
+    this.holes.set(`${id}:out`, { at, cracks: new GroundCracks(this.scene, at.x, at.z, 2.2, 9, this.heightAt), age: 0, blows: 0, overFor: 0, through: true, out: true });
+  }
+
+  private updateHoles(dt: number, actors: Iterable<NetActor>) {
+    const seen = new Set<string>();
+    for (const actor of actors) {
+      if (actor.state.classId !== "batisseur") continue;
+      seen.add(actor.sessionId);
+      this.dig(actor.sessionId, actor, dt);
+    }
+    for (const [id, hole] of this.holes) {
+      // (Those of the ways out, or of someone gone: nobody else counts their time.)
+      if (!seen.has(id)) hole.overFor = Math.max(0, hole.overFor) + dt;
+      if (hole.overFor > HOLE_STAYS) hole.cracks.leave();
+      if (hole.cracks.update(dt) || hole.overFor <= HOLE_STAYS) continue;
+      hole.cracks.dispose();
+      this.holes.delete(id);
+    }
+  }
+  private readonly holes = new Map<string, { at: Vector3; cracks: GroundCracks; age: number; blows: number; overFor: number; through: boolean; out: boolean }>();
+  private heightAt: HeightAt = () => 0;
+
+  update(dt: number, players: Iterable<NetActor>) {
+    const actors = [...players];
     this.time += dt;
+    this.updateHoles(dt, actors);
     for (const [key, pillar] of this.pillars) this.updatePillar(key, pillar, dt);
     for (const dynamite of this.dynamites.values()) {
       dynamite.age += dt;
@@ -338,6 +416,8 @@ export class WorksFx {
   clear() {
     for (const pillar of this.pillars.values()) this.removePillar(pillar);
     for (const dynamite of this.dynamites.values()) this.lift(dynamite);
+    for (const hole of this.holes.values()) hole.cracks.dispose();
+    this.holes.clear();
     this.pillars.clear();
     this.dynamites.clear();
     this.nets.clear();

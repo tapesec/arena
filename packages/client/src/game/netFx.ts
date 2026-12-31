@@ -139,9 +139,10 @@ type HeightAt = (x: number, z: number) => number;
 
 // What it needs of the characters (PlayerVisual): who presses it.
 export interface NetActor {
+  sessionId: string;
   root: TransformNode;
   isAlive: boolean;
-  state: { team: number; owner?: string; classId: string; effects: Iterable<{ kind: string }> };
+  state: { x: number; z: number; team: number; owner?: string; classId: string; castAbility: string; effects: Iterable<{ kind: string }> };
 }
 
 interface Bearer {

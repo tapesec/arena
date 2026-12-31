@@ -351,7 +351,7 @@ classes) : section 2, « Le bon moment ». Règle dans la fiche de la compétenc
 | Lame du Crépuscule | Nuée | Un projectile ou une Charge arrive sur elle, ou une incantation qui la vise se termine | L'auteur saigne une fois (une fois par auteur et par Nuée) |
 | Nécromancien | Effroi | Il coupe une incantation | Recharge 15 → 10 s |
 | Nécromancien | Filet | Dressé pendant une Charge, il l'arrête (concepteur, 2026-12-31 ; un filet déjà là aussi, sans récompense) | Chargeur ralenti de 40 % pendant 2 s |
-| Bâtisseur | Pilier | Dressé à temps, il fait échouer un sort en cachant sa cible, ou arrête une Charge (concepteur, 2026-12-31) | Abattre est rechargé |
+| Bâtisseur | Pilier | Dressé à temps, il fait échouer un sort en cachant sa cible, ou arrête une Charge (concepteur, 2026-12-31) | Tunnel est rechargé (proposé, à la place d'Abattre) |
 | Lame de l'Aube | Estoc | La cible incante, ou vient de frapper ou de lancer un sort | Un Éclat (depuis le 2026-12-25) |
 
 - **On le sent** (refait le 2026-12-29 : une étoile sur le personnage passait inaperçue) : pour celui qui réussit seulement, la case de la compétence s'illumine
@@ -524,8 +524,8 @@ pendue au bout du manche.
 
 | Compétence | Effet | Règles | Recharge |
 |---|---|---|---|
-| **Pilier** | Bloque le passage et la vue | Visé, à 15 m au plus, debout, 2 m de large. Dure 12 s, deux à la fois : un troisième fait disparaître le plus ancien. Gêne aussi ses alliés. (Renforcé par le concepteur le 2026-12-31, Jabal pas assez fort : avant, 10 m et 6 s) | 1 s |
-| **Abattre** | Un pilier tombe sur 6 m : 100 dégâts et stun 3 s | Pilier à 3 m de lui, direction visée. 1 s d'ombre au sol avant la chute, puis le pilier reste 5 s couché : il bloque le passage, plus la vue | 12 s |
+| **Pilier** | Bloque le passage et la vue 2 s, puis tombe sur 6 m : 100 dégâts et stun 3 s | Visé en deux temps : l'endroit, à 15 m au plus, puis le côté où il tombera. Debout 2 s, 2 m de large, puis 1 s d'ombre au sol avant la chute ; il reste 5 s couché et bloque le passage, plus la vue. Deux à la fois. Gêne aussi ses alliés. (Concepteur, 2026-12-31 : Abattre fusionné dans le Pilier ; recharge et portée renforcées le même jour, avant 6 s et 10 m) | 1 s |
+| **Tunnel** | Creuse 1 s à ses pieds, puis ressort où il a visé | De 3 à 15 m (concepteur, 2026-12-31). Passe sous les murs, mais ressort toujours là où l'on peut marcher. Proposé : les coups ne le retardent pas, un contrôle l'arrête, impossible enraciné | 12 s (proposé) |
 | **Pioche lancée** | 120 dégâts et ralentissement 3 s | 15 m. Il ne frappe plus tant qu'elle n'est pas revenue. (Reprendre la base du Lancer d'arme, qui ne va donc plus au Gardien) | 8 s |
 | **Dynamite** | 250 dégâts à 4 m, et fait tomber les piliers proches | Un appui la pose, un second la déclenche. Visible des ennemis. Un pilier tombe à l'opposé de l'explosion (posée à son pied, à l'opposé du Bâtisseur), avec la même ombre et le même stun | 12 s |
 
@@ -540,17 +540,19 @@ pendue au bout du manche.
 
 - **Contrat** : compte les dégâts de toute l'équipe, les siens compris, et tombe d'un coup à la fin ; il s'arrête si la proie meurt.
 - **Bille de verre** et rayons des miroirs partent ensemble, chacun de son point de départ. Un miroir sans ligne de vue ne tire pas.
-- **Pilier couché ou debout** : qui se trouve là où il arrive est poussé dehors, comme avec le Mur de glace. Jamais coincé : si la sortie la plus proche donne contre le décor ou dans un recoin fermé, il sort ailleurs. La dynamite prise dessous roule à côté. Un pilier tombé ne compte plus dans la limite de deux (proposé).
+- **Pilier couché ou debout** : qui se trouve là où il arrive est poussé dehors, comme avec le Mur de glace. Jamais coincé : si la sortie la plus proche donne contre le décor ou dans un recoin fermé, il sort ailleurs. La dynamite prise dessous roule à côté. La limite de deux compte tous les piliers, debout, en chute ou couchés : un couché disparaît d'abord, sinon le plus ancien, et sa chute avec lui.
 - **Golem** : proposé, 1,5 s de ralentissement par coup, un coup toutes les 2 s ; il court à 6 m/s.
 - **Filet** : pousse l'ennemi devant lui sans dégât ; les alliés le traversent (proposé).
 - **Mort du lanceur ou fin de manche** : miroirs, piliers, dynamite et invocations disparaissent.
-- **À surveiller** : la seconde d'ombre d'Abattre (touche-t-on assez ?) ; le ralentissement du Golem, qui doit cesser avant son coup suivant ; le Golem
+- **À surveiller** : la seconde d'ombre du Pilier (touche-t-on assez ?) ; un stun de 3 s par Pilier avec 1 s de recharge (mesures ci-dessous) ; le ralentissement du Golem, qui doit cesser avant son coup suivant ; le Golem
   ne doit coincer personne dans un angle ; Flétrissure brise le root de la Nova de givre d'un allié ; Bâtisseur contre Nécromancien, à mesurer.
+- **Pilier et Tunnel, mesures du 2026-12-31** (Jabal, Prêtre, Arcaniste, bots, 46 à 84 manches chacune, donc à une dizaine de points près), manches gagnées avec une recharge du Pilier
+  de 1 s, puis de 3 s : contre Gardien, Prêtre, Arcaniste 64 et 36 % ; contre Nécromancien, Prêtre, Arcaniste 60 et 40 % ; contre Lame, Prêtre, Arcaniste 20 et 15 %. Avec la limite de deux, 1 s ne fait pas pleuvoir les stuns : le troisième annule le plus ancien.
 - **Construit le 2026-12-30, pas encore sorti** : les règles du Bâtisseur et du Nécromancien sont sur le serveur, avec des bots simples et des tests, mais personne ne peut
   les choisir (`UNRELEASED_CLASSES` dans `skirmish.ts`) tant qu'il manque leurs effets, sons et icônes, sauf en développement. Une Charge s'arrête au premier golem ennemi sur sa route. Un ennemi collé à la Nécromancienne est pris par le Filet.
 - **Choix faits en codant** (les trois premiers validés par le concepteur le 2026-12-30 : chute imparable, troisième pilier, dynamite sur tous les piliers à 4 m ; les autres proposés) : la chute d'un pilier ne s'esquive, ne se bloque et ne se pare pas, on sort de l'ombre. L'explosion de la dynamite est arrêtée
   par une ombrelle tournée vers elle (250 renvoyés) et par un pilier debout, pas par la Garde ; perdue après 15 s, elle se recharge aussi. Pioche lancée : l'ombrelle la
-  pare, la Garde non ; pas d'Abattre avant son retour. Coup du Golem : un coup de mêlée, arrêté par la Garde et l'ombrelle. Le Golem empêche d'avancer mais ne pousse
+  pare, la Garde non . Coup du Golem : un coup de mêlée, arrêté par la Garde et l'ombrelle. Le Golem empêche d'avancer mais ne pousse
   personne, et arrête une Charge dont il n'est pas la cible. Le Golem se lance à 25 m, le Filet se vise ; tous deux sans incantation. Le filet va tout droit, coupe l'incantation de qui il pousse,
   et passe quand quelqu'un est coincé contre un mur. Effroi : magique, le Cri de ralliement en protège ; il fait tomber ombrelle et Rempart.
 - **Nouveau dans le code** : obstacles temporaires qui coupent la vue, charges d'une compétence, corps qui bloquent, obstacle mobile, soin d'une invocation, fuite forcée.
@@ -699,7 +701,7 @@ et Arcaniste gardent pour l'instant le même catalogue dans les deux camps ; la 
 | Lame du Crépuscule | Nuée | Un coup ou un sort tombe sur elle pendant la Nuée et ne la touche pas | Son auteur saigne une fois (une fois par auteur et par Nuée) |
 | Mirage | Passage | Un projectile vole vers elle, ou une Charge la vise | Le projectile se perd ; le miroir venu à sa place éclate (150 dégâts à 4 m), ou à l'arrivée de la Charge |
 | Nightrunner | Décharge | Sa proie sous Contrat incante | Contrat prolongé d'1 s (3 s en plus au total) |
-| Bâtisseur | Pilier | Il coupe la vue entre un ennemi qui incante et sa cible : le sort échoue ; ou, dressé pendant une Charge, il l'arrête | Abattre est rechargé |
+| Bâtisseur | Pilier | Il coupe la vue entre un ennemi qui incante et sa cible : le sort échoue ; ou, dressé pendant une Charge, il l'arrête | Tunnel est rechargé (proposé, à la place d'Abattre) |
 | Nécromancien | Effroi | La cible incante quand il part (l'Effroi coupe l'incantation) | Recharge 15 → 10 s |
 | Nécromancien | Filet | Dressé pendant une Charge, il l'arrête | Le chargeur est ralenti de 40 % pendant 2 s |
 

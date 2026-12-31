@@ -11,7 +11,6 @@ export function syncWalls(state: ArenaState, walls: readonly IceWall[]) {
     const known = state.iceWalls.get(key);
     if (known) {
       if (wall.kind === "net") Object.assign(known, wall.line);
-      if (known.falling !== !!wall.falling) known.falling = !!wall.falling;
       continue;
     }
     const view = new IceWallState();
@@ -24,7 +23,6 @@ export function syncWalls(state: ArenaState, walls: readonly IceWall[]) {
     view.duration = wall.until - wall.raisedAt;
     view.team = wall.team;
     view.owner = wall.casterId;
-    view.falling = !!wall.falling;
     view.pillar = wall.pillarId ?? 0;
     state.iceWalls.set(key, view);
   }

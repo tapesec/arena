@@ -830,6 +830,20 @@
         "ElevenLabs/pilier_tombe_*.wav"
       ]
     },
+    "tunnelCreuse": {
+      "label": "Tunnel du Bâtisseur : cinq coups de pioche en 1 s (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/tunnel_creuse_*.wav"
+      ]
+    },
+    "tunnelSort": {
+      "label": "Tunnel du Bâtisseur : il jaillit du sol (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/tunnel_sort_*.wav"
+      ]
+    },
     "piocheVole": {
       "label": "Pioche lancée du Bâtisseur : en vol (ElevenLabs)",
       "category": "Compétences",

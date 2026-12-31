@@ -126,7 +126,7 @@ export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ran
       else if (effect.type === "boomerang") damage += effect.amount * 1.5;
       else if (effect.type === "dot" || effect.type === "dynamite") damage += effect.amount;
       // (One pillar in two lands on someone.)
-      else if (effect.type === "topple") damage += effect.damage / 2;
+      else if (effect.type === "pillar") damage += effect.damage / 2;
       else if (effect.type === "strikes") damage += effect.amount * effect.count;
       else if (effect.type === "charge" || effect.type === "eruption") damage += effect.damage;
     }

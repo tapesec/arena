@@ -514,7 +514,7 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
   batisseur: {
     idle: "Idle_Loop",
     attacks: ["Sword_Regular_B"],
-    abilities: { pillar: "Sword_GroundPound", topple: "Sword_Heavy_C", thrownPickaxe: "OverhandThrow", dynamite: "OverhandThrow", default: "Yes" },
+    abilities: { pillar: "Sword_GroundPound", tunnel: "", thrownPickaxe: "OverhandThrow", dynamite: "OverhandThrow", default: "Yes" },
   },
   necromancien: {
     idle: "Idle_Loop",

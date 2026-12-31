@@ -11,7 +11,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { Scene } from "@babylonjs/core/scene";
-import { AUTO_SHOT_RELEASE, getAbility, guardConeOf, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { AUTO_SHOT_RELEASE, digs, getAbility, guardConeOf, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import { ElementalModel } from "./elementalModel";
 import { preloadCreature, ToadModel } from "./toadModel";
@@ -142,6 +142,9 @@ const TELEPORT_DISTANCE = 12;
 // jumps by more than this (m) within the window (ms) after the announcement.
 const BLINK_DISTANCE = 1.5;
 const BLINK_WINDOW = 400;
+// The Tunnel: how deep he goes (m), and how long he takes to come out (s).
+const DIG_DEPTH = 2.1;
+const DIG_OUT = 0.16;
 
 // Protective Leap: the defence cone on the ground in front of the Guardian, while it protects (decided 2026-12-19:
 // blue). Its size is the ability's.
@@ -227,6 +230,8 @@ export class PlayerVisual {
   private blinkUntil = 0;
   // Hauteur de la projection en cours (m) : la caméra et les repères au sol la retranchent (voir groundY).
   private liftHeight = 0;
+  // How deep the Builder is in his hole (m).
+  private sunk = 0;
   private liftEnd = 0;
   // Hit flash in progress (see flashHit): start time (-1 when none) and strength (0 to 1).
   private flashAt = -1;
@@ -362,6 +367,14 @@ export class PlayerVisual {
       if (t >= 1) this.liftLeft = 0;
       else this.liftHeight = 4 * this.liftTop * t * (1 - t);
       this.root.position.y += this.liftHeight;
+    }
+    // The Builder digs himself in, then jumps out of the ground at the other end (or back up, if he was stopped).
+    const digging = this.isAlive && digs(this.state.castAbility);
+    if (digging) this.sunk = DIG_DEPTH * Math.min(1, this.state.castElapsed / Math.max(0.1, this.state.castDuration)) ** 2;
+    else if (this.sunk > 0) this.sunk = Math.max(0, this.sunk - (DIG_DEPTH / DIG_OUT) * dt);
+    if (this.sunk > 0) {
+      this.liftHeight -= this.sunk;
+      this.root.position.y -= this.sunk;
     }
 
     // L'équipe est attribuée au lancement de la partie, après l'arrivée du joueur ; celle du joueur local arrive

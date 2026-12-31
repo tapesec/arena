@@ -26,7 +26,7 @@ export const SKIRMISH_CLASSES: ClassId[] = (["gardien", "pretre", "arcaniste", "
 export const CAMP_ABILITIES: Partial<Record<ClassId, Partial<Record<number, string[]>>>> = {
   lame: { 0: ["thrust", "parasol", "sunstroke", "soar"], 1: ["lacerate", "bite", "batSwarm", "bloodMoon"] },
   tireur: { 0: ["glassBead", "standingMirror", "passage", "highNoon"], 1: ["buckshot", "contract", "grapple", "smokeBomb"] },
-  batisseur: { 0: ["pillar", "topple", "thrownPickaxe", "dynamite"] },
+  batisseur: { 0: ["pillar", "tunnel", "thrownPickaxe", "dynamite"] },
   necromancien: { 1: ["net", "golem", "blight", "dread"] },
 };
 

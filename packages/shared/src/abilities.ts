@@ -74,15 +74,17 @@ export type AbilityEffect =
   // A cloud of smoke where the caster stands: nobody aims at an enemy through it, of either team (see smoke.ts).
   | { type: "smoke"; radius: number; duration: number }
   // --- The Builder's kit (Dawn, 2026-12-30): he builds, then he brings it all down ---
-  // Raises a square stone pillar, width meters wide, where he aims, for duration seconds, count standing at once at most
-  // (one more brings the oldest down): nobody walks through it nor sees through it.
-  | { type: "pillar"; reach: WallReach; width: number; duration: number; count: number }
-  // One of his pillars within reach meters falls the way he aims, over length meters, delay seconds later (its shadow
-  // shows where meanwhile): damage and a stun to the enemies under it. It then lies there for lies seconds: nobody walks
-  // through it, everyone sees over it.
-  | { type: "topple"; reach: number; length: number; delay: number; damage: number; stun: number; lies: number }
+  // Raises a square stone pillar, width meters wide, where he aims, count at once at most, standing, falling or lying (one
+  // more takes away one lying, else the oldest): nobody walks through it nor sees through it. It
+  // stands for stands seconds, then falls the way he chose as he set it down, over length meters, delay seconds later (its
+  // shadow shows where meanwhile): damage and a stun to the enemies under it. It then lies there for lies seconds: nobody
+  // walks through it, everyone sees over it.
+  | { type: "pillar"; reach: WallReach; width: number; count: number; stands: number; length: number; delay: number; damage: number; stun: number; lies: number }
+  // Digs under his feet for as long as the cast lasts (nothing but a control or a push stops him, he does not move), then
+  // comes out where he aimed, under any wall (see tunnelExit).
+  | { type: "tunnel"; reach: WallReach }
   // Lays a stick of dynamite where he aims, for duration seconds; used again, the ability sets it off: amount damage within
-  // radius meters, and the pillars this close fall away from it (see topple).
+  // radius meters, and the pillars this close fall away from it, sooner than they would have.
   | { type: "dynamite"; reach: WallReach; radius: number; amount: number; duration: number }
   // --- The Necromancer's kit (Dusk, 2026-12-30): she closes the ways out, then she lets it rot ---
   // Two skeletons rise where she aims, across her aim like an ice wall, a net width meters wide stretched between them, and walk
@@ -256,8 +258,6 @@ export interface AbilityDef {
   preyCooldown?: number;
   // Only with a mirror standing at least (the Mirage).
   needsMirror?: boolean;
-  // Only with one of his own pillars standing beside him (the Builder's Topple).
-  needsPillar?: boolean;
   // The weapon itself is thrown: out of its owner's hands until it is back.
   throwsWeapon?: boolean;
   // Only with a Glint at least (Sunstroke, Daybreak).
@@ -1427,29 +1427,27 @@ const list: AbilityDef[] = [
     id: "pillar",
     name: "Pilier",
     description:
-      "Dresse un pilier de 2 m de large où vous visez, à 15 m au plus, pendant 12 s. Il arrête le passage et la vue, pour tout le monde. Deux à la fois. S'il cache sa cible à un ennemi qui incante, le sort échoue et Abattre est rechargé. De même s'il est dressé pendant une Charge et l'arrête.",
+      "Dresse un pilier de 2 m de large où vous visez, à 15 m au plus, puis choisissez de quel côté il tombera. Il arrête le passage et la vue pendant 2 s, puis s'abat sur 6 m : 1 s d'ombre au sol, 100 dégâts et stun 3 s. Il reste couché 5 s. Deux à la fois. S'il cache sa cible à un ennemi qui incante, ou arrête une Charge, Tunnel est rechargé.",
     castTime: 0,
     nature: "physical",
     range: 0,
     cooldown: 1,
     target: "self",
     aimed: true,
-    effects: [{ type: "pillar", reach: { min: 2, max: 15, usual: 4 }, width: 2, duration: 12, count: 2 }],
+    effects: [{ type: "pillar", reach: { min: 2, max: 15, usual: 4 }, width: 2, count: 2, stands: 2, length: 6, delay: 1, damage: 100, stun: STUN_DURATION, lies: 5 }],
   },
   {
-    id: "topple",
-    name: "Abattre",
+    id: "tunnel",
+    name: "Tunnel",
     description:
-      "Un de vos piliers, à 3 m au plus, tombe sur 6 m du côté où vous visez : 1 s d'ombre au sol, puis 100 dégâts et stun 3 s. Il reste couché 5 s : il arrête le passage, plus la vue.",
-    castTime: 0,
+      "Creuse sous vos pieds pendant 1 s, puis ressort où vous visez, à 15 m au plus, même derrière un mur. Les coups ne vous ralentissent pas ; un contrôle vous arrête. Impossible enraciné.",
+    castTime: 1,
     nature: "physical",
     range: 0,
     cooldown: 12,
     target: "self",
-    weapon: true,
     aimed: true,
-    needsPillar: true,
-    effects: [{ type: "topple", reach: 3, length: 6, delay: 1, damage: 100, stun: STUN_DURATION, lies: 5 }],
+    effects: [{ type: "tunnel", reach: { min: 3, max: 15, usual: 10 } }],
   },
   {
     id: "thrownPickaxe",
@@ -1810,7 +1808,7 @@ export function leavesImage(ability: AbilityDef | undefined): boolean {
 
 // The caster moves with it, and cannot while rooted.
 export function needsFreeFeet(ability: AbilityDef): boolean {
-  return ability.effects.some((effect) => effect.type === "charge" || effect.type === "blink" || effect.type === "ambush" || effect.type === "swapMirror");
+  return ability.effects.some((effect) => effect.type === "charge" || effect.type === "blink" || effect.type === "ambush" || effect.type === "swapMirror" || effect.type === "tunnel");
 }
 
 // Makes its target bleed from the Dusk Blade, or asks that it does (AbilityDef.needsBleed): a bar with the second and
@@ -1842,7 +1840,7 @@ export function placeMirrorOf(ability: AbilityDef | undefined): PlaceMirror | un
 }
 
 type Pillar = Extract<AbilityEffect, { type: "pillar" }>;
-type Topple = Extract<AbilityEffect, { type: "topple" }>;
+type Tunnel = Extract<AbilityEffect, { type: "tunnel" }>;
 type Dynamite = Extract<AbilityEffect, { type: "dynamite" }>;
 type Net = Extract<AbilityEffect, { type: "net" }>;
 
@@ -1850,9 +1848,12 @@ export function pillarOf(ability: AbilityDef | undefined): Pillar | undefined {
   return ability?.effects.find((effect): effect is Pillar => effect.type === "pillar");
 }
 
-export function toppleOf(ability: AbilityDef | undefined): Topple | undefined {
-  return ability?.effects.find((effect): effect is Topple => effect.type === "topple");
+export function tunnelOf(ability: AbilityDef | undefined): Tunnel | undefined {
+  return ability?.effects.find((effect): effect is Tunnel => effect.type === "tunnel");
 }
+
+// This cast is a digging: he neither moves nor is slowed down by blows meanwhile.
+export const digs = (castAbility: string): boolean => !!castAbility && !!tunnelOf(getAbility(castAbility));
 
 export function dynamiteOf(ability: AbilityDef | undefined): Dynamite | undefined {
   return ability?.effects.find((effect): effect is Dynamite => effect.type === "dynamite");
@@ -1862,9 +1863,9 @@ export function netOf(ability: AbilityDef | undefined): Net | undefined {
   return ability?.effects.find((effect): effect is Net => effect.type === "net");
 }
 
-// How far an aimed ability sets down what it brings, if it is aimed at a point (a wall, a mirror, a pillar, a dynamite, a net).
+// How far an aimed ability sets down what it brings, if it is aimed at a point (a wall, a mirror, a pillar, a dynamite, a net, the end of a tunnel).
 export function aimReachOf(ability: AbilityDef | undefined): WallReach | undefined {
-  return (iceWallOf(ability) ?? placeMirrorOf(ability) ?? pillarOf(ability) ?? dynamiteOf(ability) ?? netOf(ability))?.reach;
+  return (iceWallOf(ability) ?? placeMirrorOf(ability) ?? pillarOf(ability) ?? dynamiteOf(ability) ?? netOf(ability) ?? tunnelOf(ability))?.reach;
 }
 
 // Uses of an ability with charges at this moment. readyAt: when one is there to use, which may be past while the others

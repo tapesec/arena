@@ -118,7 +118,10 @@ import {
   netTapped,
   type NetWay,
   pushedByNet,
-  toppleOf,
+  pillarOf,
+  digs,
+  tunnelExit,
+  tunnelOf,
   wallBlocks,
   wallHolds,
   type WallKind,
@@ -215,6 +218,8 @@ export interface IceWall {
   pillarId?: number;
   // A net: the way it walks (radians, like facing), at what speed (m/s), and the width under which it falls (m).
   walk?: { angle: number; speed: number; least: number };
+  // A pillar standing: when it starts to fall, and which way (radians).
+  falls?: { at: number; angle: number };
 }
 
 // Immunité associée à chaque type de contrôle.
@@ -300,7 +305,7 @@ function hasRoom(at: Position, walls: readonly WallLine[]): boolean {
 }
 // One of the dynamite's pillars this close to it (m, from its side) has it at its foot: it then falls away from the Builder.
 const AT_FOOT = 1;
-const PILLAR_FALL = toppleOf(getAbility("topple"))!;
+const PILLAR = pillarOf(getAbility("pillar"))!;
 // Fleeing: how long a way is kept (s), how far it must be clear (m), and what is tried, from straight away from the caster.
 const FLIGHT = { keep: 0.4, clear: 2.5 };
 const FLIGHT_WAYS = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.6, -2.6, Math.PI];
@@ -603,6 +608,7 @@ export class CombatSystem {
     const targetError = this.refusal(caster, ability, targetId);
     if (targetError) return this.sendError(caster, targetError);
     if (!this.netFits(caster, ability, aim)) return this.sendError(caster, "noRoom");
+    if (!this.tunnelLeads(caster, ability, aim)) return this.sendError(caster, "noExit");
     // Ballade rythmée : agir (autre chose que se déplacer) la fait perdre ; couper son chant ne compte pas.
     // Chant de vitesse : lancer ou couper un chant ne compte pas comme une action.
     if (!stopsSong(caster, ability)) this.endBallad(caster);
@@ -643,6 +649,7 @@ export class CombatSystem {
 
   tick(dt: number) {
     this.time += dt;
+    this.topplePillars();
     this.expireWalls();
     if (this.smokes.some((s) => s.until <= this.time)) this.keepSmokes(this.smokes.filter((s) => s.until > this.time));
     if (this.shelters.some((s) => s.until <= this.time)) this.keepShelters(this.shelters.filter((s) => s.until > this.time));
@@ -709,7 +716,8 @@ export class CombatSystem {
     if (player.has("toad") && !player.has("stun")) return this.hopAbout(player, dt);
     if (player.has("entranced")) return this.walkToIdol(player, dt);
     if (player.has("feared") && !player.has("stun") && !player.has("mez") && !player.has("rampart")) return this.runAway(player, dt);
-    if (player.incapacitated) return;
+    // (Digging: he stays there, whatever his keys ask.)
+    if (player.incapacitated || digs(state.castAbility)) return;
 
     // Même calcul que la prédiction du client (voir simulateMovement). Pivoter n'interrompt pas l'incantation.
     const target = state.lock && player.targetId ? this.players.get(player.targetId) : undefined;
@@ -1085,7 +1093,6 @@ export class CombatSystem {
     if (needsFreeFeet(ability) && caster.has("root")) return "rooted";
     if (caster.state.castAbility) return "alreadyCasting";
     if (ability.needsGlint && !caster.has("glint")) return "needGlint";
-    if (ability.needsPillar && !this.pillarBeside(caster)) return "needPillar";
     if (ability.needsMirror && !this.mirrorsOf(caster).length) return "needMirror";
     if (caster.has("silenced") && isMagic(ability)) return "silenced";
     // Before the cooldown: a melee technique still recharging is kept (see useAbility), never while pacified.
@@ -1094,7 +1101,7 @@ export class CombatSystem {
     if (!caster.isReady(ability.id, ignoreGlobal && waits ? caster.globalReadyAt : this.time)) return "cooldown";
     if (waits && !ignoreGlobal) return "cooldown";
     const instant = ability.castTime === 0 || (quickenable(ability) && caster.has("quickened"));
-    if (!instant && caster.isMoving && !ignoreMovement) return "castWhileMoving";
+    if (!instant && caster.isMoving && !ignoreMovement && !digs(ability.id)) return "castWhileMoving";
     return null;
   }
 
@@ -1967,11 +1974,9 @@ export class CombatSystem {
       case "pillar":
         this.raisePillar(caster, effect);
         break;
-      case "topple": {
-        const pillar = this.pillarBeside(caster);
-        if (pillar) this.topplePillar(caster, pillar, caster.aim?.angle ?? caster.state.facing);
+      case "tunnel":
+        this.comeOut(caster, effect);
         break;
-      }
       case "dynamite":
         this.layDynamite(caster, effect);
         break;
@@ -2288,7 +2293,7 @@ export class CombatSystem {
       return;
     }
     // A hit sets the cast back (except under Concentration, or from a dot), and breaks mez, root and toad.
-    if (state.castAbility && !target.castProtected && !dot && !volley?.pushed) {
+    if (state.castAbility && !digs(state.castAbility) && !target.castProtected && !dot && !volley?.pushed) {
       this.pushBack(target);
       if (volley) volley.pushed = true;
     }
@@ -2711,7 +2716,7 @@ export class CombatSystem {
       return { angle: settled.angle, at: { x: caster.state.x + way.x * far, z: caster.state.z + way.z * far } };
     }
     const reach = aimReachOf(ability);
-    return reach ? { angle: settled.angle, at: wallCenter(caster.state, settled, reach, AIM_SLACK) } : settled;
+    return reach ? { ...settled, at: wallCenter(caster.state, settled, reach, AIM_SLACK) } : settled;
   }
 
   private raiseWall(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "iceWall" }>) {
@@ -2728,7 +2733,7 @@ export class CombatSystem {
     this.addWall("rift", line, effect.duration, caster);
   }
 
-  private addWall(kind: WallKind, line: WallLine, duration: number, caster: PlayerRuntime, more: Pick<IceWall, "pillarId" | "walk"> = {}) {
+  private addWall(kind: WallKind, line: WallLine, duration: number, caster: PlayerRuntime, more: Pick<IceWall, "pillarId" | "walk" | "falls"> = {}) {
     const wall: IceWall = { kind, id: ++this.wallSeq, line, raisedAt: this.time, until: this.time + duration, casterId: caster.id, team: caster.state.team, ...more };
     this.iceWalls = [...this.iceWalls, wall];
     this.keepLines();
@@ -2789,26 +2794,32 @@ export class CombatSystem {
 
   private raisePillar(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "pillar" }>) {
     const { at, angle } = this.spotAimed(caster, effect.reach);
-    // One too many: the oldest goes. (Those already falling no longer count.)
-    const standing = this.iceWalls.filter((w) => w.kind === "pillar" && w.casterId === caster.id && !w.falling);
-    const gone = new Set(standing.slice(0, Math.max(0, standing.length - effect.count + 1)));
-    if (gone.size) this.iceWalls = this.iceWalls.filter((w) => !gone.has(w));
-    this.addWall("pillar", iceWallLine(at, angle, { length: effect.width, thickness: effect.width }), effect.duration, caster);
+    // One too many, standing, falling or lying: one lying goes first, else the oldest, its fall with it.
+    const his = (kind: WallKind) => this.iceWalls.filter((w) => w.kind === kind && w.casterId === caster.id);
+    const raised = [...his("fallen"), ...his("pillar")];
+    const gone = new Set(raised.slice(0, Math.max(0, raised.length - effect.count + 1)).map((w) => w.id));
+    if (gone.size) this.iceWalls = this.iceWalls.filter((w) => !gone.has(w.id) && !(w.kind === "shadow" && gone.has(w.pillarId!)));
+    // (Away from him, when he did not say which way.)
+    const falls = { at: this.time + effect.stands, angle: caster.aim?.fall ?? angle };
+    // (It outlives its fall, which takes it away: see fall.)
+    this.addWall("pillar", iceWallLine(at, angle, { length: effect.width, thickness: effect.width }), effect.stands + effect.delay + 1, caster, { falls });
   }
 
-  // The nearest of his pillars he can topple from where he stands (from its side, not its middle).
-  pillarBeside(caster: PlayerRuntime): IceWall | undefined {
-    const gap = (w: IceWall) => distance(caster.state, middleOf(w.line)) - w.line.half;
-    return this.iceWalls.filter((w) => w.kind === "pillar" && w.casterId === caster.id && !w.falling && gap(w) <= PILLAR_FALL.reach).sort((a, b) => gap(a) - gap(b))[0];
+  // Their time standing is over: they start to fall the way he chose.
+  private topplePillars() {
+    for (const pillar of this.iceWalls.filter((w) => w.falls && !w.falling && w.falls.at <= this.time)) {
+      const builder = this.players.get(pillar.casterId);
+      if (builder) this.topplePillar(builder, pillar, pillar.falls!.angle);
+    }
   }
 
   // Its shadow first, then it falls (see expireWalls); it stands until then.
   private topplePillar(caster: PlayerRuntime, pillar: IceWall, angle: number) {
     const foot = middleOf(pillar.line);
-    const line = fallenLine(foot, angle, { width: pillar.line.half * 2, length: PILLAR_FALL.length }, (at) => hasLineOfSight(foot, at));
+    const line = fallenLine(foot, angle, { width: pillar.line.half * 2, length: PILLAR.length }, (at) => hasLineOfSight(foot, at));
     pillar.falling = true;
-    pillar.until = Math.max(pillar.until, this.time + PILLAR_FALL.delay + 1);
-    this.addWall("shadow", line, PILLAR_FALL.delay, caster, { pillarId: pillar.id });
+    pillar.until = Math.max(pillar.until, this.time + PILLAR.delay + 1);
+    this.addWall("shadow", line, PILLAR.delay, caster, { pillarId: pillar.id });
   }
 
   // Like the Pillar of Light, its mark on the ground is what one answers: neither dodged, blocked nor parried.
@@ -2818,15 +2829,15 @@ export class CombatSystem {
     if (!pillar || !caster?.alive) return;
     this.iceWalls = this.iceWalls.filter((w) => w !== pillar && w !== shadow);
     const under = [...this.players.values()].filter((p) => p.alive && this.areEnemies(caster, p) && !untouchable(caster, p) && touchesWall(p.state, shadow.line, PLAYER_RADIUS));
-    this.addWall("fallen", shadow.line, PILLAR_FALL.lies, this.players.get(pillar.casterId) ?? caster, { pillarId: pillar.id });
+    this.addWall("fallen", shadow.line, PILLAR.lies, this.players.get(pillar.casterId) ?? caster, { pillarId: pillar.id });
     for (const enemy of under) {
       enemy.lastEngagedAt = this.time;
-      this.dealDamage(caster, enemy, PILLAR_FALL.damage, "topple");
-      if (enemy.alive) this.applyControl(caster, enemy, "stun", PILLAR_FALL.stun, "topple");
+      this.dealDamage(caster, enemy, PILLAR.damage, "pillar");
+      if (enemy.alive) this.applyControl(caster, enemy, "stun", PILLAR.stun, "pillar");
     }
   }
 
-  // The spell of an enemy failed, its target out of sight: thanks to a pillar raised during its cast? Topple is ready again.
+  // The spell of an enemy failed, its target out of sight: thanks to a pillar raised during its cast? Tunnel is ready again.
   private rewardCover(caster: PlayerRuntime, targetId: string) {
     const target = this.players.get(targetId);
     if (!target || !hasLineOfSight(caster.state, target.state)) return;
@@ -2835,13 +2846,33 @@ export class CombatSystem {
     if (builder) this.rewardPillar(builder, caster, "cast");
   }
 
-  // His pillar broke a cast or a Charge at the right moment: Topple is ready again.
+  // His pillar broke a cast or a Charge at the right moment: Tunnel is ready again.
   private rewardPillar(builder: PlayerRuntime, caught: PlayerRuntime, broken: "cast" | "charge") {
     if (!builder.alive) return;
-    builder.cooldowns.delete("topple");
-    const event: CooldownEvent = { abilityId: "topple", duration: Math.max(0, builder.globalReadyAt - this.time), resync: true };
+    builder.cooldowns.delete("tunnel");
+    const event: CooldownEvent = { abilityId: "tunnel", duration: Math.max(0, builder.globalReadyAt - this.time), resync: true };
     this.out.sendTo(builder.id, "cooldown", event);
     this.emit({ kind: "wellTimed", sourceId: builder.id, targetId: caught.id, abilityId: "pillar", detail: broken });
+  }
+
+  // Aimed there, his tunnel would come out somewhere (else it is refused, and nothing is spent).
+  tunnelLeads(caster: PlayerRuntime, ability: AbilityDef, aim: GroundAim | null): boolean {
+    const tunnel = tunnelOf(ability);
+    return !tunnel || !!this.wayOut(caster, this.settleAim(caster, ability, aim).at!, tunnel.reach.min);
+  }
+
+  // Where his tunnel comes out when he aims there: never where the gates or the pens would push him from.
+  wayOut(caster: PlayerRuntime, aimed: Position, least: number): Position | null {
+    const { confine } = this;
+    return tunnelExit(caster.state, aimed, least, confine && ((at) => confine(caster, at)));
+  }
+
+  // Dug out: he is there at once, out of what stands there.
+  private comeOut(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "tunnel" }>) {
+    const exit = caster.aim?.at && this.wayOut(caster, caster.aim.at, effect.reach.min);
+    if (!exit) return;
+    Object.assign(caster.state, { x: exit.x, z: exit.z, lock: "" });
+    this.leaveWalls(caster);
   }
 
   private keepDynamites(dynamites: Dynamite[]) {

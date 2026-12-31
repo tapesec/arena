@@ -62,6 +62,5 @@ export interface IceWallView {
   kind: string;
   team: number;
   owner?: string;
-  falling?: boolean;
   pillar?: number;
 }

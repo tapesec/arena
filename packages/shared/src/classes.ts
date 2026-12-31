@@ -122,7 +122,7 @@ const list: ClassDef[] = [
     summary: "Dresse des piliers pour couper la route et la vue, puis les fait tomber sur l'ennemi.",
     maxHp: 1350,
     autoAttack: { damage: 100, interval: 2 },
-    abilities: ["pillar", "topple", "thrownPickaxe", "dynamite"],
+    abilities: ["pillar", "tunnel", "thrownPickaxe", "dynamite"],
     passives: [],
   },
   {
