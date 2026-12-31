@@ -12,7 +12,7 @@ import type { Position } from "./movement";
 
 export const SKIRMISH_TEAM_SIZE = 3;
 
-// Classes whose rules are written but that nobody can pick yet, for want of a model, pictures and voices: neither the lobby
+// Classes whose rules are written but that nobody can pick yet, not ready to go online: neither the lobby
 // nor the bots propose them. Take a class out of this list to release it. On the development servers (UNRELEASED=1: see the
 // server's package.json and the client's vite.config.ts), they can be picked to try them.
 declare const process: { env: Record<string, string | undefined> };

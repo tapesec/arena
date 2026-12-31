@@ -117,7 +117,7 @@ describe("Announcers", () => {
       }
     }
     const files = allVoiceFiles();
-    assert.equal(files.length, 1 + 2 * (3 + 2 + 100 + 40));
+    assert.equal(files.length, 1 + 2 * (3 + 2 + 144 + 48));
     // The recordings are out of git: checked where they are (not in the CI).
     const folder = fileURLToPath(new URL("../../public/", import.meta.url));
     if (existsSync(`${folder}voices`)) assert.deepEqual(files.filter((file) => !existsSync(folder + file)), []);

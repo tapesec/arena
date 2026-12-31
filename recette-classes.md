@@ -158,9 +158,10 @@ npx tsx scripts/balance-skirmish-teams.mts gardien,pretre,arcaniste lame,pretre,
   voix) ; `MELEE_CLASSES` dans `meleeFx.ts` et `BotBrain.ts` si elle se bat au contact, sinon `CASTER_CLASSES` (`BotBrain.ts`),
   `BOLT_COLORS` et `STYLES` (`boltFx.ts`) ; `variants` dans `appearances.json` ;
   `icons/classes/` ; `CLASSES` dans `scripts/check-character.mjs`.
-- **Son nom** (`characters.ts`, un par camp ; `CLASS_TITLES_FR` dans `i18n/content.ts` pour « le Gardien ») et **ses phrases** (`game/announcerLines.ts`), dans les deux
+- **Son nom** (`characters.ts`, un par camp, `undefined` dans le camp qui n'a pas la classe ; `CLASS_TITLES_FR` dans `i18n/content.ts` pour « le Gardien ») et **ses phrases** (`game/announcerLines.ts`), dans les deux
   voix : deux façons d'abattre chacun des adversaires, quatre grands moments, et **les phrases des autres quand ils l'abattent**. Mêmes voix, même traitement (`handoff.md`) ;
   sources dans `assets-source/voices/<voix>/`, puis `node scripts/build-voices.mjs`. Le test `commentary.test.ts` dit ce qui manque.
+  Une phrase s'enregistre d'un trait, deux par paire : les composer de morceaux (début, nom, fin) a été essayé et refusé à l'écoute (2026-12-31).
 - Retrouver tous les endroits : `grep -rn '"lame"\|lame:' packages/*/src scripts`.
 
 ## 7 bis. Le Barde, à trancher d'abord avec le concepteur
