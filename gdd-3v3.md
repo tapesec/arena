@@ -524,7 +524,7 @@ pendue au bout du manche.
 
 | Compétence | Effet | Règles | Recharge |
 |---|---|---|---|
-| **Pilier** | Bloque le passage et la vue | Visé, à 10 m au plus, debout, 2 m de large. Dure 12 s, deux à la fois. Gêne aussi ses alliés | 6 s |
+| **Pilier** | Bloque le passage et la vue | Visé, à 15 m au plus, debout, 2 m de large. Dure 12 s, deux à la fois : un troisième fait disparaître le plus ancien. Gêne aussi ses alliés. (Renforcé par le concepteur le 2026-12-31, Jabal pas assez fort : avant, 10 m et 6 s) | 1 s |
 | **Abattre** | Un pilier tombe sur 6 m : 100 dégâts et stun 3 s | Pilier à 3 m de lui, direction visée. 1 s d'ombre au sol avant la chute, puis le pilier reste 5 s couché : il bloque le passage, plus la vue | 12 s |
 | **Pioche lancée** | 120 dégâts et ralentissement 3 s | 15 m. Il ne frappe plus tant qu'elle n'est pas revenue. (Reprendre la base du Lancer d'arme, qui ne va donc plus au Gardien) | 8 s |
 | **Dynamite** | 250 dégâts à 4 m, et fait tomber les piliers proches | Un appui la pose, un second la déclenche. Visible des ennemis. Un pilier tombe à l'opposé de l'explosion (posée à son pied, à l'opposé du Bâtisseur), avec la même ombre et le même stun | 12 s |

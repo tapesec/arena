@@ -1427,14 +1427,14 @@ const list: AbilityDef[] = [
     id: "pillar",
     name: "Pilier",
     description:
-      "Dresse un pilier de 2 m de large où vous visez, à 10 m au plus, pendant 12 s. Il arrête le passage et la vue, pour tout le monde. Deux à la fois. S'il cache sa cible à un ennemi qui incante, le sort échoue et Abattre est rechargé. De même s'il est dressé pendant une Charge et l'arrête.",
+      "Dresse un pilier de 2 m de large où vous visez, à 15 m au plus, pendant 12 s. Il arrête le passage et la vue, pour tout le monde. Deux à la fois. S'il cache sa cible à un ennemi qui incante, le sort échoue et Abattre est rechargé. De même s'il est dressé pendant une Charge et l'arrête.",
     castTime: 0,
     nature: "physical",
     range: 0,
-    cooldown: 6,
+    cooldown: 1,
     target: "self",
     aimed: true,
-    effects: [{ type: "pillar", reach: { min: 2, max: 10, usual: 4 }, width: 2, duration: 12, count: 2 }],
+    effects: [{ type: "pillar", reach: { min: 2, max: 15, usual: 4 }, width: 2, duration: 12, count: 2 }],
   },
   {
     id: "topple",
