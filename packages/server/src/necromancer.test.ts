@@ -4,7 +4,7 @@ import { CLASSES, NO_INPUT, getAbility, isSkirmishClass, skirmishClass, testAren
 import { CombatSystem } from "./CombatSystem";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { Pathfinder } from "./bots/Pathfinder";
-import { createSkirmishBrain } from "./bots/skirmishBots";
+import { NET_BARRIER, createSkirmishBrain, wallAgainstCharge } from "./bots/skirmishBots";
 import { Summons } from "./combat/Summons";
 import { addEffect } from "./combat/effectStore";
 import { PlayerState } from "./state";
@@ -103,6 +103,38 @@ describe("the Necromancer", () => {
     assert.ok(!knight.charge && !necromancer.has("stun"));
     assert.deepEqual(timed(), [["n", "k", "net", "charge"]]);
     assert.ok(knight.has("snare"));
+  });
+
+  it("the bots know where to raise it against a Charge on her or on an ally, and when it is too late", () => {
+    place(foe, 12, 0);
+    for (const [on, x] of [["her", 0], ["an ally", 3]] as const) {
+      world = new World();
+      const her = world.spawn("n", "necromancien", 1, 0, 0);
+      const target = x ? world.spawn("a", "arcaniste", 1, x, 0) : her;
+      const knight = world.spawn("k", "gardien", 0, x, 16, Math.PI);
+      world.use(knight, "charge", target);
+      world.run(0.15);
+      const at = wallAgainstCharge(her.state, knight, target.state, NET_BARRIER);
+      assert.ok(at, on);
+      world.use(her, "net", undefined, { angle: Math.atan2(at.x - her.state.x, at.z - her.state.z), at });
+      world.run(1.2);
+      assert.ok(!target.has("stun"), on);
+      assert.equal(world.events.filter((e) => e.kind === "wellTimed" && e.abilityId === "net").length, 1, on);
+    }
+    const knight = world.spawn("k2", "gardien", 0, 0, 16, Math.PI);
+    const her = world.spawn("n2", "necromancien", 1, 0, 0);
+    world.use(knight, "charge", her);
+    world.run(0.75);
+    assert.equal(wallAgainstCharge(her.state, knight, her.state, NET_BARRIER), undefined);
+    // Nor behind a charger who runs away from her: it would walk along with him.
+    world = new World();
+    const behind = world.spawn("n", "necromancien", 1, 0, 0);
+    const ally = world.spawn("a", "arcaniste", 1, 0, 11);
+    const runner = world.spawn("k", "gardien", 0, 0, 1);
+    world.use(runner, "charge", ally);
+    world.run(0.15);
+    assert.ok(runner.charge);
+    assert.equal(wallAgainstCharge(behind.state, runner, ally.state, NET_BARRIER), undefined);
   });
 
   it("gets nothing more for a net that already stood when the Charge began", () => {

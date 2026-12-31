@@ -19,7 +19,7 @@ import type { TeamReading } from "./skirmishReading";
 // multiplies the time between its decisions; reflexes is the chance its urgent decisions still go through when it
 // hesitates; focus is how often it strikes the team's target rather than the nearest enemy; care weighs its notes for
 // saving an ally; misjudge (0 to 1) is how badly it carries out a decision: scores shuffled (up to 25 points), Ice
-// Wall aimed off (up to 30 degrees), Frost Nova and Holy Shockwave thrown from too far (up to 1.6 times their reach), a
+// Wall, Pillar and Net against a Charge aimed off (up to 30 degrees), Frost Nova and Holy Shockwave thrown from too far (up to 1.6 times their reach), a
 // dying ally seen as urgent later, Charge distances misread (a bias per enemy and per round) and Charge sometimes on
 // another enemy, Light Step sometimes taken without turning away from the melee.
 export interface SkirmishBotLevel {
@@ -171,6 +171,7 @@ const DODGE_WITHIN = 1.1;
 const NOVA_DELAY = getAbility("frostNova")?.release ?? 0;
 const WALL_DELAY = getAbility("iceWall")?.release ?? 0;
 const WALL_AHEAD = 2.6;
+const ICE_BARRIER: Barrier = { reach: ICE_WALL.reach, length: ICE_WALL.length, thickness: ICE_WALL.thickness, delay: WALL_DELAY, speed: 0 };
 // Mirror Image: left when a melee enemy after the Arcanist is this close (m); it goes back once one is at hand (m) and
 // the image is this far from all of them (m).
 const IMAGE_CHASED = 9;
@@ -200,17 +201,35 @@ export function chargeAhead(charger: PlayerRuntime, target: Position, delay: num
   return { at: { x: x + (target.x - x) * share, z: z + (target.z - z) * share }, arrived: run >= gap - CHARGE_STOP_DISTANCE };
 }
 
-// Where to raise the Ice Wall against a Charge: just ahead of its target, if it still comes in time and really cuts the
-// way; undefined otherwise.
-export function wallAgainstCharge(from: Position, charger: PlayerRuntime, target: Position): Position | undefined {
-  const { at: spot, arrived } = chargeAhead(charger, target, WALL_DELAY + 0.05);
+// What stops a Charge when raised across it: where it can be raised, its size, how soon it comes (s), and the speed at
+// which it then walks away from whoever raised it (m/s).
+interface Barrier {
+  reach: { min: number; max: number };
+  length: number;
+  thickness: number;
+  delay: number;
+  speed: number;
+}
+
+// Where to raise it (the Ice Wall by default) against a Charge: just ahead of its target, if it still comes in time and
+// really cuts the way; undefined otherwise.
+export function wallAgainstCharge(from: Position, charger: PlayerRuntime, target: Position, barrier: Barrier = ICE_BARRIER): Position | undefined {
+  const { at: spot, arrived } = chargeAhead(charger, target, barrier.delay + 0.05);
   const gap = distance(spot, target);
   if (arrived || gap < WALL_AHEAD + 1.5) return undefined;
   const at = { x: target.x + ((spot.x - target.x) / gap) * WALL_AHEAD, z: target.z + ((spot.z - target.z) / gap) * WALL_AHEAD };
   const reach = distance(from, at);
-  if (reach < ICE_WALL.reach.min || reach > ICE_WALL.reach.max) return undefined;
-  const line = iceWallLine(at, Math.atan2(at.x - from.x, at.z - from.z), ICE_WALL);
-  return wallBlocks(spot, target, line, PLAYER_RADIUS) ? at : undefined;
+  if (reach < barrier.reach.min || reach > barrier.reach.max) return undefined;
+  const angle = Math.atan2(at.x - from.x, at.z - from.z);
+  const cuts = (walked: number) => wallBlocks(spot, target, iceWallLine({ x: at.x + Math.sin(angle) * walked, z: at.z + Math.cos(angle) * walked }, angle, barrier), PLAYER_RADIUS);
+  if (!cuts(0)) return undefined;
+  if (!barrier.speed) return at;
+  // A net that walks the way of the Charge reaches the target before it stops anyone; one that walks to meet it must still be
+  // across the way when the charger comes.
+  if ((target.x - spot.x) * Math.sin(angle) + (target.z - spot.z) * Math.cos(angle) >= 0) return undefined;
+  let left = 0;
+  while (left < 1.5 && !chargeAhead(charger, at, barrier.delay + 0.05 + left).arrived) left += 0.1;
+  return cuts(barrier.speed * left) ? at : undefined;
 }
 
 // An Ice Wall raised by an Arcanist at `from` across the way from a melee enemy to the ally it runs at (the Arcanist
@@ -315,6 +334,33 @@ export abstract class SkirmishBot extends BotBrain {
       this.seized.set(key, drawn);
     }
     return drawn;
+  }
+
+  // The enemies charging one of its team (itself included), and at whom.
+  protected charging(enemies: PlayerRuntime[]) {
+    return enemies.flatMap((enemy) => {
+      const goal = this.player_(enemy.charge?.targetId);
+      return goal ? [{ enemy, goal, moment: enemy.charge!.startedAt }] : [];
+    });
+  }
+
+  // Where to raise this ability across a Charge it seizes, if it is ready.
+  protected acrossCharge(abilityId: string, enemies: PlayerRuntime[], barrier: Barrier): Position | undefined {
+    if (!this.has(abilityId) || !this.isReady(abilityId)) return undefined;
+    for (const { enemy, goal, moment } of this.charging(enemies)) {
+      const at = this.seizes(abilityId, enemy, moment) ? wallAgainstCharge(this.self.state, enemy, goal.state, barrier) : undefined;
+      // (A net needs room to walk.)
+      if (at && this.combat.netFits(this.self, getAbility(abilityId)!, this.aimAt(at))) return at;
+    }
+    return undefined;
+  }
+
+  // A wall, a pillar or a net raised there; a clumsy bot aims off.
+  protected raise(abilityId: string, at: Position): boolean {
+    const { x, z } = this.self.state;
+    const angle = Math.atan2(at.x - x, at.z - z) + (Math.random() * 2 - 1) * WALL_AIM_ERROR * Math.max(0, this.level.misjudge);
+    const d = Math.hypot(at.x - x, at.z - z);
+    return this.tryUse(abilityId, undefined, { angle, at: { x: x + Math.sin(angle) * d, z: z + Math.cos(angle) * d } });
   }
 
   protected think() {
@@ -860,19 +906,11 @@ class SkirmishArcaniste extends SkirmishBot {
     const wall = this.has("iceWall") && this.isReady("iceWall") ? this.wallAcross(enemies, danger) : undefined;
     // A Charge under way: stopped by the Nova if it passes within its reach as the roots come, or by a wall ahead of
     // its target.
-    const charging = enemies.flatMap((enemy) => {
-      const goal = this.player_(enemy.charge?.targetId);
-      return goal ? [{ enemy, goal, moment: enemy.charge!.startedAt }] : [];
-    });
-    const novaCharge = canNova && charging.some(({ enemy, goal, moment }) => {
+    const novaCharge = canNova && this.charging(enemies).some(({ enemy, goal, moment }) => {
       const { at, arrived } = chargeAhead(enemy, goal.state, NOVA_DELAY + 0.05);
       return !arrived && rootable(enemy) && this.distanceTo(at) <= NOVA_RADIUS && this.seizes("frostNova", enemy, moment);
     });
-    const walls = this.has("iceWall") && this.isReady("iceWall") ? charging : [];
-    const wallCharge = walls
-      .filter(({ enemy, moment }) => this.seizes("iceWall", enemy, moment))
-      .map(({ enemy, goal }) => wallAgainstCharge(self.state, enemy, goal.state))
-      .find((at) => !!at);
+    const wallCharge = this.acrossCharge("iceWall", enemies, ICE_BARRIER);
     const closest = this.nearest(enemies);
     const stray = this.strayed();
     const chasers = melee.filter((e) => e.targetId === self.id && !e.immobilized);
@@ -955,10 +993,7 @@ class SkirmishArcaniste extends SkirmishBot {
 
   // Raises it there, a clumsy Arcanist off to a side.
   private raiseWall(at: Position): boolean {
-    const { x, z } = this.self.state;
-    const angle = Math.atan2(at.x - x, at.z - z) + (Math.random() * 2 - 1) * WALL_AIM_ERROR * Math.max(0, this.level.misjudge);
-    const d = Math.hypot(at.x - x, at.z - z);
-    return this.tryUse("iceWall", undefined, { angle, at: { x: x + Math.sin(angle) * d, z: z + Math.cos(angle) * d } });
+    return this.raise("iceWall", at);
   }
 }
 
@@ -1494,6 +1529,7 @@ class SkirmishNightrunner extends SkirmishBot {
 // tuned once he is played. ---
 
 const PILLAR = pillarOf(getAbility("pillar"))!;
+export const PILLAR_BARRIER: Barrier = { reach: PILLAR.reach, length: PILLAR.width, thickness: PILLAR.width, delay: 0, speed: 0 };
 const FALL = toppleOf(getAbility("topple"))!;
 const DYNAMITE = dynamiteOf(getAbility("dynamite"))!;
 const PICKAXE_REACH = getAbility("thrownPickaxe")?.range ?? 15;
@@ -1521,6 +1557,7 @@ class SkirmishBatisseur extends SkirmishBot {
     const canRaise = this.has("pillar") && this.isReady("pillar");
     const canTopple = this.has("topple") && this.isReady("topple") && !self.has("weaponAway") && !self.has("disarmed");
     const cover = canRaise ? this.coverFrom(enemies) : undefined;
+    const parry = canRaise ? this.acrossCharge("pillar", enemies, PILLAR_BARRIER) : undefined;
     // Whom the pillar beside him would reach.
     const pillar = canTopple ? this.combat.pillarBeside(self) : undefined;
     const foot = pillar && { x: (pillar.line.x1 + pillar.line.x2) / 2, z: (pillar.line.z1 + pillar.line.z2) / 2 };
@@ -1532,6 +1569,7 @@ class SkirmishBatisseur extends SkirmishBot {
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        parry && { name: "arrête une Charge d'un pilier", score: 94, urgent: true, act: () => this.raise("pillar", parry) },
         cover && { name: "cache un allié derrière un pilier", score: 93, urgent: true, act: () => this.tryUse("pillar", undefined, aimFrom(self.state, cover)) },
         weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
         blown.length > 0 && { name: "fait sauter sa dynamite", score: 90 + blown.length, act: () => this.tryUse("dynamite") },
@@ -1579,6 +1617,7 @@ const BLIGHT_REACH = (getAbility("blight")?.range ?? 25) - 1;
 const DREAD = getAbility("dread")!;
 const NET_REACH = { min: 2, max: 12 };
 const NET = netOf(getAbility("net"))!;
+export const NET_BARRIER: Barrier = { reach: NET.reach, length: NET.width, thickness: 0.2, delay: 0, speed: NET.speed };
 const NECROMANCER_DANGER = 5;
 const NECROMANCER_DISTANCE = 12;
 
@@ -1618,12 +1657,14 @@ class SkirmishNecromancien extends SkirmishBot {
     const attacker = frightens && danger ? this.nearest(attackers.filter(scared)) : undefined;
     const comer = frightens ? this.nearest(melee.filter((e) => scared(e) && e.targetId === self.id && this.distanceTo(e) > NECROMANCER_DANGER)) : undefined;
     const swept = this.has("net") && this.isReady("net") ? this.nearest(melee.filter((e) => this.distanceTo(e) >= NET_REACH.min && this.distanceTo(e) <= NET_REACH.max && this.sees(e) && this.combat.netFits(self, getAbility("net")!, this.netAim(e)))) : undefined;
+    const parry = this.acrossCharge("net", enemies, NET_BARRIER);
     // Who does not rot yet, the team's target first. (She stands still to cast it: much less worth it with a blade on her.)
     const fresh = (e: PlayerRuntime) => !e.has("blighted") && this.distanceTo(e) <= BLIGHT_REACH && this.sees(e);
     const rots = this.has("blight") && this.isReady("blight") ? (target && fresh(target) ? target : this.nearest(enemies.filter(fresh))) : undefined;
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        parry && { name: "arrête une Charge d'un filet", score: 91, urgent: true, act: () => this.raise("net", parry) },
         caster && { name: "effraie qui incante", score: 84, urgent: true, act: () => this.cast("dread", caster) },
         swept && { name: "repousse la mêlée d'un filet", score: 62 + 8 * threats.length + 15 * (1 - this.hpRatio(self)), urgent: threats.length > 0, act: () => this.sweep(swept) },
         attacker && danger && { name: "effraie qui tue un allié", score: 52 + 34 * danger.urgency, act: () => this.cast("dread", attacker) },

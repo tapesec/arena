@@ -77,6 +77,22 @@ describe("Announcers", () => {
     assert.deepEqual(said, ["Charge-Breaker", "Kasa-cuts-Gloam-down-to-size", "Kasa-cuts-Lull-down-to-size"]);
   });
 
+  it("nor the last of two that fall together around a word, long as the first line is", async () => {
+    const lengths = [1.4, 3.4, 2];
+    const said: string[] = [];
+    const commentary = new Commentary((file) => Promise.resolve(lengths[said.push(file.split("/")[2]) - 1] ?? 2), () => 0);
+    for (let i = 0; i < 90; i++) {
+      const now = i / 10;
+      if (i === 0) commentary.kill(kill(), now);
+      if (i === 2) commentary.word("charge", now);
+      if (i === 6) commentary.kill(kill({ victimClass: "pretre" }), now);
+      commentary.update(now);
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+    assert.deepEqual(said, ["Charge-Breaker.m4a", "Kasa-cuts-Gloam-down-to-size.m4a", "Kasa-cuts-Lull-down-to-size.m4a"]);
+  });
+
   it("a line that could not play leaves the floor", async () => {
     const { commentary, said } = open(null);
     commentary.welcome(0);

@@ -4,7 +4,7 @@ import { CLASSES, NO_INPUT, PLAYER_RADIUS, SKIRMISH_MAP, distance, touchesWall, 
 import { CombatSystem, type Dynamite } from "./CombatSystem";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { Pathfinder } from "./bots/Pathfinder";
-import { createSkirmishBrain } from "./bots/skirmishBots";
+import { PILLAR_BARRIER, createSkirmishBrain, wallAgainstCharge } from "./bots/skirmishBots";
 import { Summons } from "./combat/Summons";
 import { addEffect } from "./combat/effectStore";
 import { syncWalls } from "./combat/walls";
@@ -207,6 +207,19 @@ describe("the Builder", () => {
       knight.state.hp = 0;
       world.run(13);
     }
+  });
+
+  it("the bots know where to raise it against a Charge", () => {
+    place(foe, 12, 0);
+    const knight = world.spawn("k", "gardien", 1, 0, 14, Math.PI);
+    world.use(knight, "charge", builder);
+    world.run(0.15);
+    const at = wallAgainstCharge(builder.state, knight, builder.state, PILLAR_BARRIER);
+    assert.ok(at);
+    world.use(builder, "pillar", undefined, { angle: Math.atan2(at.x - builder.state.x, at.z - builder.state.z), at });
+    world.run(1);
+    assert.ok(!builder.has("stun"));
+    assert.equal(world.events.filter((e) => e.kind === "wellTimed" && e.detail === "charge").length, 1);
   });
 
   it("gets nothing for a pillar that already stood when the cast began", () => {

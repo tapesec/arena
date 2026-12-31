@@ -371,7 +371,8 @@ classes) : section 2, « Le bon moment ». Règle dans la fiche de la compétenc
   1,2 s à 30 m. Un Mur de glace l'arrête dès qu'elle le touche (elle glissait le long avant).
 - **Boule de feu et boules des élémentaires** : leur effet vient à l'arrivée, à 30 m/s comme le trait de base (`bolt` dans la fiche). Perdues si le lanceur meurt,
   si la vue est coupée ou si la cible est intouchable à l'arrivée. Pas comptés comme évités par la Nuée : les éclairs du Châtiment déjà lancé et les zones.
-- **Bots** : devant un bon moment, six chances sur dix au mieux, presque nulle au plus bas niveau (`SEIZE`, tirée une fois par incantation ou par Charge). Ils le réussissent
+- **Bots** : devant un bon moment, six chances sur dix au mieux, presque nulle au plus bas niveau (`SEIZE`, tirée une fois par incantation ou par Charge). Depuis le 2026-12-31, Tolla et Jabal arrêtent aussi les Charges, du Filet et du Pilier, visée plus ou moins juste selon le niveau :
+  sur 36 à 123 Charges par mesure, arrêtées par le Pilier 40 % au mieux, 21 % au niveau 0,7, 6 % au niveau 0,3 ; par le Filet 13 %, 13 % et 3 %. Ils le réussissent
   aussi par hasard : par manche, 1,3 à 2,5 Coups de bouclier, 0,3 à 0,5 Mur, 0,6 Nuée ; presque jamais l'Onde ni la Nova.
 - **Équilibre entre bots** (part des manches du Crépuscule, environ 400 manches par mesure, avant → après) : équipes identiques avec Gardien 53 → 47 % ; Lame du Crépuscule contre Gardien
   47 → 53 % ; Gardien contre Lame de l'Aube 49 → 50 %. Dans la marge de hasard (5 points). L'Arcaniste fait 15 à 30 % de dégâts en moins contre une équipe avec Gardien.

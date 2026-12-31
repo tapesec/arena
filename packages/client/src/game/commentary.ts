@@ -31,6 +31,8 @@ export class Commentary {
   private held: Pending | null = null;
   // The line being said is a word.
   private wording = false;
+  // When the last word was said: the time it took does not make a death older (see age).
+  private lastWord = { from: -Infinity, until: -Infinity };
   private busyUntil = -Infinity;
   private said = 0;
   // The end of the match, to be told once the last death has been: the winning camp, and what follows the words.
@@ -68,7 +70,7 @@ export class Commentary {
       this.held = this.pending;
       this.pending = null;
     }
-    if (next && (!this.pending || next.rank >= this.pending.rank || now - this.pending.at > STALE)) this.pending = next;
+    if (next && (!this.pending || next.rank >= this.pending.rank || this.age(this.pending, now) > STALE)) this.pending = next;
   }
 
   // The match is over: the camp that wins it is named after the line of the last death, then the rest follows (`then`,
@@ -105,7 +107,12 @@ export class Commentary {
     if (!next || now < next.at + GATHER || now < this.busyUntil) return;
     if (next === this.held) this.held = null;
     else this.pending = null;
-    if (now - next.at <= STALE) this.start(this.voiced(next.line), now);
+    if (this.age(next, now) <= STALE) this.start(this.voiced(next.line), now);
+  }
+
+  // How long a death has waited (s), but for a word.
+  private age({ at }: Pending, now: number): number {
+    return now - at - Math.max(0, this.lastWord.until - Math.max(at, this.lastWord.from));
   }
 
   private lineOf(event: KillEvent, victim: string | undefined, now: number): Pending | null {
@@ -131,7 +138,9 @@ export class Commentary {
     this.wording = word;
     this.busyUntil = now + STARTING;
     void this.say(file, word).then((seconds) => {
-      if (turn === this.said) this.busyUntil = now + (seconds ?? 0);
+      if (turn !== this.said) return;
+      this.busyUntil = now + (seconds ?? 0);
+      if (word) this.lastWord = { from: now, until: this.busyUntil };
     });
   }
 }
