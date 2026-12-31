@@ -1,9 +1,11 @@
-# Passation — état au 2026-12-30
+# Passation — état au 2026-12-31
 
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
 
-> **Où on en est : le Tireur est terminé pour le moment** (point 3 ci-dessous), sur la branche `ability-choice`, poussée ; ses fichiers sont publiés, la classe pas encore en ligne (PR 128 en brouillon). **En cours : le Bâtisseur et le Nécromancien** (point 4), jouables en développement.
+> **Où on en est** : à la demande du concepteur (2026-12-31, avant un voyage), tous les assets sont publiés et sauvegardés, et la PR 128 (branche `ability-choice`) est à fusionner dès que la CI est verte : cela met en ligne le choix des compétences et le Tireur. **Le Bâtisseur (Jabal) et le Nécromancien (Tolla) restent masqués en production** (`UNRELEASED_CLASSES`, `skirmish.ts`), jouables avec `npm run dev`.
+>
+> **À la reprise** : vérifier que la PR est bien fusionnée et le déploiement passé ; faire essayer par le concepteur le Pilier en deux temps et le Tunnel (dont un vrai téléphone, et leurs sons) ; chercher pourquoi la Lame du Crépuscule écrase Jabal entre bots ; puis, avec son accord, sortir les deux classes en vidant `UNRELEASED_CLASSES` (`recette-classes.md`). Partir d'une nouvelle branche depuis `main`.
 
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)
 
@@ -13,7 +15,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
 
 1. **Le bon moment : FAIT**, en ligne depuis le 2026-12-29 (PR 126 et 127), avec les noms des personnages, les deux commentateurs, l'ouverture et la fin du match, les musiques et
    le film d'accueil. Règles et chiffres : `gdd-3v3.md`, section 1. Références pour y revenir : « Voix, musiques et bande-annonce », plus bas.
-2. **FAIT, pas en ligne : nouvelles compétences des classes actuelles**, branche `ability-choice` (poussée, PR 128 en brouillon). Règles et chiffres : `gdd-3v3.md`, section 2.
+2. **FAIT, en ligne avec la PR 128 : nouvelles compétences des classes actuelles**, branche `ability-choice` (poussée, PR 128 en brouillon). Règles et chiffres : `gdd-3v3.md`, section 2.
    - **Étape 1, écrite** : choix de la barre au salon (maquette B, validée) et sept compétences déjà codées au catalogue (Riposte, Coup de bélier, Bouclier divin,
      Colonne de lumière, Appel de la foi, Renouveau, Trait de givre). Essayé dans Chrome sans fenêtre (ordinateur et format téléphone), jamais sur un vrai téléphone.
    - **Retours du concepteur après essai (2026-12-29), faits, à essayer** : Coup de bélier à 13 m (8 avant) et bras qui battent l'air en vol (`fallGesture.ts`) ; Riposte allumée ou grisée ;
@@ -43,7 +45,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
      Ne pas lancer `build-sounds.mjs --tuned` en même temps que les tests du client (faux échec). Films (`film-ability.mts`) : deux à la fois au plus.
    - **Sons des gestes du salon : essayés et refusés en bloc** (concepteur, 2026-12-30 ; quinze bruitages ElevenLabs, un jeu par geste). Le salon reste sans son de geste ; ne pas les remettre, repartir de ce qu'il a en tête.
      Le branchement (sons calés sur le geste) se retrouve dans le commit `93ffd6d2`, annulé.
-   - **Branche poussée, PR ouverte, à NE PAS fusionner maintenant** (concepteur, 2026-12-30) : la fusion met en ligne ; il veut d'abord les trois nouveaux personnages (Tireur, Bâtisseur, Nécromancien) et d'autres améliorations.
+   - **PR 128 : fusion demandée par le concepteur le 2026-12-31**, CI verte (il la retenait depuis le 2026-12-30).
    - **Assets publiés le 2026-12-30** (CDN de production, manifeste commité ; de nouveau le soir avec tout le Tireur, 691 fichiers) et sauvegardés avec leurs sources dans le bucket de développement (`assets:push`). À refaire après tout nouveau modèle, son ou icône.
    - Sons : `build-sounds.mjs --only=<groupe>` fabrique un groupe seul, `--tuned` les sons des compétences. Un son qui n'est ni dans un groupe ni réglé s'ajoute à `soundCatalog.json`, avec sa copie dans `public/dev-sounds` pour le jeu en développement.
    - Reste ouvert : vrai téléphone jamais essayé ; la page de réglage des animations ne montre pas le swing.
@@ -88,7 +90,7 @@ chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tran
    - **Reste** : écoute des sons par le concepteur (mesurés, jamais écoutés), barres des bots, équilibrage de Jabal (Pilier renforcé par le concepteur le 2026-12-31 : 1 s de recharge, 15 m ; bots ensuite : 64 manches sur 92 contre le Gardien, 58 sur 96 contre Tolla, 12 sur 76 contre la Lame du Crépuscule, cause pas trouvée ; la Lame de l'Aube y perd aussi, 14 sur 56). Fait le 2026-12-31, à essayer par le concepteur : au téléphone, un simple appui pose le Filet devant elle si un ennemi est au contact (`netTapped`) ; les bots contournent le Filet (`outOfNet`, `BotBrain.roundNets`, selon leur niveau : poussés de 5 m par filet au lieu de 11).
    - **Pilier et Tunnel (demande du concepteur, 2026-12-31), codés, à essayer par lui** : Abattre n'existe plus ; le Pilier se vise en deux temps (l'endroit, puis le côté de la chute ; au téléphone, deux glissers, le second dans les 5 s, ou un simple appui) et tombe seul au bout de 2 s ; Tunnel prend la place libre (`tunnelExit`, `shared/src/tunnel.ts`).
      Règles, ce qui est proposé et mesures : `gdd-3v3.md`. Relu par un agent, corrigé, corrections relues. La recharge de 1 s tient (66 % contre le Gardien, 53 % contre Tolla, 12 % contre la Lame du Crépuscule). Validé par le concepteur : Tunnel à 12 s, ses règles d'interruption ; un pilier dressé au bon moment ne compte pas dans la limite de deux (`extra`), donc trois à la fois. Sons du Tunnel mesurés, jamais écoutés ; icône faite.
-     **Ne rien publier ni pousser pour l'instant** (concepteur, 2026-12-30). Modèles, images, sons et voix **pas publiés** (`deploy-assets`) : le test « Manifeste des assets » échoue jusque-là. Publier avant la sortie ferait télécharger à tous les joueurs les sons des deux classes (650 Ko) : publier au moment de la sortie.
+     Modèles, images, sons et voix des deux classes **publiés et sauvegardés le 2026-12-31** (`deploy-assets`, `assets:push`), à la demande du concepteur, avant leur sortie.
 
 Ordre validé par le concepteur. Images des quatre personnages : possibles pendant le lot 2, choix sur image par le concepteur. À prévoir : changement de camp avec une
 classe exclusive, salon à six classes par camp, crédits Tripo pour quatre personnages. Tailleur de nuit (fils entre personnages) :
