@@ -10,6 +10,7 @@ import type { BoltFx } from "./boltFx";
 import type { CharacterInstance } from "./characterAssets";
 import { BILLOWS, BILLOW_GLSL } from "./billows";
 import { BODY_CENTER } from "./codeVisuals";
+import { feetOf, footfall, type Foot } from "./footfall";
 import { GroundCracks } from "./groundCracks";
 import { FLAME, GLOW, SPARK } from "./soulSprites";
 import { Spectre, SpectreLayer } from "./spectreFx";
@@ -24,7 +25,7 @@ import { SpriteLayer } from "./spriteLayer";
 //   long as it rots, closing in at each bite; a stench rises from it, and the ground withers where it walks;
 // - Dread: two spectres come out of her book as her bell tolls, then rush at the target and whirl round it, shrieking, for as long
 //   as it flees (spectreFx.ts);
-// - Golem: the ground splits, bones fly, and it climbs out; dead, it falls to pieces;
+// - Golem: the ground splits, bones fly, and it climbs out; its steps are those of a colossus (heard, not seen); dead, it falls to pieces;
 // - Net: her bell tolls (the rest: see netFx.ts).
 //
 // One mesh (thin instances of a square, the shape chosen per instance), one for the stench, two for the spectres, one for the tip of her wand; plus the cracks
@@ -175,6 +176,12 @@ const VANISH = 0.45;
 const SHRIEK_EVERY = 1.1;
 const GOLEM_RISE = 0.55;
 const GOLEM_HEIGHT = 2.9;
+// Slower than this (m/s), a foot that comes down is no step; faster, it was moved (a correction from the server).
+const GOLEM_WALKS = 1;
+const GOLEM_JUMPS = 30;
+// No two steps closer than this (s): both feet settle at once as it stops to strike.
+const STEP_GAP = 0.25;
+const STEP_VOLUME = 1.1;
 
 interface Toll {
   at: Vector3;
@@ -259,6 +266,9 @@ interface Grave {
   // Seconds since its body is there to be seen (its model may come a little later).
   risen: number;
   cracks: GroundCracks | null;
+  // Its feet, once its model is there.
+  feet: Foot[] | null;
+  steppedAt: number;
   lies: number;
   dead: boolean;
 }
@@ -352,7 +362,7 @@ export class GraveFx {
     this.spectres.begin(dt);
     for (const grave of this.graves.values()) grave.dead = true;
     for (const actor of actors) {
-      if (actor.state.classId === "golem") this.follow(actor);
+      if (actor.state.classId === "golem") this.follow(actor, dt);
       else if (actor.isAlive && this.loosed.get(actor.sessionId) !== actor.state.castSeq) {
         const { castAbility } = actor.state;
         if (castAbility === DREAD && !this.omens.has(actor.sessionId)) this.omens.set(actor.sessionId, this.haunt(actor));
@@ -628,14 +638,14 @@ export class GraveFx {
 
   // --- The golem ---
 
-  private follow(golem: GraveActor) {
+  private follow(golem: GraveActor, dt: number) {
     const id = golem.sessionId;
     let grave = this.graves.get(id);
     if (!grave) {
       if (!golem.isAlive) return;
       const at = feet(golem);
       at.y = this.heightAt(at.x, at.z);
-      grave = { golem, at, age: 0, risen: 0, cracks: new GroundCracks(this.scene, at.x, at.z, 2.3, 9, this.heightAt), lies: 0, dead: false };
+      grave = { golem, at, age: 0, risen: 0, cracks: new GroundCracks(this.scene, at.x, at.z, 2.3, 9, this.heightAt), feet: null, steppedAt: -Infinity, lies: 0, dead: false };
       this.graves.set(id, grave);
       this.sounds?.({ sound: "golemSort" }, at);
       this.tolls.push({ at: at.add(new Vector3(0, 0.08, 0)), age: 0, size: 2.6, flat: true });
@@ -643,7 +653,24 @@ export class GraveFx {
       for (let i = 0; i < 9; i++) this.ash(at.add(new Vector3(0, 0.3, 0)), 2.6, 0.42);
     }
     grave.dead = !golem.isAlive;
-    if (!grave.dead) grave.at.copyFrom(golem.root.getAbsolutePosition());
+    if (grave.dead) return;
+    const at = golem.root.getAbsolutePosition();
+    const speed = Math.hypot(at.x - grave.at.x, at.z - grave.at.z) / Math.max(dt, 1e-3);
+    grave.at.copyFrom(at);
+    this.tread(grave, speed, dt);
+  }
+
+  // Each foot that comes down shakes the ground, to the ear only.
+  private tread(grave: Grave, speed: number, dt: number) {
+    // (Its model comes a little later, and may be put in place again.)
+    if (!grave.feet || grave.feet[0].bone.isDisposed()) grave.feet = feetOf(grave.golem.character);
+    if (!grave.feet || grave.risen < GOLEM_RISE) return;
+    for (const foot of grave.feet) {
+      const at = footfall(foot, grave.at.y, dt);
+      if (!at || speed < GOLEM_WALKS || speed > GOLEM_JUMPS || grave.age - grave.steppedAt < STEP_GAP) continue;
+      grave.steppedAt = grave.age;
+      this.sounds?.({ sound: "golemPas", volume: STEP_VOLUME }, at);
+    }
   }
 
   private updateGrave(id: string, grave: Grave, dt: number) {

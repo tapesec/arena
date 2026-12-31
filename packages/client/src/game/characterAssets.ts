@@ -42,6 +42,7 @@ import { LOOK_UPS, lookUp } from "./lookUp";
 import { getClass } from "@arena/shared";
 import { CAST_LOOP, playedAnimations, relaxedAnimations } from "./CharacterAnimator";
 import { GUNS, PICKAXE, SLING, SWAYING, mountGuns, mountPickaxe, mountSling, mountSway, type Guns, type Sails, type Sling } from "./marksmanGear";
+import { LENSES, mountLensShine } from "./lensShine";
 import { GRIMOIRE, LIT_EYES, WAND, mountGrimoire, mountLitEyes, mountWand, type Wand } from "./ringerGear";
 import { MODEL_SHOTS, SHOT_CLIP, shotClips } from "./shotGesture";
 import { shootsBolts } from "./spellFx";
@@ -1076,6 +1077,8 @@ export class CharacterAssets {
     for (const gear of [sling, guns, pickaxe, book, wand]) if (gear) lights.push(gear);
     const [eyes, headBone] = [LIT_EYES[model], nodes.get("Head")];
     if (eyes && headBone) lights.push(mountLitEyes(this.scene, eyes, headBone));
+    const lenses = LENSES[model];
+    if (lenses && headBone) lights.push(mountLensShine(this.scene, lenses, headBone));
     let sails: Sails | null = null;
     for (const { key, node } of attachments) {
       if (!SWAYING.has(key.replace(/@[^@]*$/, ""))) continue;

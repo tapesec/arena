@@ -872,6 +872,13 @@
         "ElevenLabs/golem_sort_*.wav"
       ]
     },
+    "golemPas": {
+      "label": "Golem d'os : son pas, qui ébranle le sol (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/golem_pas_*.wav"
+      ]
+    },
     "golemTombe": {
       "label": "Golem d'os : il s'écroule (ElevenLabs)",
       "category": "Compétences",

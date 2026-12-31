@@ -503,7 +503,7 @@ Leçon : une lumière bleue forte brûle le sable en blanc ; garder l'éclair d'
   - **Inclinaison** : la caméra regarde de haut ; un filet vertical vu de côté est une ligne. Son pied traîne donc loin derrière, sauf quand il vient vers la caméra, où il pend droit.
   - Lumière au sol faible : trop forte, elle noyait les mailles.
 - **Yeux de Tolla** : deux halos jaune pâle (`mountLitEyes`, `ringerGear.ts`), plus vifs quand elle incante, plus faibles vus de face (salon, portraits).
-- **Golem** : le sol se fend, des os volent, il en sort en 0,55 s ; mort, il s'écroule en morceaux.
+- **Golem** : le sol se fend, des os volent, il en sort en 0,55 s ; mort, il s'écroule en morceaux. Ses pas sont ceux d'un colosse, au son seulement (demande du concepteur, 2026-12-31 : ni la caméra ni le sol ne tremblent) : `golemPas`, joué quand un pied touche terre (`footfall.ts`, partagé avec le sable des pas), un toutes les 0,4 s à la course.
 - **Trait de base** : palette `necromancien`, trajectoire en vague. Il part du **bout de la baguette** (`mountWand`), comme tous ses sorts.
 - Un maillage de sprites (`SpriteLayer`) pour presque tout, un pour la puanteur, deux pour les spectres, un pour le bout de la baguette, et les craquelures du golem. Le Filet : deux maillages de sprites pour tous les filets, plus un par filet.
 

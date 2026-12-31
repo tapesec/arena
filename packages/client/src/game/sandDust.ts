@@ -11,7 +11,7 @@ import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import type { PointLight } from "@babylonjs/core/Lights/pointLight";
 import type { Scene } from "@babylonjs/core/scene";
 import type { CharacterInstance } from "./characterAssets";
-import { liveBonePosition } from "./shotGesture";
+import { feetOf, footfall, type Foot } from "./footfall";
 
 // Sand kicked up on the arena's sand, in the style of the bolt's puffs (direction-artistique-sorts.md), decided on
 // 2026-12-20:
@@ -125,13 +125,6 @@ interface Puff {
   tint: Color3;
 }
 
-interface Foot {
-  bone: TransformNode;
-  // Lowest height of the foot lately (above the feet's root), and whether it is down now.
-  low: number;
-  down: boolean;
-}
-
 interface Walker {
   feet: Foot[] | null;
   character: CharacterInstance | null;
@@ -159,9 +152,6 @@ interface Walker {
   cloud: number;
 }
 
-// Steps: the foot is down within this height above its lowest, up again beyond the other (m).
-const FOOT_DOWN = 0.05;
-const FOOT_UP = 0.12;
 // Moving from this speed (m/s); running from the other.
 const MOVING = 1;
 const RUNNING = 4.5;
@@ -292,11 +282,8 @@ export class SandDust {
     }
     if (walker.character !== actor.character) {
       walker.character = actor.character;
-      const bones = actor.character?.bones;
-      const left = bones?.get("foot_l");
-      const right = bones?.get("foot_r");
       // (A rider's feet never touch the ground: steps every so often.)
-      walker.feet = left && right && !actor.character?.ground ? [left, right].map((bone) => ({ bone, low: Infinity, down: true })) : null;
+      walker.feet = actor.character?.ground ? null : feetOf(actor.character);
     }
     const p = actor.root.getAbsolutePosition();
     const had = walker.last !== null;
@@ -360,17 +347,8 @@ export class SandDust {
       return out;
     }
     for (const foot of walker.feet) {
-      if (foot.bone.isDisposed()) continue;
-      const at = liveBonePosition(foot.bone);
-      const height = at.y - root.y;
-      // The lowest lately: it rises slowly back (another animation, a slope).
-      foot.low = Math.min(foot.low + dt * 0.2, height);
-      if (foot.down && height > foot.low + FOOT_UP) foot.down = false;
-      else if (!foot.down && height < foot.low + FOOT_DOWN) {
-        foot.down = true;
-        at.y = root.y;
-        out.push(at);
-      }
+      const at = footfall(foot, root.y, dt);
+      if (at) out.push(at);
     }
     return out;
   }
