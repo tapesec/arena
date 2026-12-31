@@ -97,8 +97,9 @@ export const STATUS_CODE: Record<
     extras: string[];
   }
 > = {
-  // Disarmed (the Guardian's Riposte): a barred sword above the head (see updateDisarm in statusFx.ts).
+  // Disarmed (the Guardian's Riposte): a barred sword above the head (see updateSign in statusFx.ts).
   disarmed: { particles: [], overlays: [{ id: "disarmed", height: INDICATOR_HEIGHT }], extras: [] },
+  entranced: { particles: [], overlays: [{ id: "entrancedDawn", height: INDICATOR_HEIGHT }], extras: [] },
   mez: { particles: [{ recipe: "mezHalo", at: "head" }], overlays: [{ id: "zzz", height: INDICATOR_HEIGHT }], extras: [] },
   stun: { particles: [], overlays: [{ id: "stunStars", height: HEAD_HEIGHT + 0.1 }], extras: [] },
   // La provocation est marquée par « !!! » pendant ses premières secondes.
@@ -124,15 +125,11 @@ export const STATUS_CODE: Record<
   magicImmune: { particles: [{ recipe: "rallyHalo", at: "head" }], extras: [] },
   // La zone protégée (30 m), bleue dans son camp, rouge chez l'adversaire.
   rampart: { particles: [{ recipe: "rampartFlames", at: "feet" }], marks: [{ id: "rampartWall", radius: RAMPART_RADIUS }], extras: [] },
-  bubble: {
-    particles: [],
-    objects: [
-      { id: "bubble", at: "body" },
-      { id: "bubbleRim", at: "body" },
-    ],
-    extras: [],
-  },  // Divine Shield: a golden bubble drawn by statusFx while the shield holds.
-  divineShield: { particles: [], extras: ["bulle dorée autour du personnage, tant que le bouclier tient"] },
+  // The Arcanist's Bubble and Toad: see arcaneFx.ts and toadModel.ts.
+  bubble: { particles: [], extras: ["bulle de verre arcanique autour du personnage, tant qu'elle tient"] },
+  toad: { particles: [], extras: ["le personnage est remplacé par un crapaud (Aube) ou une boule d'ombre (Crépuscule)"] },
+  // Divine Shield: a shell of golden feathers drawn by divineFx.ts while the shield holds.
+  divineShield: { particles: [], extras: ["coquille de plumes dorées autour du personnage, tant que le bouclier tient"] },
 };
 
 // Durée donnée à un effet du code lancé une seule fois quand il devient un effet réglé : celle que le jeu lui laisse

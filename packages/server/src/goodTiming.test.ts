@@ -135,7 +135,7 @@ describe("Shield Bash on an enemy that casts", () => {
     assert.ok(last.to === "g" && last.resync && Math.abs(last.duration - 5) < 1e-6);
   });
 
-  it("keeps its usual cooldown otherwise, or when the blow is absorbed", () => {
+  it("keeps its usual cooldown otherwise, or when the blow does not land", () => {
     const knight = world.spawn("g", "gardien", 0, 0, 0);
     const mage = world.spawn("m", "arcaniste", 1, 0, 2, Math.PI);
     world.use(knight, "shieldBash", mage);
@@ -144,7 +144,7 @@ describe("Shield Bash on an enemy that casts", () => {
     world.run(3.1);
     world.use(mage, "firebolt", knight);
     assert.equal(mage.state.castAbility, "firebolt");
-    addEffect(mage, "bubble", 5, mage.id);
+    addEffect(mage, "meleeImmune", 5, mage.id);
     world.use(knight, "shieldBash", mage);
     near(world.left(knight, "shieldBash"), 10, 1e-6);
     assert.equal(world.timed("shieldBash"), 0);

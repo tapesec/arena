@@ -1,4 +1,4 @@
-import { getClass, SKIRMISH_CLASSES, skirmishClasses, starterAbilities } from "@arena/shared";
+import { getClass, SKIRMISH_CLASSES, skirmishCatalogue, skirmishClasses } from "@arena/shared";
 import { assetUrl } from "./assets";
 
 // The pictures of the game, made for it: public/pictures/, out of git like the models and the sounds, and published with
@@ -28,7 +28,7 @@ const facePath = (classId: string, camp: number) => `pictures/faces/${classId}-$
 const fighterPath = (classId: string, camp: number) => `pictures/fighters/${classId}-${camp}.webp`;
 const abilityPath = (id: string) => `pictures/abilities/${id}.webp`;
 const PAINTED_CLASSES = new Set<string>(SKIRMISH_CLASSES);
-const PAINTED_ABILITIES = new Set(["attack", "spellAttack", ...[0, 1].flatMap((camp) => skirmishClasses(camp).flatMap((id) => starterAbilities(id, camp)))]);
+const PAINTED_ABILITIES = new Set(["attack", "spellAttack", "slingAttack", "crossbowAttack", ...[0, 1].flatMap((camp) => skirmishClasses(camp).flatMap((id) => skirmishCatalogue(id, camp)))]);
 
 // Lobby: the painted backdrop of each camp, and the material of its plates.
 const LOBBY = ["dawn", "dusk", "nacre", "obsidian"] as const;
@@ -39,8 +39,9 @@ export const facePicture = (classId: string, camp: number) => (PAINTED_CLASSES.h
 export const fighterPicture = (classId: string, camp: number) => assetUrl(fighterPath(classId, camp));
 export const abilityPicture = (id: string) => (PAINTED_ABILITIES.has(id) ? assetUrl(abilityPath(id)) : undefined);
 
-// The picture of a class's auto attack: crossed swords, or a hand channelling a spell for those who throw bolts.
-export const attackPictureId = (classId: string) => (getClass(classId)?.autoAttack.range ? "spellAttack" : "attack");
+// The picture of a class's auto attack: crossed swords, or a hand channelling a spell for those who throw bolts; the
+// sling and the crossbow of the Marksmen.
+export const attackPictureId = (classId: string, camp: number) => (classId === "tireur" ? (camp === 1 ? "crossbowAttack" : "slingAttack") : getClass(classId)?.autoAttack.range ? "spellAttack" : "attack");
 
 export const arenaPicture = (name: (typeof ARENA)[number]) => assetUrl(arenaPath(name));
 
@@ -49,15 +50,17 @@ const kept = new Map<string, HTMLImageElement>();
 const preload = (files: string[]) => {
   for (const file of files) if (!kept.has(file)) kept.set(file, Object.assign(new Image(), { src: assetUrl(file) }));
 };
+// (Some classes are of one camp only.)
+const ofEachCamp = (file: (classId: string, camp: number) => string) => [0, 1].flatMap((camp) => skirmishClasses(camp).map((id) => file(id, camp)));
 export function preloadFightPictures() {
-  preload([...SKIRMISH_CLASSES.flatMap((id) => [facePath(id, 0), facePath(id, 1)]), ...[...PAINTED_ABILITIES].map(abilityPath)]);
+  preload([...ofEachCamp(facePath), ...[...PAINTED_ABILITIES].map(abilityPath)]);
 }
 export function preloadLobbyPictures() {
-  preload([...LOBBY.map(lobbyPath), ...SKIRMISH_CLASSES.flatMap((id) => [fighterPath(id, 0), fighterPath(id, 1)])]);
+  preload([...LOBBY.map(lobbyPath), ...ofEachCamp(fighterPath)]);
 }
 
 // All of them (paths in public/), for scripts/deploy-assets.ts.
 export function productionPictures(): string[] {
-  const people = SKIRMISH_CLASSES.flatMap((id) => [0, 1].flatMap((camp) => [facePath(id, camp), fighterPath(id, camp)]));
+  const people = [...ofEachCamp(facePath), ...ofEachCamp(fighterPath)];
   return [...people, ...LOBBY.map(lobbyPath), ...[...PAINTED_ABILITIES].map(abilityPath), ...ARENA.map(arenaPath), ...SITE.map((file) => `pictures/${file}`), ...ANNOUNCEMENTS, ...Object.values(HOME_FILM)].sort();
 }

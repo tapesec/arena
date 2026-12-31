@@ -1,7 +1,11 @@
-# Passation — état au 2026-12-29
+# Passation — état au 2026-12-31
 
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
+
+> **Où on en est** : à la demande du concepteur (2026-12-31, avant un voyage), tous les assets sont publiés et sauvegardés, et la PR 128 (branche `ability-choice`) est à fusionner dès que la CI est verte : cela met en ligne le choix des compétences et le Tireur. **Le Bâtisseur (Jabal) et le Nécromancien (Tolla) restent masqués en production** (`UNRELEASED_CLASSES`, `skirmish.ts`), jouables avec `npm run dev`.
+>
+> **À la reprise** : vérifier que la PR est bien fusionnée et le déploiement passé ; faire essayer par le concepteur le Pilier en deux temps et le Tunnel (dont un vrai téléphone, et leurs sons) ; chercher pourquoi la Lame du Crépuscule écrase Jabal entre bots ; puis, avec son accord, sortir les deux classes en vidant `UNRELEASED_CLASSES` (`recette-classes.md`). Partir d'une nouvelle branche depuis `main`.
 
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)
 
@@ -9,49 +13,102 @@ Conçu avec le concepteur. À lire dans `gdd-3v3.md`, section 2 : « Le bon mome
 compétences » (avec les 20 nouvelles) et « Quatre nouveaux personnages ». Peuples et armes : `direction-artistique.md`, « Quatre personnages à venir ». Tous les
 chiffres sont provisoires ; ce qui est marqué « proposé » n'a pas été tranché. Lire aussi « Précisions tranchées avec le concepteur » (même section). Méthode : `recette-classes.md`.
 
-1. **Le bon moment** : construit sur la branche `good-timing` (partie de `classes-plan`), **à essayer par le concepteur**, pas en ligne. Règles, chiffres et mesures :
-   `gdd-3v3.md`, section 1, « Le bon moment ». À juger en jeu : le piétinement de la Charge (course sur place, sans geste à lui), l'éclat de la case, le mot sur le portrait, les mots des commentateurs et le « whoa ! » de la
-   foule, le vol de la Boule de feu. À faire au lot 2 : `bolt` pour le Trait de givre.
-   **Noms, deux commentateurs et ouverture du match** : construits le 2026-12-29 sur la même branche, **à essayer par le concepteur** (`gdd-3v3.md` : « Noms des personnages »,
-   « Les deux commentateurs », « Déroulé »). À juger : la classe en petit (gardée ou retirée), le volume des voix contre la foule, la longueur de l'ouverture (17 s), la fréquence des grands moments.
-   Voix et réactions du public publiées sur le CDN le 2026-12-29. Sources des voix : `assets-source/voices/` (à envoyer avec `npm run assets:push`), converties par
-   `scripts/build-voices.mjs`. Prises et essais : `~/devProject/voix-commentatrice/` (accueil de secours : `serie-complete-2026-12-29/accueil/Tyler-accueil-B.mp3`).
-   **Pour enregistrer d'autres phrases** : ElevenLabs, modèle `eleven_v4`, voix Cora `u2wkVgwUc370otuP3Znh` et Tyler `GyIXYY876myKNtA1j8NI`, flow `J3qZ73R7VEAILX5ETtwm`. **Même traitement pour les deux**,
-   demandé par le concepteur : gain à -16 dB, graves +3 dB à 180 Hz, `aecho=0.9:0.5:70|150|260:0.22|0.14|0.08`, +7 dB, limiteur 0,89. Tyler ne doit imiter ni une personne réelle ni sa phrase déposée.
-   **Musiques à l'essai** (2026-12-29, en local seulement) : extraits ElevenLabs choisis par le concepteur (`accueil-2`, `salon-1`, `salon-2` dans
-   `~/devProject/musique-generique/essais-2026-12-29`), convertis à la main dans `public/music` : `menuTheme` (accueil), `lobbyTheme` (choix de classe et
-   chargement), `fightTheme` (de l'ouverture à la fin du match sans coupure, à la place des tambours). Versions longues faites pour l'accueil et le salon
-   (voir plus bas) ; le combat garde son extrait de 44 s.
-   **Bande-annonce et film d'accueil** (2026-12-29, à l'essai, hors git dans `~/devProject/tripo-out/accueil-intro`). Un dessin naît sur le papier (Aube au crayon
-   et en couleurs, Crépuscule à l'encre à la Sin City), devient le vrai jeu à l'explosion de la musique (20,8 s), 20 s de combats, puis le carton de fin (éclipse,
-   titre gravé, « Available on twilightrift.io », « Made with »). Une mesure de la musique = 2,5 s : les coupes et les coups tombent dessus.
-   - **Montage choisi : C, crescendo** (`bande-annonce-finale.mp4` ; les autres dans `essais/`). Toujours l'angle isométrique du jeu, jamais une autre caméra (demandé).
-     Rushes : `tripo-out/accueil-combat/bande-annonce/`, faits par `scripts/film-fight.mts` (options `dawn`, `dusk`, `radius`, `aside`, `follow`, `deaths`) ; ne rien lancer
-     de lourd pendant un tournage, il en sort vide.
-   - **Logos demandés** : Babylon.js, Tripo, Claude (Nano Banana retiré). Babylon.js permis sans le modifier ; **Claude demande l'accord préalable d'Anthropic**
-     (anthropic.com/legal/trademark-guidelines) avant toute publication ; Tripo vient d'une banque d'icônes (@lobehub/icons), à comparer au kit officiel.
-   - **Voix** : Obsidian (`acrqYoDVmcpJemOxjC39`), texte validé : « Between the sun and the moon, the arenas are calling. They came to see you fight. The blades are
-     sharp. The Dawn is ready. The Dusk is hungry. Choose your side. Twilight Rift. » (jamais une seule arène : il y en aura d'autres). Crayon : LaSonotheque 0221.
-   - **Page d'accueil, en local** (`HomeFilm.tsx`) : muet à l'arrivée, repart du début avec la musique au premier clic, film entier jusqu'au carton et aux logos, puis le titre de la page et seuls les
-     combats tournent, en boucle. Fichiers hors git faits par `sources/bande-annonce/cut/home.sh` et `homesound.py` : `pictures/home/film.mp4` (13 Mo contre 4), `voices/home/{intro,title}.m4a`.
-     À publier avec son accord avant toute fusion. Le dessin est calé sur l'extrait `accueil-2` : une version longue doit garder son début à l'identique.
-   - Sources : `sources/bande-annonce/{sketch,card,cut}` (dessins, carton, montage et son), à lancer depuis `cut/`.
-   - **Musiques longues** (2026-12-29, à l'essai) : `~/devProject/musique-generique/longues-2026-12-29/`, montées par `loop.py lobby|menu` vers `public/music`. Accueil :
-     le début exact (le film est calé dessus), puis une suite de 130 s qui boucle seule (68 à 198 s) ; salon : 165 s, boucle de 28 à 165 s. Le point de reprise est
-     `loopStart` dans `public/music/index.json`. Refaites par `node scripts/build-sounds.mjs --music` (sources dans `assets-source/music`, à envoyer par `npm run assets:push`).
-   - Bruits des combats au premier passage du film seulement (`voices/home/fights.m4a`) ; ensuite, la musique seule.
-   **Validé par le concepteur le 2026-12-29** (« tout est parfait ») : film, bruits, musiques longues. **Fichiers publiés sur le CDN et accord d'Anthropic pour le logo Claude
-   obtenu (dit par le concepteur) le 2026-12-29** ; logo Tripo accepté tel quel. Film en AV1 (`film-av1.mp4`, 9,8 Mo), H.264 en secours. **Reste** : le concepteur essaie sur son téléphone une fois
-   en ligne ; sources des musiques et des voix à sauvegarder (`npm run assets:push`). Le combat garde son extrait de 44 s.
-   **Ensuite** (proposé, pas tranché) : une jauge d'excitation de la foule (fond qui enfle, clameurs plus ou moins fortes, explosion à la fin d'une manche).
-2. **Nouvelles compétences des classes actuelles**, avec le choix de la barre en salle d'attente : quatre compétences libres (décidé). Liste des
-   20 compétences validée, chiffres provisoires (`gdd-3v3.md`, section 2). Maquette avant le code. Demandé par les joueurs (« New abilities before new characters »).
-3. **Tireur** : Mirage (Aube) et Nightrunner (Crépuscule).
+1. **Le bon moment : FAIT**, en ligne depuis le 2026-12-29 (PR 126 et 127), avec les noms des personnages, les deux commentateurs, l'ouverture et la fin du match, les musiques et
+   le film d'accueil. Règles et chiffres : `gdd-3v3.md`, section 1. Références pour y revenir : « Voix, musiques et bande-annonce », plus bas.
+2. **FAIT, en ligne avec la PR 128 : nouvelles compétences des classes actuelles**, branche `ability-choice` (poussée, PR 128 en brouillon). Règles et chiffres : `gdd-3v3.md`, section 2.
+   - **Étape 1, écrite** : choix de la barre au salon (maquette B, validée) et sept compétences déjà codées au catalogue (Riposte, Coup de bélier, Bouclier divin,
+     Colonne de lumière, Appel de la foi, Renouveau, Trait de givre). Essayé dans Chrome sans fenêtre (ordinateur et format téléphone), jamais sur un vrai téléphone.
+   - **Retours du concepteur après essai (2026-12-29), faits, à essayer** : Coup de bélier à 13 m (8 avant) et bras qui battent l'air en vol (`fallGesture.ts`) ; Riposte allumée ou grisée ;
+     Bouclier divin et Colonne de lumière redessinés (`divineFx.ts`). Deuxièmes retours faits aussi : Appel de la foi en main céleste (`skyHandFx.ts`),
+     armes à terre signalées (`disarmMark.ts`), nouveau signe de désarmement.
+   - **Gardien : TERMINÉ, validé en jeu par le concepteur le 2026-12-30** : Faille (`riftFx.ts`), Idole scandaleuse (`idolModel.ts`, caricature de l'autre camp, ricanement à la pose,
+     toujours 4 s, `combat/idolPaths.ts` pour contourner un obstacle), Coup de bélier en swing de golf (`golfSwing.ts`, coup à 0,4 s, il faut l'arme). Faille puis Idole : enchaînement voulu.
+     Équilibrage de l'Idole (61 % entre bots) : à voir plus tard.
+   - **Arcaniste : TERMINÉ, validé en jeu par le concepteur le 2026-12-30** : Reflet (`mirrorImage`), Bulle (`bubble`), Métamorphose (`toad` ; `toadModel.ts`, `keepsakes.ts` : crapaud pour Cirra,
+     boule d'ombre pour Vesper, un signe de qui est transformé), effets dans `arcaneFx.ts` ; Trait de givre redessiné (`iceShards.ts`). Règles et décisions : `gdd-3v3.md`, section 2 ;
+     dessin : `direction-artistique-sorts.md`. L'Ombrelle de Kasa renvoie la Métamorphose ; refusée sur les invocations. Bulle et Métamorphose ensemble (67 à 80 % entre bots) : attendre de vraies parties.
+     Idée proposée, non retenue pour l'instant : un Reflet qui trompe vraiment (couleur, nom et vie du vrai).
+   - **Lame du Crépuscule : TERMINÉE, validée par le concepteur le 2026-12-30** : Traque (`stalk`) et Appel du sang (`bloodCall`) à 15 m, Pacte de sang (`bloodPact`) à un seul saignement, Plaie ouverte (`openWound`) ;
+     effets dans `bloodFx.ts`, tests dans `duskCatalogue.test.ts`. Le catalogue du salon prévient quand rien dans la barre ne fait saigner (`idleAbilities`, `AbilityBook.tsx`). Règles et mesures : `gdd-3v3.md`, section 2.
+     Équilibrage dans des séances dédiées, plus tard : l'Appel du sang est un peu haut (57 %), la Nuée presque obligatoire (acceptée pour le moment).
+     Comportements connus, laissés tels quels : après la Traque, une touche de déplacement tenue la fait repartir aussitôt dans ce sens ; l'Appel du sang sur une Image miroir est accepté sans rien tirer (le refuser démasquerait l'image).
+   - **Lame de l'Aube : TERMINÉE le 2026-12-30, essayée et validée par le concepteur** : Ombrelle lancée (`thrownParasol`), Contre-jour (`backlight`), Ombrelle plantée (`plantedParasol`), Aurore (`daybreak`). Règles communes `shared/src/umbrellas.ts`, effets
+     `dawnFx.ts` et `umbrellasAway.ts`, tests `dawnCatalogue.test.ts`. Filmée, relue par un agent, corrigée. Choix faits en codant et mesures : `gdd-3v3.md`, section 2.
+     Retours du concepteur appliqués le même jour : ombrelle lancée en scie sans manche, 100 dégâts, sillage et taillade ; ombrelle plantée au milieu de sa zone, 1,2 m devant elle, craquelures (`groundCracks.ts`, aussi sous les idoles) ;
+     Aurore en trois temps (soleil couchant sans rayons, éclats qui virent au vert, soin vert) ; bruits de plantage choisis à l'écoute (ombrelle : tambour ; idoles : pierre). Aurore et nouveaux sons validés en jeu par lui.
+     Décidé par lui le 2026-12-30 : on laisse le Contre-jour (66 %) et l'Ombrelle lancée (67 %) tels quels, et ses deux coups presque ensemble contre un mur.
+     Pas vus à l'écran : la visée de l'ombrelle (souris et pouce), le Contre-jour sur une cible qui court, l'Aurore à 3 Éclats. Taillade et sons de l'Aurore : jamais écoutés à part.
+   - Mesurer avec 400 matchs par barre (`BARS='{"lame-0":[…]}' npx tsx scripts/balance-skirmish-teams.mts <Aube> <Crépuscule> 200`, deux moitiés en même temps, six processus au plus) : à 60 matchs, la même barre donne 46 ou 54 %.
+   - **Barres préparées des bots : FAITES le 2026-12-30, à essayer par le concepteur** : une barre tirée par classe et par camp à chaque match, parmi quatre. Liste, mesures et barres écartées : `gdd-3v3.md`, section 2. Changer une barre : `PREPARED_BARS` (`shared/src/skirmish.ts`).
+     Pas encore vu à l'écran. À voir avec lui : les bots se servent peu de l'Appel de la foi et de l'Ombrelle plantée.
+   - Faire écouter un son au concepteur : mélange `ffmpeg` des fichiers de `public/dev-sounds` avec les vitesses et volumes du réglage, joué par `afplay`, chaque variante annoncée par `say` ; il choisit, puis on règle `animationTuning.json`.
+     Ne pas lancer `build-sounds.mjs --tuned` en même temps que les tests du client (faux échec). Films (`film-ability.mts`) : deux à la fois au plus.
+   - **Sons des gestes du salon : essayés et refusés en bloc** (concepteur, 2026-12-30 ; quinze bruitages ElevenLabs, un jeu par geste). Le salon reste sans son de geste ; ne pas les remettre, repartir de ce qu'il a en tête.
+     Le branchement (sons calés sur le geste) se retrouve dans le commit `93ffd6d2`, annulé.
+   - **PR 128 : fusion demandée par le concepteur le 2026-12-31**, CI verte (il la retenait depuis le 2026-12-30).
+   - **Assets publiés le 2026-12-30** (CDN de production, manifeste commité ; de nouveau le soir avec tout le Tireur, 691 fichiers) et sauvegardés avec leurs sources dans le bucket de développement (`assets:push`). À refaire après tout nouveau modèle, son ou icône.
+   - Sons : `build-sounds.mjs --only=<groupe>` fabrique un groupe seul, `--tuned` les sons des compétences. Un son qui n'est ni dans un groupe ni réglé s'ajoute à `soundCatalog.json`, avec sa copie dans `public/dev-sounds` pour le jeu en développement.
+   - Reste ouvert : vrai téléphone jamais essayé ; la page de réglage des animations ne montre pas le swing.
+   - **Icônes peintes des 20 : TERMINÉES, validées par le concepteur le 2026-12-30** (avec une nouvelle Charge, le taureau). Recette et prompt : `illustrations.md`, « Icônes des compétences ». Sources :
+     `~/devProject/tripo-out/interface-3v3/icones-2026-12-30/`.
+   - Décidé par le concepteur le 2026-12-30 : les deux traits de l'Arcaniste ensemble ne sont pas trop forts, on n'y touche pas.
+   - Effets : 18 des 20 ont le leur. La Riposte (coup de mêlée commun, armes éjectées) et le Renouveau (traînée verte commune aux soins) n'ont pas d'effet propre : pas la peine pour le moment (concepteur, 2026-12-30).
+   - **Ensuite** : équilibrage (trio de stuns du Gardien en premier), seulement quand le concepteur aura joué des parties avec des humains (décidé le 2026-12-30).
+   - Maquette : `~/devProject/tripo-out/interface-3v3/choix-competences-2026-12-29/`.
+3. **Tireur : TERMINÉ pour le moment, validé en jeu par le concepteur le 2026-12-30**. **Zahra** (Mirage, Aube, fronde) et **Knave** (Nightrunner, Crépuscule, tromblon et arbalète). Règles et décisions : `gdd-3v3.md` ; effets :
+   `direction-artistique-sorts.md` ; fabrication des corps et des armes : `recette-personnages.md`. **Fichiers publiés et sauvegardés** (`deploy-assets`, `assets:push`) ; la classe n'arrive chez les joueurs qu'à la fusion de la PR 128.
+   - **Reste ouvert** :
+     - équilibrage : la force de Zahra convient au concepteur (2026-12-30), la Décharge de Knave aussi : rien à régler sans nouveau retour. Décharge montée de 160 / 70 à 200 / 90 (le concepteur la trouvait faible en jeu ; validé). Entre bots, 40 matchs, Knave avec Prêtre et Arcaniste (place de la Lame) ou Gardien et Prêtre (place du Gardien), contre Gardien, Prêtre et Arcaniste de l'Aube, manches gagnées :
+       30 puis 44 % à la place de la Lame, 41 puis 54 % à la place du Gardien (230 / 100 : 60 et 64 %, trop) ;
+     - **jamais essayé sur téléphone** : surtout la fumée de Knave (coût dans `direction-artistique-sorts.md` ; son image se dessine au chargement, 90 ms sur l'ordinateur) ;
+     - à regarder si l'occasion se présente : premier grappin d'une partie (le crochet doit apparaître tout de suite), manteau de Knave à la course, semelles de Zahra (remontées de 3 cm, `lift` dans `FOOT_TURNS`) ;
+     - la bille quitte la poche de la fronde au lancer et y revient 0,5 s plus tard (`RELOAD`, `marksmanGear.ts`) : vérifié en match, pas encore vu par le concepteur. Icônes en retard sur le jeu : `glassBead` montre une bille qui se brise (elle rebondit) ; `buckshot` garde ses billes vertes (décidé par le concepteur).
+   - **Code** : serveur, classe `tireur`, `marksman.test.ts`, vie et portée par camp dans `CAMP_STATS` (`skirmish.ts`), miroir = une unité (`mirror`, `Summons.placeMirror`), fumée `shared/smoke.ts`, `state.smokes`, `CombatSystem.hidden`, charges `AbilityDef.charges`, rafale `bolt.volley`.
+     Client : `marksmanFx.ts`, `beadFx.ts`, `powderFx.ts`, `smokeFx.ts`, `grappleFx.ts` et `moonHook.ts`, `mirrorModel.ts`, `marksmanGear.ts` (armes, voiles, `Holster`, `carryArm`), `slingThrow.ts` (lancer d'après une vidéo de frondeur des Baléares), `MODEL_SHOTS`.
+     Bots : `SkirmishMirage`, `SkirmishNightrunner` ; une équipe de bots se passe de deux classes sur cinq, d'autres à chaque match (`BENCHES`, `SkirmishRoom.ts`).
+   - **Sources**, dans `~/devProject/tripo-out/` : `tireur/concepts/` (`3` et `4` corps, `5` et `6` équipement), `tireur/corps/` (`-rig`, `-decode`, `-aligne`, `-peint`), `tireur/objets/` (faits par `scripts/build-marksman-gear.py` ; anciennes versions en `-court`, `-courte`), `tireur/voix-2026-12-30/` (`cut.py`),
+     `interface-3v3/sons-tireur-2026-12-30/` (quatre prises par son, `lot2/`, `lot3/` et `mix.py`). Knave, dans l'ordre : `-aligne`, `tilt-nightrunner-hat.mjs`, `paint-shadow-glow.mjs … 110 175 from=0.35 full=0.75 gain=0.55`, `paint-light.mjs`. Zahra : aligner avec `toes-up=6`, puis `paint-light.mjs`.
+     Flows ElevenLabs : concepts `YuHILiG6VNnBkOpbayrW`, sons `YLRp3FctY1nLQz0ai437`, icônes `tbEdeq1ANw42WKbBY4Hp` ; environ 109 000 crédits restants, recharge le 2027-01-23.
+   - **Appris** : un son bref doit avoir du corps, comparer son volume réel (LUFS), pas sa crête. `film-ability.mts` : `sound=<fichier.webm>` enregistre le mixage et liste les sons joués, `probe=<fichier.js>` exécute une mesure dans la page, `foe=tireur answer=auto` filme les attaques de base.
+   - Lame de l'Aube, deux défauts d'affichage rares lus dans le code, jamais reproduits : par à-coup du réseau, un trait arrêté par l'Ombrelle plantée semble toucher ; ouvrir l'Ombrelle pendant que l'autre vole fait disparaître un instant celle de devant.
+   - Pieds : semelles à plat corrigées dans `align-tripo-skeleton.mjs` (nouveaux modèles) et `levelFeet.ts` (`FOOT_TURNS`, pointes relevées de Cirra, Vesper, Kasa, Rue, Gloam) ; à regarder en jeu par le concepteur, surtout à la course.
 4. **Bâtisseur** (Aube seulement) et **Nécromancien** (Crépuscule seulement), livrés ensemble.
+   - **Jouables en développement depuis le 2026-12-30, pas sortis** (`UNRELEASED_CLASSES`, `skirmish.ts` ; `npm run dev` les propose, la production jamais). Personnages validés sur image par le concepteur : **Jabal** (Bâtisseur ; mineur noir bodybuildé,
+     moustache, cigare, voiles de miroirs) et **Tolla** (Nécromancienne ; vieille, ronde, cloche fêlée, gros nez à verrue). Golem à la cloche, filet porté par un squelette rétiaire et un mirmillon (confirmé).
+   - **Code** : règles, bots et tests (`builder.test.ts`, `necromancer.test.ts`), `shared/src/sight.ts` et `iceWalls.ts` ; dessin des piliers et de la dynamite dans `worksFx.ts`, du filet dans `netFx.ts`, sorts de Tolla dans `graveFx.ts`, pioche lancée dans `thrownWeaponFx.ts` ; tenue de la pioche à deux mains, `PICK_CARRY` dans `marksmanGear.ts`. Filmés en vrai match, relus par deux agents, corrigés.
+   - **Fabrication** : `scripts/build-digger-gear.py` (objets, sur `gear_shapes.py`), `scripts/assemble-digger-gear.mjs`. Sources dans `~/devProject/tripo-out/batisseur/` et `necromancien/` (`concepts/`, `corps/`, `objets/`). Flow ElevenLabs : `Q602wcY3kNPAotnEAO5v`.
+   - **Fait le 2026-12-30** : effets, sons (flow ElevenLabs `LOrW4fE2wc6lP8ofRTY4`, essais dans `interface-3v3/sons-batisseur-necromancien-2026-12-30`), voix de Tolla, huit icônes, portraits, signe du crapaud.
+   - **Premiers retours du concepteur sur Tolla (2026-12-30), faits** : Filet visé comme le Mur de glace puis tout droit, il se resserre au lieu de tomber au premier contact ; attaque de base depuis la baguette ; livre posé sur la main ouverte, tête relevée (`ringerGear.ts`, `LOOK_UPS`) ; peau plus lumineuse
+     (`sonneuse-peint-2.glb` : `paint-shadow-glow.mjs … 85 175 from=0.3 full=0.8 gain=0.95`, puis `paint-light.mjs … head=1.7 hollow=1.4 detail=3`) ; Flétrissure en nuage de mouches et puanteur, Effroi en deux spectres (sons et icônes refaits). **À revoir en jeu par le concepteur.** Squelettes du Filet : on ne peut pas les frapper ; à changer s'il le souhaite. Relu par un agent, corrigé. Au téléphone, un simple appui pose le filet à 4 m : il ne prend pas un ennemi au contact (glisser court pour cela) ; à essayer.
+   - **Fait ensuite (2026-12-30)** : Filet d'âmes (`netFx.ts`), Flétrissure à 1 s d'incantation avec sa nuée sonore. **Mesures** (bots, 200 manches environ par ligne, victoires du Crépuscule avec Tolla à la place de l'Arcaniste, contre Gardien, Prêtre, Arcaniste) :
+     incantation 0 s 52 %, 1 s 36 %, 1,5 s 29 % ; à 1 s avec 280 dégâts 40 %, 320 : 50 %, 360 : 48 % ; Filet à 9 s de recharge 42 %. Contre Lame, Prêtre, Arcaniste (125 manches) : 23 % à 240, 27 % à 320. **Retenu par le concepteur : 1 s et 320 dégâts.** Remesuré ensuite avec un bot qui fuit la mêlée avant d'incanter (165 à 215 manches) : contre Gardien, Prêtre, Arcaniste 38 % à 240, 56 % à 320 ; contre Lame, Prêtre, Arcaniste 24 % et 30 % (42 % avec un Arcaniste à la place de Tolla). Reste sa faiblesse face à la Lame, à traiter à part.
+   - **Fait ensuite (2026-12-30)** : bourdonnement de la nuée plus fort, bout de la baguette qui brille pendant la Flétrissure, yeux de Tolla allumés, peau fluo de Tolla et de Knave essayée puis retirée (« encore trop fluo » ; `paint-fluo-skin.mjs`, modèles gardés : `sonneuse-essai-fluo.glb`, `nightrunner-essai-fluo.glb`). Tolla a pris à la place le vert jade de Knave (`sonneuse-peint-3.glb` : `recolor-model-hues.mjs sonneuse-peint-2.glb … "72-168=#589168" glow`), et ses images du salon sont refaites.
+   - **2026-12-31** : pas lourds du golem (`golemPas`, au son seulement) ; verres des lunettes de Zahra (`lensShine.ts`) et son portrait refait (l'ancien : `interface-3v3/t0-avant-verre.webp`). Attention : `t0.webp` et `t1.webp` ont été pris avec les pieds à 1040 et l'échelle 1,10, pas avec les valeurs de `fighters.json`.
+   - **Décidé par le concepteur le 2026-12-31** : on ne touche pas à la force de Tolla contre la Lame pour le moment (rien de choquant en jeu) ; le Filet ne se casse pas en frappant les squelettes ; Tolla désarmée garde Flétrissure (seule une riposte la désarme, et elle ne frappe pas au corps à corps). Pas lourds du golem et verres de Zahra validés. Voix des commentateurs : phrases composées de morceaux (début + nom + fin) essayées et **refusées à l'écoute** (`interface-3v3/voix-composees-2026-12-31`) ; on enregistre chaque phrase d'un trait.
+   - **Voix des commentateurs pour Jabal et Tolla, faites le 2026-12-31** : 52 phrases en deux voix (environ 2 400 crédits), textes validés, dans le jeu en développement. Prises et découpe : `batisseur/voix-2026-12-31/` (`cut.py`, `ECOUTE-cora.mp3`, `ECOUTE-tyler.mp3`). **Validées à l'écoute.**
+   - **Bon moment (2026-12-31)** : Filet et Pilier récompensés quand ils arrêtent une Charge ; mot du Pilier corrigé (« Spell Breaker », il disait « Untouchable ») ; mot des commentateurs plus fort et moins souvent avalé (`gdd-3v3.md`, « Le bon moment »). **Validé en jeu par le concepteur.** Les bots le cherchent aussi (`acrossCharge`), selon leur niveau. `film-ability.mts` : `before=<compétence>` fait commencer l'ennemi avant.
+   - **Reste** : écoute des sons par le concepteur (mesurés, jamais écoutés), barres des bots, équilibrage de Jabal (Pilier renforcé par le concepteur le 2026-12-31 : 1 s de recharge, 15 m ; bots ensuite : 64 manches sur 92 contre le Gardien, 58 sur 96 contre Tolla, 12 sur 76 contre la Lame du Crépuscule, cause pas trouvée ; la Lame de l'Aube y perd aussi, 14 sur 56). Fait le 2026-12-31, à essayer par le concepteur : au téléphone, un simple appui pose le Filet devant elle si un ennemi est au contact (`netTapped`) ; les bots contournent le Filet (`outOfNet`, `BotBrain.roundNets`, selon leur niveau : poussés de 5 m par filet au lieu de 11).
+   - **Pilier et Tunnel (demande du concepteur, 2026-12-31), codés, à essayer par lui** : Abattre n'existe plus ; le Pilier se vise en deux temps (l'endroit, puis le côté de la chute ; au téléphone, deux glissers, le second dans les 5 s, ou un simple appui) et tombe seul au bout de 2 s ; Tunnel prend la place libre (`tunnelExit`, `shared/src/tunnel.ts`).
+     Règles, ce qui est proposé et mesures : `gdd-3v3.md`. Relu par un agent, corrigé, corrections relues. La recharge de 1 s tient (66 % contre le Gardien, 53 % contre Tolla, 12 % contre la Lame du Crépuscule). Validé par le concepteur : Tunnel à 12 s, ses règles d'interruption ; un pilier dressé au bon moment ne compte pas dans la limite de deux (`extra`), donc trois à la fois. Sons du Tunnel mesurés, jamais écoutés ; icône faite.
+     Modèles, images, sons et voix des deux classes **publiés et sauvegardés le 2026-12-31** (`deploy-assets`, `assets:push`), à la demande du concepteur, avant leur sortie.
 
-Ordre validé par le concepteur. Images des quatre personnages : possibles pendant les lots 1 et 2, choix sur image par le concepteur. À prévoir : tirage des bots à plus de quatre classes (`assignBotClasses`), changement de camp avec une
-classe exclusive, salon à cinq classes par camp sur téléphone (jamais vu), crédits Tripo pour quatre personnages. Tailleur de nuit (fils entre personnages) :
+Ordre validé par le concepteur. Images des quatre personnages : possibles pendant le lot 2, choix sur image par le concepteur. À prévoir : changement de camp avec une
+classe exclusive, salon à six classes par camp, crédits Tripo pour quatre personnages. Tailleur de nuit (fils entre personnages) :
 idée gardée pour une future classe de soutien.
+
+## Voix, musiques et bande-annonce (références, lot 1)
+
+- **Enregistrer d'autres phrases** : ElevenLabs, modèle `eleven_v4`, voix Cora `u2wkVgwUc370otuP3Znh` et Tyler `GyIXYY876myKNtA1j8NI`, flow `J3qZ73R7VEAILX5ETtwm`. Même
+  traitement pour les deux : gain à -16 dB, graves +3 dB à 180 Hz, `aecho=0.9:0.5:70|150|260:0.22|0.14|0.08`, +7 dB, limiteur 0,89. Tyler n'imite ni une personne réelle ni sa phrase
+  déposée. Une prise par groupe de phrases séparées par `[long pause]` (consignes de ton dans le flow), découpée par `tripo-out/tireur/voix-2026-12-30/cut.py`, environ 0,5 crédit par caractère. Garder environ 1,1 s de fin après le dernier mot (`pad_dur=0.7`) : `announcer.ts` compte dessus (`ECHO`). Un nouveau personnage a besoin d'un nom (`characters.ts`) et de ses phrases (`announcerLines.ts`). Sources : `assets-source/voices/`, converties par `scripts/build-voices.mjs`.
+- **Musiques** : `node scripts/build-sounds.mjs --music`, sources dans `assets-source/music` ; reprise de la boucle : `loopStart` dans `public/music/index.json`. Le film d'accueil
+  est calé sur le début exact de celle de l'accueil.
+- **Bande-annonce et film d'accueil** : `~/devProject/tripo-out/accueil-intro` (`bande-annonce-finale.mp4`, sources dans `sources/bande-annonce/`), page `HomeFilm.tsx`. Une mesure = 2,5 s.
+  Toujours l'angle isométrique du jeu ; jamais « une seule arène » dans les textes. Voix du narrateur : Obsidian `acrqYoDVmcpJemOxjC39`. Rushes : `scripts/film-fight.mts`, à lancer seul.
+- **Logos** : accord d'Anthropic pour celui de Claude obtenu (dit par le concepteur, 2026-12-29) ; Tripo accepté tel quel ; Babylon.js permis sans le modifier.
+- Sources des voix et des musiques sauvegardées dans le bucket de développement (2026-12-29). **Reste** : essai du film sur le téléphone du concepteur, qui publie lui-même
+  l'article itch.io et le message Discord (`~/devProject/arena-community-manager/2026-12-29/good-timing/`).
+- **Idées, pas tranchées** : jauge d'excitation de la foule ; version longue de la musique de combat (extrait de 44 s aujourd'hui).
 
 ## Retours des joueurs
 
@@ -68,10 +125,10 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - Branche `class-recipe` (PR ouverte et fusionnée le 2026-12-25, documents et outils seulement) : `recette-classes.md`, `scripts/film-ability.mts`, essais de chiffres dans
   `balance-skirmish-teams.mts`. Les gradins du 3v3 (essai) sont à part, branche `stands-items`.
 - PR #104 (Ombrelle des deux côtés, portraits adverses) et PR #105 (nouvelle image des liens partagés) : fusionnées et en ligne le 2026-12-27.
-- **Assets** : CDN de production à jour (2026-12-28, 293 fichiers) ; bucket de développement à jour (2026-12-28).
+- **Assets** : CDN de production et bucket de développement à jour (2026-12-30, 541 fichiers).
 - Serveurs de dev : `npm run dev:server` (2567) et `npm run dev:client` (5173). Labo des sorts :
   `http://localhost:5173/animation-lab.html`.
-- Tests : serveur 322, client 164, shared 33 (`npm test -w packages/<paquet>`).
+- Tests : serveur 412, client 178, shared 35 (`npm test -w packages/<paquet>`).
 - Calibrage des bots du 3v3 : `npx tsx scripts/calibrate-skirmish-bots.mts <niveau> [matchs] [niveau adverse]`
   (20 matchs au moins par mesure, sinon c'est surtout du hasard). Équilibre entre deux compositions :
   `npx tsx scripts/balance-skirmish-teams.mts <aube> <crépuscule> [matchs] [chiffres à essayer]`. Filmer une compétence dans un vrai
@@ -368,8 +425,6 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 
 **Sorts et animations**
 - **Boule de feu** : son de départ recalé sur le lancer, son d'impact à l'arrivée (2026-12-29), à écouter.
-- **Coup de bouclier et Coup de bélier** utilisent le même clip, `Shield_Dash` : à différencier si le Coup de bélier
-  arrive sur une barre.
 - Prochains sorts à reprendre dans la DA : voir `direction-artistique-sorts.md`, section « Pour un nouveau sort ».
 
 **Performances (avant le mobile)**

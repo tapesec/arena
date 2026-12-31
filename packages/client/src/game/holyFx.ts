@@ -2,13 +2,16 @@ import { Effect } from "@babylonjs/core/Materials/effect";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
 import { getAbility, haloOf, strikesBack, strikesOf, terrainHeight, type CombatEvent } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
+import { DivineFx } from "./divineFx";
 import type { FxMark, FxMarks } from "./fxMarks";
 import { BODY_CENTER } from "./codeVisuals";
 import type { SpellLight } from "./spellLights";
 import { HermitFx } from "./hermitFx";
 import { MoonFx } from "./moonFx";
+import { SkyHandFx } from "./skyHandFx";
 
 // The Priest's Smite and Light Step, drawn in the style of the casters' bolt (direction-artistique-sorts.md) out of
 // its bricks (BoltFx: flame, halo, star and puffs, ribbon), plus three marks on the ground of their own shaders.
@@ -26,11 +29,13 @@ import { MoonFx } from "./moonFx";
 // of Smite flashes under it, and a ring of light runs out to the edge of its reach; a strong flash. On each enemy
 // thrown back: the star and puffs on the Priest's side, a ribbon along the ground to where it lands, a crown of dust
 // when it lands (onLanding), and a small broken star in its hand when its cast is cut.
+//
+// Call of faith: see skyHandFx.ts. Divine Shield and Pillar of Light: see divineFx.ts (the flame in the hand while the Pillar is cast is the one of Smite).
 
 // The casts this module draws: their hand glow is its own (the game leaves them out of its plain cast glow).
-export const HOLY_CASTS = new Set(["smite"]);
+export const HOLY_CASTS = new Set(["smite", "lightPillar"]);
 // The spells it draws whole (SpellEffects.play leaves them out).
-export const HOLY_SPELLS = new Set(["smite", "lightStep", "holyShockwave"]);
+export const HOLY_SPELLS = new Set(["smite", "lightStep", "holyShockwave", "divineShield", "lightPillar", "faithCall"]);
 
 const PALETTE = "pretre";
 
@@ -40,9 +45,9 @@ export interface HolyActor {
   root: TransformNode;
   isAlive: boolean;
   // castSeq: number of the cast (one more at each cast started), to tell this cast's circle from the last one's.
-  // forced: the movement that carries it ("knockback" while thrown, "" otherwise).
-  state: { castAbility: string; castElapsed: number; castDuration: number; castTarget: string; castSeq: number; team: number; forced: string };
-  hasEffect(kind: "quickened"): boolean;
+  // forced: the movement that carries it ("knockback" while thrown, "rescue" while a Priest calls it over, "" when none).
+  state: { castAbility: string; castElapsed: number; castDuration: number; castTarget: string; castSeq: number; team: number; forced: string; x?: number; z?: number };
+  hasEffect(kind: "quickened" | "divineShield"): boolean;
   // A hand: the free one, or the one holding the staff (raised as a spell is cast).
   handPosition(out: Vector3, which?: "free" | "staff"): Vector3;
   // The top of the moon on its back, which its spells leave from instead of its hands (null: it has none).
@@ -334,15 +339,21 @@ export class HolyFx {
   private readonly moon: MoonFx;
   // Those of the hermit on its donkey.
   private readonly hermit: HermitFx;
+  private readonly divine: DivineFx;
+  private readonly skyHand: SkyHandFx;
   private readonly point = new Vector3();
   private readonly other = new Vector3();
 
   constructor(
+    scene: Scene,
     private bolts: BoltFx,
     private marks: FxMarks,
   ) {
     this.moon = new MoonFx(bolts, marks);
     this.hermit = new HermitFx(bolts, this.moon);
+    this.divine = new DivineFx(scene, bolts, marks);
+    this.skyHand = new SkyHandFx(scene, bolts, marks);
+    this.skyHand.onLanding = (actor) => this.onLanding?.(actor);
   }
 
   // Each frame: the hands, circles and marks follow the characters.
@@ -358,6 +369,8 @@ export class HolyFx {
     const all = [...actors];
     this.moon.update(dt, all);
     this.hermit.update(dt, all);
+    this.divine.update(dt, all);
+    this.skyHand.update(dt);
     this.updateHands(dt, all);
     for (let i = this.circles.length - 1; i >= 0; i--) this.updateCircle(this.circles[i], dt, byId);
     for (let i = this.rings.length - 1; i >= 0; i--) this.updateRing(this.rings[i], dt);
@@ -379,15 +392,19 @@ export class HolyFx {
     if (!caster) return;
     if (caster.moonTop?.(this.point)) this.moon.onAbility(abilityId, caster, target);
     this.hermit.onAbility(abilityId, caster, target);
+    this.divine.onAbility(abilityId, caster, target);
     if (abilityId === "smite") this.released(caster, target);
     else if (abilityId === "lightStep") this.stepped(caster);
+    else if (abilityId === "faithCall") this.skyHand.call(caster, target ?? caster);
     else if (abilityId === "holyShockwave") this.shockwave(caster, around);
   }
 
   // An outcome: a Smite strike lands (damage, or taken by a shield or a bubble, or dodged: the bolt still falls), or
   // Light Step heals an ally.
   onCombat(event: CombatEvent, source: HolyActor | undefined, target: HolyActor | undefined) {
-    if (!target || event.dot) return;
+    if (!target) return;
+    this.divine.onCombat(event, source, target);
+    if (event.dot) return;
     this.moon.onCombat(event, source, target);
     this.hermit.onCombat(event, source, target);
     if (event.abilityId === "smite" && strikesOf(getAbility("smite"))) {
@@ -418,6 +435,8 @@ export class HolyFx {
   lights(out: SpellLight[]) {
     this.moon.lights(out);
     this.hermit.lights(out);
+    this.divine.lights(out);
+    this.skyHand.lights(out);
     const color = this.bolts.colorOf(PALETTE);
     if (!color) return;
     for (const hand of this.hands.values()) {
@@ -456,6 +475,8 @@ export class HolyFx {
   clear() {
     this.moon.clear();
     this.hermit.clear();
+    this.divine.clear();
+    this.skyHand.clear();
     for (const hand of this.hands.values()) this.dropHand(hand);
     this.hands.clear();
     for (const circle of this.circles) this.giveMark(circle.mark);
@@ -476,6 +497,8 @@ export class HolyFx {
 
   dispose() {
     this.clear();
+    this.divine.dispose();
+    this.skyHand.dispose();
   }
 
   // --- Smite ---
@@ -486,11 +509,11 @@ export class HolyFx {
       let wanted = 0;
       if (actor.isAlive && actor.root.isEnabled()) {
         const { castAbility, castElapsed, castDuration } = actor.state;
-        if (castAbility === "smite" && castDuration > 0) {
+        if (HOLY_CASTS.has(castAbility) && castDuration > 0) {
           const share = Math.min(1, castElapsed / castDuration);
           const grow = Math.min(1, share / CAST_PEAK);
           wanted = CAST_SIZE * (share < CAST_PEAK ? grow * grow * (3 - 2 * grow) : 1 - (1 - HAND_KEPT) * ((share - CAST_PEAK) / (1 - CAST_PEAK)));
-          this.ensureCircle(actor);
+          if (castAbility === "smite") this.ensureCircle(actor);
         } else if (actor.hasEffect("quickened")) {
           wanted = QUICK_SIZE * (1 + 0.15 * Math.sin(this.time * 7));
         }

@@ -1,8 +1,9 @@
 import type { Client } from "@colyseus/sdk";
 import { create } from "zustand";
+import type { Word } from "./game/commentary";
 import type { Wounds } from "./game/wounds";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { CHAT_KEPT, type ChatMessage, type ChatPhrase, clampSkill, cleanName, defaultPlayerName, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
+import { CHAT_KEPT, type ChatMessage, type ChatPhrase, barKey, clampSkill, cleanBars, cleanName, defaultPlayerName, getAbility, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, starterAbilities, type SkirmishBars, validBar, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
 import { partyInAddress, showPartyInAddress } from "./party";
 import { readItem, writeItem } from "./storage";
 
@@ -56,8 +57,14 @@ export interface SelfFrame extends UnitFrame {
   queuedAbility: string;
   // Technique qui a porté au dernier coup d'arme : le combo qui la suit peut partir ("" si aucune).
   comboAbility: string;
+  // Number of the block that opened its reactive technique (Riposte), 0 when there is none.
+  blockOpen: number;
+  // When the image it can go back to (Mirror Image) appeared (performance.now()), 0 when there is none.
+  image: number;
   // Le Gardien fonce sur sa cible (Charge).
   charging: boolean;
+  // One of her mirrors stands (the Mirage).
+  mirror: boolean;
 }
 
 export interface TargetFrame extends UnitFrame {
@@ -69,6 +76,8 @@ export interface TargetFrame extends UnitFrame {
   distanceUp: number;
   inMeleeRange: boolean;
   inLineOfSight: boolean;
+  // A smoke hides it from us (the Nightrunner's Smoke Bomb).
+  smoked: boolean;
   // Où se trouve le joueur par rapport à la cible : devant, sur son flanc, dans son dos.
   position: RelativePosition;
 }
@@ -174,6 +183,8 @@ export interface TeammateFrame {
   isBot: boolean;
   // 3v3 lobby: ready to start.
   ready: boolean;
+  // The bar they composed (null: the starter one).
+  bar: string[] | null;
 }
 
 // Joueur sur l'écran de chargement (adversaires compris, sans leur classe).
@@ -216,6 +227,8 @@ export interface GameActions {
   answerSwap: (memberId: string, accept: boolean) => void;
   // 3v3 lobby: the skill the opposing bots will play at (see SKIRMISH_SKILL).
   setSkill: (skill: number) => void;
+  // 3v3 lobby: the bars this player composed.
+  setBars: (bars: SkirmishBars) => void;
   forceStart: () => void;
   // Cibler un joueur (clic dans la fenêtre de groupe).
   selectTarget: (playerId: string) => void;
@@ -290,6 +303,9 @@ interface HudState {
   skirmishDifficulty: SkirmishDifficulty;
   skirmishSkill: number;
   setSkirmishDifficulty: (difficulty: SkirmishDifficulty) => void;
+  // The bars this player composed, by class and camp; none: the starter one.
+  skirmishBars: SkirmishBars;
+  setSkirmishBar: (classId: ClassId, team: number, bar: string[]) => void;
   // Change à chaque nouvelle partie pour reconnecter proprement le jeu.
   gameKey: number;
   // Pseudo saisi à l'accueil, envoyé au serveur en rejoignant une partie.
@@ -319,9 +335,11 @@ interface HudState {
   cooldownDurations: Record<string, number>;
   // The dial shows the global cooldown, not the ability's own one.
   cooldownShared: Record<string, boolean>;
+  // Abilities with charges: when one was, or will be, there to use (performance.now(), see chargesLeft in shared).
+  chargesReady: Record<string, number>;
   // The last ability used at the right moment (gdd-3v3.md, "Le bon moment"), for the time it shows. seq: replays it.
-  wellTimed: { abilityId: string; seq: number } | null;
-  showWellTimed: (abilityId: string) => void;
+  wellTimed: { abilityId: string; word: Word; seq: number } | null;
+  showWellTimed: (abilityId: string, word: Word) => void;
   // Message bref affiché au centre de l'écran ("Cible hors de portée"...).
   flashMessage: string | null;
   actions: GameActions | null;
@@ -356,6 +374,7 @@ interface HudState {
   setMatchTold: (told: boolean) => void;
   // resync: a running cooldown moved (hastened by Second Wind): only its end changes.
   startCooldown: (abilityId: string, durationSeconds: number, resync?: boolean, shared?: boolean) => void;
+  setCharges: (abilityId: string, charges: { left: number; next: number }) => void;
   // 3v3 format, new round: every ability is ready again.
   clearCooldowns: () => void;
   flash: (message: string) => void;
@@ -384,6 +403,7 @@ const freshGame = {
   cooldownEnds: {},
   cooldownDurations: {},
   cooldownShared: {},
+  chargesReady: {},
   wellTimed: null,
   flashMessage: null,
   hint: null,
@@ -400,6 +420,8 @@ const NAME_STORAGE_KEY = "arena.playerName";
 // Experience earned in the 3v3 format.
 const XP_STORAGE_KEY = "arena.xp";
 // Difficulty of the 3v3 opponents: the level picked, and the adaptive skill.
+// The bars composed in the lobby, by class and camp.
+const BARS_STORAGE_KEY = "arena.skirmishBars";
 const DIFFICULTY_STORAGE_KEY = "arena.skirmishDifficulty";
 const SKILL_STORAGE_KEY = "arena.skirmishSkill";
 // Set while a 3v3 match is under way, cleared by its end (the "xp" message): still set when the player is back, they
@@ -412,6 +434,14 @@ let skirmishMatch: "open" | "marked" | "settled" = "open";
 function initialDifficulty(): SkirmishDifficulty {
   const stored = readItem(DIFFICULTY_STORAGE_KEY);
   return isSkirmishDifficulty(stored) ? stored : "auto";
+}
+
+function initialBars(): SkirmishBars {
+  try {
+    return cleanBars(JSON.parse(readItem(BARS_STORAGE_KEY) ?? "null"));
+  } catch {
+    return {};
+  }
 }
 
 function storedSkill(): number {
@@ -464,6 +494,16 @@ export const useHudStore = create<HudState>((set) => ({
     writeItem(DIFFICULTY_STORAGE_KEY, skirmishDifficulty);
     set({ skirmishDifficulty });
   },
+  skirmishBars: initialBars(),
+  setSkirmishBar: (classId, team, bar) =>
+    set((s) => {
+      if (!validBar(bar, classId, team)) return {};
+      const { [barKey(classId, team)]: _, ...others } = s.skirmishBars;
+      const starter = bar.join() === starterAbilities(classId, team).join();
+      const skirmishBars = starter ? others : { ...others, [barKey(classId, team)]: bar };
+      writeItem(BARS_STORAGE_KEY, JSON.stringify(skirmishBars));
+      return { skirmishBars };
+    }),
   play: (create = false) =>
     set((s) => {
       skirmishMatch = "open";
@@ -548,9 +588,9 @@ export const useHudStore = create<HudState>((set) => ({
   setPing: (ping) => set({ ping }),
   setFrames: (self, target, group, foes) => set({ self, target, group, foes }),
   setActions: (actions) => set({ actions }),
-  showWellTimed: (abilityId) => {
+  showWellTimed: (abilityId, word) => {
     const seq = ++wellTimedCount;
-    set({ wellTimed: { abilityId, seq } });
+    set({ wellTimed: { abilityId, word, seq } });
     // (Unless another one shows meanwhile.)
     setTimeout(() => set((s) => (s.wellTimed?.seq === seq ? { wellTimed: null } : {})), WELL_TIMED_MS);
   },
@@ -566,7 +606,9 @@ export const useHudStore = create<HudState>((set) => ({
         cooldownShared: { ...s.cooldownShared, [abilityId]: !!shared },
       };
     }),
-  clearCooldowns: () => set({ cooldownEnds: {}, cooldownDurations: {}, cooldownShared: {} }),
+  setCharges: (abilityId, { left, next }) =>
+    set((s) => ({ chargesReady: { ...s.chargesReady, [abilityId]: performance.now() + (next - left * (getAbility(abilityId)?.cooldown ?? 0)) * 1000 } })),
+  clearCooldowns: () => set({ cooldownEnds: {}, cooldownDurations: {}, cooldownShared: {}, chargesReady: {} }),
   showHint: (key, message) => {
     const storageKey = `arena.hint.${key}`;
     if (shownHints.has(key)) return;
@@ -585,8 +627,9 @@ export const useHudStore = create<HudState>((set) => ({
   },
 }));
 
-// The class as the local player plays it: its bar holds only what the player has (see skirmishClass).
+// The class as the local player plays it, with the bar they composed (the one the server took).
 export function playedClass(classId: string): ClassDef | undefined {
-  const team = useHudStore.getState().match?.team ?? 0;
-  return isSkirmishClass(classId, team) ? skirmishClass(classId, team) : getClass(classId);
+  const { match, teammates } = useHudStore.getState();
+  const team = match?.team ?? 0;
+  return isSkirmishClass(classId, team) ? skirmishClass(classId, team, teammates.find((mate) => mate.isSelf)?.bar) : getClass(classId);
 }

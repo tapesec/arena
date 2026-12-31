@@ -32,6 +32,8 @@ export interface OverlayDef {
   // Hauteur au-dessus du point d'accroche (mètres), et dessiné par-dessus le décor et les personnages (une
   // information de jeu ne disparaît pas derrière un mur ou une tête).
   lift: number;
+  // Shown at a fixed size on screen (screen): pixels higher on it, to clear a name whatever the distance.
+  clear: number;
   onTop: boolean;
   layout: OverlayLayout;
   // Ronde : nombre d'exemplaires, rayon (mètres), vitesse (radians par seconde).
@@ -82,6 +84,7 @@ export const DEFAULT_OVERLAY: OverlayDef = {
   size: 0.35,
   screen: false,
   lift: 0,
+  clear: 0,
   onTop: true,
   layout: "single",
   count: 3,
@@ -183,7 +186,8 @@ export const BUILTIN_OVERLAYS: Record<string, OverlayDef> = {
     drift: 0.25,
     growth: 1.2,
   },
-  // Disarmed (the Guardian's Riposte): a sword in a red "forbidden" sign above the head (icons/disarmed.svg).
+  // Disarmed (the Guardian's Riposte): a barred sword on a dark medallion rimmed with gold, like the abilities of
+  // the bar, above the head (icons/disarmed.svg, 2026-12-29).
   disarmed: {
     ...DEFAULT_OVERLAY,
     label: "Désarmé (épée barrée)",
@@ -193,10 +197,36 @@ export const BUILTIN_OVERLAYS: Record<string, OverlayDef> = {
     outlineWidth: 0.07,
     size: 34,
     screen: true,
-    bob: 0.05,
-    bobSpeed: 1.4,
-    pulse: 0.12,
-    pulseSpeed: 1.4,
+    clear: 58,
+    bob: 0.04,
+    bobSpeed: 1,
+  },
+  // Caught by a Guardian's idol: the face of that idol (the Dawn's, the Dusk's), on the same medallion.
+  entrancedDawn: {
+    ...DEFAULT_OVERLAY,
+    label: "Fasciné (idole de l'Aube)",
+    text: "icon:entrancedDawn",
+    color: "#ffb43a",
+    outline: "#1a0605",
+    outlineWidth: 0.07,
+    size: 34,
+    screen: true,
+    clear: 58,
+    bob: 0.08,
+    bobSpeed: 2.2,
+  },
+  entrancedDusk: {
+    ...DEFAULT_OVERLAY,
+    label: "Fasciné (idole du Crépuscule)",
+    text: "icon:entrancedDusk",
+    color: "#b98cf5",
+    outline: "#1a0605",
+    outlineWidth: 0.07,
+    size: 34,
+    screen: true,
+    clear: 58,
+    bob: 0.08,
+    bobSpeed: 2.2,
   },
   // Pacified: a white dove gliding in a circle above the head, that flies away when the
   // effect ends (icons/effects/pacified.svg).
@@ -223,7 +253,7 @@ export const BUILTIN_OVERLAYS: Record<string, OverlayDef> = {
     bob: 0.06,
     bobSpeed: 0.7,
   },
-  // Blinded (the Priest's Blind): three white sparks of light that blink in turn above the head, like the spots left
+  // Dazzled (the Dawn Blade's Backlight): three white sparks of light that blink in turn above the head, like the spots left
   // by a flash. Unlike the stars of the stun: white, four-pointed, nearly still.
   dazzle: {
     ...DEFAULT_OVERLAY,
@@ -448,7 +478,9 @@ export class Overlays2D {
         const distance = Vector3.Distance(camera.globalPosition, position);
         // Hauteur du canvas en pixels CSS : la résolution du rendu varie avec la densité de l'écran (renderScale.ts).
         const cssHeight = engine.getRenderHeight(true) * engine.getHardwareScalingLevel();
-        height = (def.size * 2 * distance * Math.tan(camera.fov / 2)) / Math.max(1, cssHeight);
+        const pixel = (2 * distance * Math.tan(camera.fov / 2)) / Math.max(1, cssHeight);
+        height = def.size * pixel;
+        if (def.clear) item.mesh.position.addInPlace(camera.getDirection(Vector3.UpReadOnly).scaleInPlace(def.clear * pixel));
       }
     }
     // La hauteur réglée est celle des lettres : la texture est plus haute (marges, police à 80 %, majuscule à ~70 %).

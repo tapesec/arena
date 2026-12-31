@@ -27,8 +27,8 @@ import { CombatSystem, type IceWall } from "./CombatSystem";
 import { Summons } from "./combat/Summons";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { PlayerState } from "./state";
-import { addEffect } from "./combat/effectStore";
-import { testArenaMap, useArena } from "@arena/shared";
+import { addEffect, removeEffect } from "./combat/effectStore";
+import { MELEE_RANGE, PLAYER_RADIUS, REACTIVE_WINDOW, distance, testArenaMap, useArena } from "@arena/shared";
 
 // Règles de combat sur une carte plate et vide (pas de décor ni d'eau sur le chemin des personnages).
 useArena(testArenaMap());
@@ -73,6 +73,8 @@ class World {
         },
         walls: (walls) => (this.walls = [...walls]),
         summon: (caster, target, effect) => this.summons.spawn(caster, target, effect),
+        idol: (caster, effect, abilityId) => this.summons.plant(caster, effect, abilityId),
+        mirror: (caster, effect) => this.summons.mirror(caster, effect),
       },
       () => this.rolls.shift() ?? 0.99,
     );
@@ -442,30 +444,48 @@ describe("Arcaniste", () => {
     assert.equal(lost(ally), 0);
   });
 
-  it("la Bulle se lance sur soi, absorbe un coup de mêlée puis disparaît sans se reformer", () => {
+  it("Bubble: at once, 350 damage of blows and spells, then the rest goes through", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
     const lame = world.spawn("l", "lame", 1, 0, -2, 0);
-    world.run(1);
-    assert.ok(!arcaniste.has("bubble"), "pas de bulle d'office");
-    world.cast(arcaniste, "bubble");
-    world.run(2.1);
-    assert.ok(arcaniste.has("bubble"));
-    world.strike(lame, "backstab", arcaniste);
-    assert.equal(world.eventsOf("absorbed").length, 1);
-    assert.equal(arcaniste.state.hp, arcaniste.state.maxHp);
-    world.run(12);
-    assert.ok(!arcaniste.has("bubble"), "pas de reformation automatique");
-  });
-
-  it("la Bulle ne protège pas des sorts et n'est pas consommée par eux", () => {
-    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
     const enemy = world.spawn("e", "arcaniste", 1, 0, 15, Math.PI);
-    world.cast(arcaniste, "bubble");
-    world.run(2.1);
+    world.cast(arcaniste, "bubble", enemy);
+    assert.equal(arcaniste.getEffect("bubble")?.value, 350);
+    assert.ok(!enemy.has("bubble"));
+    world.strike(lame, "backstab", arcaniste);
+    world.combat.toggleAttack(lame.id);
+    const left = arcaniste.getEffect("bubble")!.value;
+    assert.ok(left > 0 && left < 350);
+    assert.equal(arcaniste.state.hp, arcaniste.state.maxHp);
+    enemy.swingTimer = 1e9;
     world.cast(enemy, "firebolt", arcaniste);
     world.run(2.6);
-    assert.ok(arcaniste.state.hp < arcaniste.state.maxHp, "le Trait de feu touche");
-    assert.ok(arcaniste.has("bubble"), "la bulle reste");
+    const taken = 250 - left;
+    assert.equal(arcaniste.state.maxHp - arcaniste.state.hp, Math.max(0, taken));
+    assert.deepEqual(world.eventsOf("absorbed").map((e) => e.detail), ["bubble", taken >= 0 ? "bubbleBroken" : "bubble"]);
+  });
+
+  it("Bubble: gone after 5 s", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    world.cast(arcaniste, "bubble");
+    world.run(4.9);
+    assert.ok(arcaniste.has("bubble"));
+    world.run(0.2);
+    assert.ok(!arcaniste.has("bubble"));
+  });
+
+  it("Bubble and Divine Shield do not add up: the bigger one stays", () => {
+    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const pretre = world.spawn("p", "pretre", 0, 2, 0, 0);
+    world.cast(arcaniste, "bubble");
+    arcaniste.getEffect("bubble")!.value = 100;
+    world.cast(pretre, "divineShield", arcaniste);
+    assert.equal(arcaniste.getEffect("divineShield")?.value, 350);
+    assert.ok(!arcaniste.has("bubble"));
+    arcaniste.getEffect("divineShield")!.value = 400;
+    arcaniste.cooldowns.clear();
+    world.cast(arcaniste, "bubble");
+    assert.equal(arcaniste.getEffect("divineShield")?.value, 400);
+    assert.ok(!arcaniste.has("bubble"));
   });
 
   it("a hit sets a cast back instead of interrupting it, a little less at each hit, with no limit", () => {
@@ -502,54 +522,20 @@ describe("Arcaniste", () => {
     assert.ok(Math.abs(again - pretre.state.castElapsed - 0.5) < 1e-6);
   });
 
-  it("une bulle cassée au corps à corps n'interrompt pas l'incantation", () => {
+  it("a hit the Bubble takes whole does not set the cast back", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
     const lame = world.spawn("l", "lame", 1, 0, -2, 0);
     const enemy = world.spawn("e", "pretre", 1, 0, 15, Math.PI);
     world.cast(arcaniste, "bubble");
-    world.run(2.1);
     world.cast(arcaniste, "firebolt", enemy);
     world.run(0.5);
+    const before = arcaniste.state.castElapsed;
     world.strike(lame, "backstab", arcaniste);
-    // La technique a activé l'attaque de la Lame : on la coupe, ses coups suivants interrompraient le sort.
     world.combat.toggleAttack(lame.id);
     assert.equal(world.eventsOf("absorbed").length, 1);
-    assert.equal(arcaniste.state.castAbility, "firebolt");
-    assert.equal(world.interrupts.length, 0);
+    assert.equal(arcaniste.state.castElapsed, before);
     world.run(2.1);
     assert.ok(world.eventsOf("damage").some((e) => e.targetId === "e" && e.abilityId === "firebolt"));
-  });
-
-  it("la Bulle arrête le Coup de bouclier : pas de stun, la bulle casse", () => {
-    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
-    const gardien = world.spawn("g", "gardien", 1, 0, 2, Math.PI);
-    world.cast(arcaniste, "bubble");
-    world.run(2.1);
-    world.cast(gardien, "shieldBash", arcaniste);
-    assert.equal(world.eventsOf("absorbed").length, 1);
-    assert.ok(!arcaniste.has("stun"));
-    assert.ok(!arcaniste.has("bubble"));
-  });
-
-  it("la Bulle arrête l'attaque de flanc en entier : ni dégâts ni ralentissement", () => {
-    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
-    // Sur le côté de l'Arcaniste, tournée vers elle.
-    const lame = world.spawn("l", "lame", 1, 1.5, 0, -Math.PI / 2);
-    world.cast(arcaniste, "bubble");
-    world.run(2.1);
-    world.strike(lame, "flankStrike", arcaniste);
-    assert.equal(world.eventsOf("absorbed").length, 1);
-    assert.equal(arcaniste.state.hp, arcaniste.state.maxHp);
-    assert.ok(!arcaniste.has("snare"));
-  });
-
-  it("la Bulle ne se lance que sur l'Arcaniste", () => {
-    const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
-    const ally = world.spawn("x", "pretre", 0, 3, 0);
-    world.cast(arcaniste, "bubble", ally);
-    world.run(2.1);
-    assert.ok(arcaniste.has("bubble"));
-    assert.ok(!ally.has("bubble"));
   });
 
   it("Trait de givre : 150 dégâts et snare magique de 4 s", () => {
@@ -560,7 +546,7 @@ describe("Arcaniste", () => {
     assert.equal(lame.state.hp, lame.state.maxHp - 150);
     const snare = lame.getEffect("snare");
     assert.ok(snare?.magic, "snare magique (le Cri de ralliement le retire)");
-    assert.ok(Math.abs(snare!.remaining - 4) < 0.1);
+    assert.equal(snare!.duration, 4);
   });
 
   it("Brûlure : 40 dégâts par seconde pendant 10 s, sans interrompre l'incantation", () => {
@@ -794,7 +780,7 @@ describe("Prêtre", () => {
     assert.equal(pretre.state.hp, pretre.state.maxHp);
   });
 
-  it("le Renouveau soigne 50 PV par seconde pendant 10 s, repart de zéro relancé et se cumule entre Prêtres", () => {
+  it("le Renouveau soigne 400 PV en 6 s, repart de zéro relancé et se cumule entre Prêtres", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0);
     const autre = world.spawn("q", "pretre", 0, 0, 2);
     const ally = world.spawn("x", "gardien", 0, 3, 0);
@@ -802,13 +788,14 @@ describe("Prêtre", () => {
     world.cast(pretre, "renew", ally);
     world.run(2.05);
     assert.equal(ally.effects.filter((e) => e.kind === "renew").length, 1);
-    world.run(3);
-    assert.equal(ally.state.hp, 250);
+    world.run(1);
+    assert.equal(ally.state.hp, 100 + 3 * 67);
     // Relancé par le même Prêtre : toujours un seul Renouveau, qui repart de zéro.
+    pretre.cooldowns.clear();
     world.cast(pretre, "renew", ally);
     world.run(2.05);
     assert.equal(ally.effects.filter((e) => e.kind === "renew").length, 1);
-    assert.equal(ally.state.hp, 350);
+    assert.equal(ally.state.hp, 100 + 5 * 67);
     world.cast(autre, "renew", ally);
     world.run(2.05);
     assert.equal(ally.effects.filter((e) => e.kind === "renew").length, 2);
@@ -825,7 +812,7 @@ describe("Prêtre", () => {
     const ticks = world.eventsOf("heal").filter((e) => e.abilityId === "renew");
     assert.deepEqual(
       ticks.map((e) => e.amount),
-      [50, 25],
+      [67, 8],
     );
     assert.equal(ally.state.hp, ally.state.maxHp);
   });
@@ -1443,7 +1430,7 @@ describe("Lame", () => {
     world.cast(pretre, "renew", enemy);
     world.run(3.05);
     const ticks = world.eventsOf("heal").filter((e) => e.abilityId === "renew" && e.targetId === "e");
-    assert.ok(ticks.length >= 1 && ticks.every((e) => e.amount === 25), `tics ${ticks.map((e) => e.amount)}`);
+    assert.ok(ticks.length >= 1 && ticks.every((e) => e.amount === 33), `tics ${ticks.map((e) => e.amount)}`);
     world.run(10);
     enemy.state.hp = 300;
     world.cast(pretre, "groupHeal");
@@ -2102,12 +2089,12 @@ describe("Priest: 3v3 catalogue", () => {
     assert.ok(!pretre.has("quickened"));
   });
 
-  it("Divine Shield absorbs 500 damage, then lets the rest through and is gone", () => {
+  it("Divine Shield absorbs 350 damage, then lets the rest through and is gone", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const ally = world.spawn("a", "lame", 0, 2, 0, 0);
     const foe = world.spawn("f", "arcaniste", 1, 0, 10, Math.PI);
     world.cast(pretre, "divineShield", ally);
-    assert.equal(ally.getEffect("divineShield")?.value, 500);
+    assert.equal(ally.getEffect("divineShield")?.value, 350);
     world.combat.setTarget(foe.id, ally.id);
     let dealt = 0;
     for (let i = 0; i < 3 && ally.has("divineShield"); i++) {
@@ -2115,13 +2102,13 @@ describe("Priest: 3v3 catalogue", () => {
       world.run(4);
     }
     dealt = world.eventsOf("absorbed").reduce((sum, e) => sum + (e.amount ?? 0), 0);
-    assert.equal(dealt, 500);
+    assert.equal(dealt, 350);
     assert.ok(!ally.has("divineShield"));
     const through = world.eventsOf("damage").filter((e) => e.targetId === ally.id).reduce((sum, e) => sum + (e.amount ?? 0), 0);
     assert.equal(ally.state.hp, ally.state.maxHp - through);
   });
 
-  it("Divine Shield ends after 10 s, and a hit it takes whole does not interrupt a cast", () => {
+  it("Divine Shield ends after 6 s, and a hit it takes whole does not interrupt a cast", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
     world.cast(pretre, "divineShield", pretre);
@@ -2134,7 +2121,7 @@ describe("Priest: 3v3 catalogue", () => {
     assert.equal(pretre.state.castAbility, "heal");
     assert.equal(pretre.state.hp, pretre.state.maxHp);
     world.combat.toggleAttack(foe.id);
-    world.run(10);
+    world.run(6);
     assert.ok(!pretre.has("divineShield"));
   });
 
@@ -2221,10 +2208,7 @@ describe("Priest: 3v3 catalogue", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const ally = world.spawn("a", "lame", 0, 0, 15, 0);
     world.cast(pretre, "faithCall", ally);
-    // Cast for 1.2 s: nothing moves until it ends.
-    world.run(1);
-    assert.equal(ally.state.forced, "");
-    world.run(0.25);
+    // Instant.
     assert.equal(ally.state.forced, "rescue");
     world.run(0.8);
     assert.equal(ally.state.forced, "");
@@ -2308,22 +2292,50 @@ describe("Priest: 3v3 catalogue", () => {
 describe("Guardian: 3v3 catalogue", () => {
   const gap = (a: PlayerRuntime, b: PlayerRuntime) => Math.hypot(a.state.x - b.state.x, a.state.z - b.state.z);
 
-  it("Battering Ram hits, then throws the target 8 m back in 0.8 s, unable to act meanwhile", () => {
+  it("Battering Ram hits, then throws the target 13 m back in 1 s, unable to act meanwhile", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
     world.cast(gardien, "batteringRam", foe);
+    assert.equal(foe.state.forced, "", "the run-up first");
+    world.run(0.41);
     assert.ok(world.eventsOf("damage").some((e) => e.abilityId === "batteringRam" && e.amount === 50));
     assert.equal(foe.state.forced, "knockback");
-    world.run(0.4);
-    assert.ok(Math.abs(gap(gardien, foe) - 6) < 0.5, `half way at mid-flight (${gap(gardien, foe).toFixed(2)} m)`);
-    assert.equal(world.combat.canUse(foe.id, "kick"), false);
     world.run(0.5);
+    assert.ok(Math.abs(gap(gardien, foe) - 8.5) < 0.7, `half way at mid-flight (${gap(gardien, foe).toFixed(2)} m)`);
+    assert.equal(world.combat.canUse(foe.id, "kick"), false);
+    world.run(0.6);
     assert.equal(foe.state.forced, "");
-    assert.ok(Math.abs(gap(gardien, foe) - 10) < 0.2, `8 m further (${gap(gardien, foe).toFixed(2)} m)`);
+    assert.ok(Math.abs(gap(gardien, foe) - 15) < 0.2, `13 m further (${gap(gardien, foe).toFixed(2)} m)`);
     assert.ok(!foe.has("stun"), "no stun in the open");
   });
 
-  it("Battering Ram against a wall stuns 1.5 s", () => {
+  it("Battering Ram is lost when its Guardian is stunned in the run-up, or the target far away; it needs the weapon", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    const swing = (during: () => void) => {
+      gardien.effects = [];
+      gardien.cooldowns.clear();
+      world.cast(gardien, "batteringRam", foe);
+      world.run(0.2);
+      during();
+      world.run(0.4);
+    };
+    swing(() => addEffect(gardien, "stun", 1, "f"));
+    swing(() => (foe.state.z = 9));
+    foe.state.z = 2;
+    swing(() => (gardien.forced = { elapsed: 0, duration: 1, travelled: 0, direction: { x: 0, z: -1 }, progress: () => 0 } as unknown as NonNullable<typeof gardien.forced>));
+    gardien.forced = null;
+    assert.equal(foe.state.hp, foe.state.maxHp);
+    assert.equal(foe.state.forced, "");
+    foe.state.z = 2;
+    gardien.effects = [];
+    gardien.cooldowns.clear();
+    addEffect(gardien, "disarmed", 4, "f");
+    world.cast(gardien, "batteringRam", foe);
+    assert.equal(world.errors.at(-1)?.code, "disarmed");
+  });
+
+  it("Battering Ram against a wall stuns 3 s", () => {
     // A wall 3 m behind the target.
     const wall = { x: OFFSET_X, z: 5.5, ry: 0, minX: -4, maxX: 4, minZ: -0.3, maxZ: 0.3, bottom: 0, top: 3, move: true, sight: true };
     useArena(testArenaMap({ boxes: [wall] }));
@@ -2331,14 +2343,49 @@ describe("Guardian: 3v3 catalogue", () => {
       const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
       const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
       world.cast(gardien, "batteringRam", foe);
-      world.run(0.8);
+      world.run(1.2);
       assert.equal(foe.state.forced, "");
       assert.ok(foe.state.z < 5.5, "stopped by the wall");
       assert.ok(foe.has("stun"));
-      assert.ok(Math.abs(foe.getEffect("stun")!.duration - 1.5) < 1e-6);
+      assert.ok(Math.abs(foe.getEffect("stun")!.duration - 3) < 1e-6);
     } finally {
       useArena(testArenaMap());
     }
+  });
+
+  it("Battering Ram against an ice wall stuns too, where any other throw goes over it", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
+    const mage = world.spawn("m", "arcaniste", 0, 0, 9, Math.PI);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    world.combat.useAbility(mage.id, "iceWall", false, { angle: Math.PI, at: { x: OFFSET_X, z: 5 } });
+    world.run(0.5);
+    world.cast(gardien, "batteringRam", foe);
+    world.run(1.2);
+    assert.ok(foe.state.z < 5, `stopped by the ice wall (${foe.state.z.toFixed(2)})`);
+    assert.ok(foe.has("stun"));
+    foe.effects.length = 0;
+    world.cast(pretre, "holyShockwave");
+    world.run(1);
+    assert.ok(foe.state.z > 5, "over it");
+    assert.ok(!foe.has("stun"));
+  });
+
+  it("a disarm repeated holds half as long each time, then the target is immune", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
+    const disarmed = [];
+    for (let i = 0; i < 4; i++) {
+      gardien.lastBlockAt = world.combat.now;
+      gardien.cooldowns.clear();
+      world.strike(gardien, "riposte", foe);
+      disarmed.push(foe.getEffect("disarmed")?.duration);
+      foe.effects = foe.effects.filter((e) => e.kind !== "disarmed");
+      foe.state.hp = foe.state.maxHp;
+      world.run(0.1);
+    }
+    assert.deepEqual(disarmed, [4, 2, 1, undefined]);
+    assert.ok(foe.has("immuneDisarm"));
   });
 
   it("Chain hauls the target in jerks, up to 2 m from the Guardian", () => {
@@ -2412,10 +2459,38 @@ describe("Guardian: 3v3 catalogue", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const ally = world.spawn("a", "pretre", 0, 0, 15, 0);
     const foe = world.spawn("f", "gardien", 1, 0, -2, 0);
+    world.cast(foe, "batteringRam", gardien);
+    world.run(0.3);
     world.cast(gardien, "protectiveLeap", ally);
-    world.strike(foe, "batteringRam", gardien);
+    assert.equal(gardien.state.forced, "leap");
+    world.run(0.11);
     assert.equal(gardien.state.forced, "knockback");
     assert.ok(gardien.has("guardCone"));
+  });
+
+  it("the client is told while a block opens the Riposte: until it is used, its time is up, or the round ends", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const foe = world.spawn("f", "gardien", 1, 0, 2, Math.PI);
+    const block = () => {
+      foe.cooldowns.clear();
+      foe.globalReadyAt = 0;
+      world.rolls = [0];
+      world.cast(foe, "shieldBash", gardien);
+      assert.ok(gardien.state.blockOpen > 0);
+    };
+    assert.equal(gardien.state.blockOpen, 0);
+    block();
+    world.strike(gardien, "riposte", foe);
+    assert.equal(gardien.state.blockOpen, 0);
+    foe.effects.length = 0;
+    block();
+    world.run(REACTIVE_WINDOW - 0.2);
+    assert.ok(gardien.state.blockOpen > 0);
+    world.run(0.4);
+    assert.equal(gardien.state.blockOpen, 0);
+    block();
+    world.combat.stopActions();
+    assert.equal(gardien.state.blockOpen, 0);
   });
 
   it("Riposte needs a recent block, then hits and disarms: no weapon hit, no technique, until the weapons are picked up", () => {
@@ -2448,13 +2523,13 @@ describe("Guardian: 3v3 catalogue", () => {
     assert.equal(foe.droppedWeapons, null);
   });
 
-  it("the disarm ends by itself after 5 s", () => {
+  it("the disarm ends by itself after 4 s", () => {
     const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
     const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
     gardien.lastBlockAt = world.combat.now;
     world.strike(gardien, "riposte", foe);
     world.combat.toggleAttack(gardien.id);
-    world.run(4.9);
+    world.run(3.9);
     assert.ok(foe.has("disarmed"));
     world.run(0.2);
     assert.ok(!foe.has("disarmed"));
@@ -2714,3 +2789,417 @@ describe("Arcanist 3v3 catalogue (2026-12-20)", () => {
   });
 });
 
+describe("Guardian 3v3 catalogue: Rift and Idol (2026-12-29)", () => {
+  const north = { up: true, down: false, left: false, right: false };
+  const rift = (angle = Math.PI / 2, x = 0, z = 0) => {
+    const gardien = world.spawn("g", "gardien", 0, x, z, 0);
+    world.combat.useAbility("g", "rift", false, { angle, at: null });
+    return gardien;
+  };
+  const plant = (gardien: PlayerRuntime) => {
+    world.cast(gardien, "idol");
+    return [...world.combat.players.values()].filter((p) => p.state.classId === "idol").at(-1)!;
+  };
+
+  it("Rift opens as the weapon comes down, 12 m straight along the aim, and holds walkers of both camps for 8 s", () => {
+    rift();
+    assert.equal(world.walls.length, 0);
+    world.run(0.45);
+    const { line, kind } = world.walls[0];
+    assert.equal(kind, "rift");
+    assert.ok(Math.abs(line.z1) < 1e-6 && Math.abs(line.z2) < 1e-6);
+    assert.ok(Math.abs(line.x1 - OFFSET_X - 1) < 1e-6 && Math.abs(line.x2 - line.x1 - 12) < 1e-6);
+    for (const [i, team] of [0, 1].entries()) {
+      const walker = world.spawn(`w${i}`, "lame", team, 5 + i * 3, -3, 0);
+      world.combat.setInput(walker.id, north);
+    }
+    world.run(1.5);
+    for (const id of ["w0", "w1"]) assert.ok(world.combat.players.get(id)!.state.z < 0, id);
+    world.run(6.6);
+    assert.equal(world.walls.length, 0);
+    world.run(0.5);
+    assert.ok(world.combat.players.get("w0")!.state.z > 0, "through once closed");
+  });
+
+  it("Rift stops a charge, not the Battering Ram's throw, and stuns nobody", () => {
+    rift();
+    world.run(0.45);
+    const charger = world.spawn("c", "gardien", 1, 5, -10, 0);
+    const beyond = world.spawn("b", "pretre", 0, 5, 5, 0);
+    world.cast(charger, "charge", beyond);
+    world.run(2);
+    assert.ok(charger.state.z < 0);
+    const rammer = world.spawn("r", "gardien", 0, 9, -5, 0);
+    const foe = world.spawn("f", "lame", 1, 9, -3, Math.PI);
+    world.cast(rammer, "batteringRam", foe);
+    world.run(1.2);
+    assert.ok(foe.state.z > 5, `thrown over it (${foe.state.z.toFixed(2)})`);
+    assert.ok(!foe.has("stun"));
+  });
+
+  it("whoever stands on the Rift is pushed to the nearest side; it needs the weapon, and stops at a wall", () => {
+    const on = world.spawn("o", "lame", 1, 5, 0.2, 0);
+    const gardien = rift();
+    world.run(0.5);
+    assert.ok(on.state.z >= 0.5 + PLAYER_RADIUS - 1e-6, `${on.state.z}`);
+    addEffect(gardien, "disarmed", 4, "o");
+    gardien.cooldowns.clear();
+    world.cast(gardien, "rift");
+    assert.equal(world.errors.at(-1)?.code, "disarmed");
+    gardien.effects = [];
+    const wall = { x: OFFSET_X, z: 5.5, ry: 0, minX: -4, maxX: 4, minZ: -0.3, maxZ: 0.3, bottom: 0, top: 3, move: true, sight: true };
+    useArena(testArenaMap({ boxes: [wall] }));
+    try {
+      world.combat.useAbility("g", "rift", false, { angle: 0, at: null });
+      world.run(0.5);
+      assert.ok(world.walls.at(-1)!.line.z2 < 5.5);
+    } finally {
+      useArena(testArenaMap());
+    }
+  });
+
+  it("Idol: the enemies near walk to it and strike it, casts are cut, two hits each break it and free them", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const lame = world.spawn("l", "lame", 1, 0, 6, Math.PI);
+    const mage = world.spawn("m", "arcaniste", 1, 4, 4, Math.PI);
+    const far = world.spawn("f", "pretre", 1, 0, 12, Math.PI);
+    world.cast(mage, "firebolt", gardien);
+    assert.notEqual(mage.state.castAbility, "");
+    const idol = plant(gardien);
+    assert.equal(idol.state.maxHp, 4);
+    assert.equal(mage.state.castAbility, "");
+    assert.ok(lame.has("entranced") && mage.has("entranced") && !far.has("entranced"));
+    // Neither walks nor uses anything of its own.
+    world.combat.setInput("l", north);
+    world.cast(lame, "lacerate", gardien);
+    const at = { x: mage.state.x, z: mage.state.z };
+    world.run(1);
+    assert.ok(distance(lame.state, idol.state) <= MELEE_RANGE + 1e-6);
+    assert.deepEqual({ x: mage.state.x, z: mage.state.z }, at, "a caster shoots from where it stands");
+    assert.equal(gardien.state.hp, gardien.state.maxHp);
+    world.run(2.5);
+    assert.ok(!idol.alive, `${idol.state.hp} left`);
+    assert.ok(!lame.has("entranced") && !mage.has("entranced"));
+    assert.equal(world.kills.length, 0);
+  });
+
+  it("Idol: lasts 4 s at most, falls with its Guardian, and any enemy's blow counts whatever its strength", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const lame = world.spawn("l", "lame", 1, 0, 4, Math.PI);
+    const friend = world.spawn("a", "arcaniste", 1, 0, 14, Math.PI);
+    let idol = plant(gardien);
+    addEffect(lame, "disarmed", 10, "g");
+    world.run(3.9);
+    assert.ok(idol.alive && lame.has("entranced"));
+    world.run(0.3);
+    assert.ok(!idol.alive && !lame.has("entranced"));
+    gardien.cooldowns.clear();
+    idol = plant(gardien);
+    world.cast(friend, "frostbolt", idol);
+    world.run(1.7);
+    assert.equal(idol.state.hp, 1);
+    gardien.state.hp = 0;
+    world.run(0.2);
+    assert.ok(!lame.has("entranced"));
+  });
+
+  it("Idol: those it holds go round a rift to it when there is time, and only push against what has no way round", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const lame = world.spawn("l", "lame", 1, 0, 6.8, Math.PI);
+    // Across their way, its near end 2 m to the side.
+    const digger = world.spawn("d", "gardien", 0, -2, 4.4, 0);
+    world.combat.useAbility(digger.id, "rift", false, { angle: Math.PI / 2, at: null });
+    world.run(0.45);
+    assert.equal(world.walls.length, 1);
+    const idol = plant(gardien);
+    assert.ok(lame.has("entranced"));
+    world.run(2.8);
+    assert.ok(idol.state.hp < idol.state.maxHp || !idol.alive, `it reached it (${lame.state.x.toFixed(1)}, ${lame.state.z.toFixed(1)})`);
+  });
+
+  it("Idol: half as long the second time, then a quarter, then immune, on its own count", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const lame = world.spawn("l", "lame", 1, 0, 4, Math.PI);
+    addEffect(lame, "disarmed", 100, "g");
+    for (const expected of [4, 2, 1]) {
+      gardien.cooldowns.clear();
+      plant(gardien);
+      assert.ok(Math.abs(lame.getEffect("entranced")!.duration - expected) < 1e-6);
+      world.run(expected + 0.3);
+      assert.ok(!lame.has("entranced"));
+    }
+    gardien.cooldowns.clear();
+    plant(gardien);
+    assert.ok(!lame.has("entranced") && lame.has("immuneEntranced"));
+    assert.ok(!lame.has("immuneStun"));
+  });
+
+  it("Idol: keeps no state and stays put when a rift opens on it; a blinded blow misses it; it stays its 4 s whoever it holds", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const lame = world.spawn("l", "lame", 1, 0, 4, Math.PI);
+    const other = world.spawn("o", "gardien", 1, 1, 3.5, Math.PI);
+    addEffect(lame, "blinded", 1, "g");
+    const idol = plant(gardien);
+    const at = { x: idol.state.x, z: idol.state.z };
+    world.combat.useAbility("g", "rift", false, { angle: 0.05, at: null });
+    world.run(0.5);
+    assert.deepEqual({ x: idol.state.x, z: idol.state.z }, at);
+    assert.equal(idol.state.hp, 3, "only the Guardian's blow");
+    removeEffect(other, other.getEffect("entranced")!);
+    world.cast(other, "taunt", idol);
+    assert.equal(idol.effects.length, 0);
+    world.run(4);
+    // The Blade's second time, 2 s: the idol stays on (the other one is out of its reach).
+    other.state.z = 14;
+    gardien.cooldowns.clear();
+    lame.effects = [];
+    addEffect(lame, "disarmed", 10, "g");
+    lame.state.x = OFFSET_X;
+    lame.state.z = 4;
+    const again = plant(gardien);
+    assert.ok(lame.has("entranced"));
+    world.run(2.2);
+    assert.ok(!lame.has("entranced") && again.alive);
+    world.run(1.6);
+    assert.ok(again.alive);
+    world.run(0.4);
+    assert.ok(!again.alive);
+    // Nobody around: 4 s all the same.
+    lame.state.z = other.state.z = 20;
+    gardien.cooldowns.clear();
+    const alone = plant(gardien);
+    world.run(3.8);
+    assert.ok(alone.alive);
+    world.run(0.4);
+    assert.ok(!alone.alive);
+  });
+
+  it("Idol: neither healed, controlled nor thrown; bats escape it", () => {
+    const gardien = world.spawn("g", "gardien", 0, 0, 0, 0);
+    const lame = world.spawn("l", "lame", 1, 0, 4, Math.PI);
+    const other = world.spawn("o", "gardien", 1, 0, 9, Math.PI);
+    world.cast(lame, "batSwarm");
+    const idol = plant(gardien);
+    assert.ok(!lame.has("entranced"));
+    const at = idol.state.z;
+    world.cast(other, "charge", idol);
+    world.run(1);
+    assert.ok(!idol.has("stun"));
+    assert.equal(idol.state.z, at);
+  });
+});
+
+describe("Arcanist 3v3 catalogue: Mirror Image and Toad (2026-12-30)", () => {
+  const imageOf = (caster: PlayerRuntime) => [...world.combat.players.values()].find((p) => p.alive && p.owner === caster.id && p.state.classId === "mirrorImage");
+  const east = { up: true, down: false, left: false, right: false, steer: true, yaw: Math.PI / 2 };
+  const mirrored = (x = 0) => {
+    const mage = world.spawn("a", "arcaniste", 0, x, 0, 0);
+    world.cast(mage, "mirrorImage");
+    return mage;
+  };
+  const walk = (mage: PlayerRuntime, seconds: number) => {
+    world.combat.setInput(mage.id, east);
+    world.run(seconds);
+    world.combat.setInput(mage.id, NO_INPUT);
+  };
+
+  it("Mirror Image: a second press takes the Arcanist back to it, once, whatever recharges", () => {
+    world.combat.globalCooldown = GCD;
+    const mage = mirrored();
+    const image = imageOf(mage)!;
+    assert.equal(image.state.x, OFFSET_X);
+    walk(mage, 0.5);
+    assert.ok(mage.state.x > OFFSET_X + 3);
+    assert.ok(world.combat.canUse(mage.id, "mirrorImage"), "during the global cooldown");
+    world.cast(mage, "mirrorImage");
+    assert.equal(mage.state.x, OFFSET_X);
+    assert.ok(!imageOf(mage));
+    assert.deepEqual(world.used.map((u) => u.abilityId), ["mirrorImage", "mirrorReturn"]);
+    world.run(1);
+    assert.equal(world.units.size, 0);
+    // Its cooldown runs from the first press.
+    world.cast(mage, "mirrorImage");
+    assert.ok(!imageOf(mage));
+    world.run(13.6);
+    world.cast(mage, "mirrorImage");
+    assert.ok(imageOf(mage));
+  });
+
+  it("Mirror Image: a double tap does not waste it, and coming back cuts a cast", () => {
+    const mage = mirrored();
+    const foe = world.spawn("e", "gardien", 1, 4, 15, Math.PI);
+    world.cast(mage, "mirrorImage");
+    assert.ok(imageOf(mage));
+    walk(mage, 0.5);
+    world.cast(mage, "firebolt", foe);
+    world.run(0.2);
+    world.cast(mage, "mirrorImage");
+    assert.equal(mage.state.x, OFFSET_X);
+    assert.equal(mage.state.castAbility, "");
+    assert.equal(world.interrupts.length, 1);
+  });
+
+  it("Mirror Image: refused while rooted, stunned or silenced; the image stays", () => {
+    const mage = mirrored();
+    walk(mage, 0.5);
+    for (const [kind, code] of [["root", "rooted"], ["stun", "incapacitated"], ["toad", "incapacitated"], ["silenced", "silenced"], ["pacified", "pacified"]] as const) {
+      const effect = addEffect(mage, kind, 3, "e");
+      world.cast(mage, "mirrorImage");
+      assert.equal(world.errors.at(-1)?.code, code);
+      assert.ok(!world.combat.canUse(mage.id, "mirrorImage"));
+      removeEffect(mage, effect);
+    }
+    assert.ok(imageOf(mage) && mage.state.x > OFFSET_X + 3);
+  });
+
+  it("Mirror Image: gone after 5 s, at any enemy hit, and with its Arcanist", () => {
+    const mage = mirrored();
+    world.run(4.9);
+    assert.ok(imageOf(mage));
+    world.run(0.2);
+    assert.ok(!imageOf(mage));
+    mage.cooldowns.clear();
+    world.cast(mage, "mirrorImage");
+    const guard = world.spawn("g", "gardien", 0, 1, 0, 0);
+    world.cast(guard, "guard");
+    const blade = world.spawn("l", "lame", 1, 0, -2, 0);
+    world.strike(blade, "backstab", imageOf(mage));
+    assert.ok(!imageOf(mage), "no guard over it");
+    assert.equal(world.kills.length, 0);
+    mage.cooldowns.clear();
+    world.cast(mage, "mirrorImage");
+    mage.state.hp = 0;
+    world.run(0.05);
+    assert.ok(!imageOf(mage));
+  });
+
+  it("Mirror Image: neither thrown, held, healed nor shielded", () => {
+    const mage = mirrored();
+    const image = imageOf(mage)!;
+    const priest = world.spawn("p", "pretre", 0, 0, -5, 0);
+    const foe = world.spawn("e", "arcaniste", 1, 0, 5, Math.PI);
+    world.cast(priest, "divineShield", image);
+    assert.ok(priest.has("divineShield") && !image.has("divineShield"));
+    world.cast(foe, "frostNova", image);
+    world.run(0.5);
+    assert.ok(mage.has("root") && !image.has("root") && image.alive);
+  });
+
+  const toaded = (classId: ClassId = "gardien") => {
+    const mage = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const foe = world.spawn("e", classId, 1, 0, 15, Math.PI);
+    mage.swingTimer = 1e9;
+    foe.state.hp = 500;
+    world.cast(mage, "toad", foe);
+    world.run(1.5);
+    assert.ok(foe.has("toad"));
+    return { mage, foe };
+  };
+
+  it("Toad: 6 s of wandering near where it was, unable to act, growing back 5 % of its life a second", () => {
+    const { mage, foe } = toaded();
+    const start = { x: foe.state.x, z: foe.state.z };
+    world.rolls = Array.from({ length: 40 }, (_, i) => (i * 0.37) % 1);
+    let furthest = 0;
+    let travelled = 0;
+    let last = { ...start };
+    world.combat.setInput(foe.id, east);
+    for (let i = 0; i < 118; i++) {
+      world.run(DT);
+      furthest = Math.max(furthest, distance(foe.state, start));
+      travelled += distance(foe.state, last);
+      last = { x: foe.state.x, z: foe.state.z };
+    }
+    assert.ok(travelled > 5 && furthest <= 3.2, `${travelled.toFixed(1)} m, ${furthest.toFixed(1)} m away`);
+    world.cast(foe, "shieldBash", mage);
+    assert.equal(world.errors.at(-1)?.code, "incapacitated");
+    assert.ok(foe.has("toad"));
+    world.run(0.15);
+    assert.ok(!foe.has("toad"));
+    assert.equal(foe.state.hp, 500 + 6 * Math.round(foe.state.maxHp * 0.05));
+    assert.equal(foe.stats.healing, 0);
+    assert.equal(mage.stats.healing, 0);
+  });
+
+  it("Toad: the least damage frees it, a bleed and the shrinking zone too, not a hit its shield takes whole", () => {
+    const { mage, foe } = toaded("pretre");
+    const shield = addEffect(foe, "divineShield", 6, foe.id, { value: 350 });
+    mage.swingTimer = 0;
+    mage.state.attacking = true;
+    world.run(1);
+    assert.ok(world.eventsOf("absorbed").length > 0 && foe.has("toad"));
+    removeEffect(foe, shield);
+    world.run(2);
+    assert.ok(!foe.has("toad"));
+    addEffect(foe, "toad", 6, mage.id);
+    world.combat.zoneDamage(foe.id, 10);
+    assert.ok(!foe.has("toad"));
+    mage.state.attacking = false;
+    world.run(1);
+    addEffect(foe, "toad", 6, mage.id);
+    addEffect(foe, "burning", 3, mage.id, { value: 5 }).ticks = { abilityId: "burn", done: 0, total: 3, kind: "damage" };
+    world.run(1.1);
+    assert.ok(!foe.has("toad"));
+  });
+
+  it("Toad: refused on summoned creatures: fire elementals, idol, Mirror Image", () => {
+    const mage = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    for (const kind of ["fireElemental", "idol", "mirrorImage"]) {
+      const unit = world.spawn(kind, "gardien", 1, 0, 15, Math.PI);
+      unit.owner = "someone";
+      unit.state.classId = kind as ClassId;
+      world.errors.length = 0;
+      world.cast(mage, "toad", unit);
+      assert.deepEqual(world.errors.map((e) => e.code), ["summoned"]);
+      assert.equal(mage.state.castAbility, "");
+      world.combat.remove(kind);
+    }
+  });
+
+  it("Toad: killed by a bleed as it would grow back, it stays dead", () => {
+    const { mage, foe } = toaded();
+    removeEffect(foe, foe.getEffect("toad")!);
+    foe.state.hp = 5;
+    addEffect(foe, "burning", 3, mage.id, { value: 10 }).ticks = { abilityId: "burn", done: 0, total: 3, kind: "damage" };
+    addEffect(foe, "toad", 6, mage.id);
+    world.run(1.2);
+    assert.equal(world.kills.length, 1);
+    assert.equal(foe.state.hp, 0);
+  });
+
+  it("Mirror Image: left in a pen closed since, it takes the Arcanist back outside", () => {
+    const mage = mirrored();
+    walk(mage, 1);
+    world.combat.confine = (_, pos) => ({ x: Math.max(pos.x, OFFSET_X + 3), z: pos.z });
+    world.cast(mage, "mirrorImage");
+    assert.equal(mage.state.x, OFFSET_X + 3);
+  });
+
+  it("Toad: cuts a cast, stops its caster's attack, and wears off: 6, 3, 1.5 s, then immune", () => {
+    const mage = world.spawn("a", "arcaniste", 0, 0, 0, 0);
+    const foe = world.spawn("e", "pretre", 1, 0, 15, Math.PI);
+    world.combat.setTarget(mage.id, foe.id);
+    mage.swingTimer = 1e9;
+    mage.state.attacking = true;
+    for (const length of [6, 3, 1.5]) {
+      mage.cooldowns.clear();
+      foe.cooldowns.clear();
+      world.cast(mage, "toad", foe);
+      world.run(1);
+      world.cast(foe, "heal", foe);
+      world.run(0.5);
+      assert.equal(foe.getEffect("toad")?.duration, length);
+      assert.equal(foe.state.castAbility, "");
+      assert.ok(!mage.state.attacking);
+      world.run(length + 0.1);
+      assert.ok(!foe.has("toad"));
+    }
+    mage.cooldowns.clear();
+    world.cast(mage, "toad", foe);
+    world.run(1.6);
+    assert.ok(!foe.has("toad"));
+    assert.equal(world.eventsOf("immune").at(-1)?.detail, "toad");
+    // (The mez shares its count.)
+    assert.ok(foe.has("immuneMez"));
+  });
+});

@@ -1,10 +1,12 @@
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import type { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 
@@ -41,8 +43,9 @@ export class SpriteLayer {
   private count = 0;
 
   // fragment: name of its fragment shader (varyings vUV, -1 to 1, and vLook: shape, alpha, heat, seed; uniforms color
-  // and time).
-  constructor(private scene: Scene, private name: string, private fragment: string, private color: Color3, private max: number) {
+  // and time). picture: a texture of its own, by the name of its sampler; round: its shapes all
+  // stay within a circle, so the empty corners are not drawn (a sixth of what big sprites cost).
+  constructor(private scene: Scene, private name: string, private fragment: string, private color: Color3, private max: number, private picture?: { name: string; texture: BaseTexture; round?: boolean }) {
     this.matrices = new Float32Array(max * 16);
     this.looks = new Float32Array(max * 4);
   }
@@ -68,6 +71,18 @@ export class SpriteLayer {
       (right.x * c + up.x * s) * width, (right.y * c + up.y * s) * width, (right.z * c + up.z * s) * width,
       (up.x * c - right.x * s) * height, (up.y * c - right.y * s) * height, (up.z * c - right.z * s) * height,
     );
+  }
+
+  // A sprite drawn out from one point to another (its x along the way), turned to the camera about that line.
+  along(shape: number, from: Vector3, to: Vector3, width: number, alpha: number, heat: number, seed: number) {
+    const [x, y, z] = [to.x - from.x, to.y - from.y, to.z - from.z];
+    const b = this.back;
+    let [cx, cy, cz] = [b.y * z - b.z * y, b.z * x - b.x * z, b.x * y - b.y * x];
+    const length = Math.hypot(cx, cy, cz);
+    // (Seen end on.)
+    if (length < 1e-4) [cx, cy, cz] = [this.right.x, this.right.y, this.right.z];
+    const k = width / (length < 1e-4 ? 1 : length);
+    this.write(shape, (from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2, alpha, heat, seed, x, y, z, cx * k, cy * k, cz * k);
   }
 
   // A sprite laid on the ground.
@@ -133,9 +148,11 @@ export class SpriteLayer {
 
   private make() {
     const mesh = CreatePlane(this.name, { size: 1 }, this.scene);
+    if (this.picture?.round) octagon().applyToMesh(mesh);
     const material = new ShaderMaterial(this.name, this.scene, { vertex: "spriteLayer", fragment: this.fragment }, {
       attributes: ["position", "uv", "look"],
       uniforms: ["viewProjection", "color", "time"],
+      samplers: this.picture ? [this.picture.name] : [],
       needAlphaBlending: true,
     });
     material.alphaMode = Constants.ALPHA_COMBINE;
@@ -144,6 +161,7 @@ export class SpriteLayer {
     material.zOffset = -2;
     material.setColor3("color", this.color);
     material.setFloat("time", 0);
+    if (this.picture) material.setTexture(this.picture.name, this.picture.texture);
     mesh.material = material;
     mesh.isPickable = false;
     mesh.alwaysSelectAsActiveMesh = true;
@@ -152,4 +170,15 @@ export class SpriteLayer {
     this.mesh = mesh;
     this.material = material;
   }
+}
+
+// The octagon round the circle a square of 1 m holds.
+function octagon(): VertexData {
+  const data = new VertexData();
+  const corners = Array.from({ length: 8 }, (_, i) => ((i + 0.5) * Math.PI) / 4).map((a) => [Math.cos(a), Math.sin(a)].map((v) => (v * 0.5) / Math.cos(Math.PI / 8)));
+  data.positions = corners.flatMap(([x, y]) => [x, y, 0]);
+  data.normals = corners.flatMap(() => [0, 0, -1]);
+  data.uvs = corners.flatMap(([x, y]) => [x + 0.5, y + 0.5]);
+  data.indices = [1, 2, 3, 4, 5, 6].flatMap((i) => [0, i, i + 1]);
+  return data;
 }

@@ -11,9 +11,15 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { Scene } from "@babylonjs/core/scene";
-import { getAbility, guardConeOf, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { AUTO_SHOT_RELEASE, digs, getAbility, guardConeOf, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import { ElementalModel } from "./elementalModel";
+import { preloadCreature, ToadModel } from "./toadModel";
+import { IdolModel, preloadIdol } from "./idolModel";
+import { SailsOut } from "./marksmanGear";
+import { MirrorModel, preloadMirror } from "./mirrorModel";
+import { HOOK_FILE, type HookModel } from "./moonHook";
+import { preloadWorks } from "./worksFx";
 import type { SpellLight } from "./spellLights";
 import type { PredictedBody } from "./prediction";
 import { REDUCED_MOTION } from "./WorldOverlay";
@@ -24,9 +30,13 @@ import { CharacterAnimator, type Reaction } from "./CharacterAnimator";
 import { INSTRUMENT_ANIMATIONS, classClips, hasCharacterModel, outline, type CharacterAssets, type CharacterInstance } from "./characterAssets";
 import { gameCharacter } from "./gameAppearances";
 import { ServerGlide } from "./glide";
-import { SHOT_CLIP, createShotGesture, liveBonePosition, type ShotGesture } from "./shotGesture";
+import { createGolfSwing, type GolfSwing } from "./golfSwing";
+import { createFallGesture, type FallGesture } from "./fallGesture";
+import { createShots, liveBonePosition, type ShotGesture, type Shots } from "./shotGesture";
+import { VOLLEY_ENDS } from "./slingThrow";
 import { BODY_CENTER } from "./codeVisuals";
 import { shootsBolts } from "./spellFx";
+import type { SoundName } from "../audio/AudioManager";
 
 interface EffectView {
   kind: string;
@@ -43,6 +53,8 @@ export interface PlayerView {
   name: string;
   isBot: boolean;
   ready?: boolean;
+  // 3v3: the bar this player composed (see shared, readBar).
+  bar?: string;
   // Vide tant que le joueur n'a pas de classe.
   classId: ClassId | "";
   // A summoned unit's summoner (empty for the players).
@@ -60,6 +72,8 @@ export interface PlayerView {
   queuedAbility: string;
   comboAbility: string;
   comboTarget: string;
+  // Number of the block that opened its reactive technique (0: closed).
+  blockOpen?: number;
   charging: boolean;
   // Movement imposed by the server ("knockback", "pull", "leap"; "" none).
   forced: string;
@@ -88,6 +102,18 @@ const HITBOX_DIAMETER = 1.4;
 const HITBOX_HEIGHT = 2.4;
 // Épaisseur du contour au survol : en mètres sur un personnage chargé (voir outline), en unités du maillage sur la capsule.
 const HOVER_OUTLINE_WIDTH = 0.03;
+// Forced movements it does not choose: its arms beat the air meanwhile (not a leap, nor the flight of the Call of faith).
+const THROWN: ReadonlySet<string> = new Set(["knockback", "toss"]);
+
+// What cuts its golf swing short.
+const SWING_STOPPERS = ["stun", "mez", "pacified", "disarmed", "entranced", "toad", "feared"] as const;
+// What cuts a shot short, over the run.
+const SHOT_STOPPERS = ["stun", "mez", "toad"] as const;
+
+// The image an Arcanist leaves (Mirror Image): its own shape, all of arcane light.
+const IMAGE_COLOR = new Color3(0.62, 0.36, 1);
+const IMAGE_ALPHA = 0.62;
+
 // Hit flash when the local player's attack or ability lands: a bright overlay that fades out over HIT_FLASH_MS,
 // with a small squash of the body (HIT_SQUASH of its height at the impact, recovering over the same time).
 const HIT_FLASH_MS = 170;
@@ -116,6 +142,9 @@ const TELEPORT_DISTANCE = 12;
 // jumps by more than this (m) within the window (ms) after the announcement.
 const BLINK_DISTANCE = 1.5;
 const BLINK_WINDOW = 400;
+// The Tunnel: how deep he goes (m), and how long he takes to come out (s).
+const DIG_DEPTH = 2.1;
+const DIG_OUT = 0.16;
 
 // Protective Leap: the defence cone on the ground in front of the Guardian, while it protects (decided 2026-12-19:
 // blue). Its size is the ability's.
@@ -151,11 +180,25 @@ export class PlayerVisual {
   }
   // A summoned unit (the Arcanist's fire elementals): drawn in code with the spells' pieces (see elementalModel.ts).
   private elemental: ElementalModel | null = null;
+  // The Guardian's idol (see idolModel.ts).
+  private idol: IdolModel | null = null;
+  // One of the Mirage's mirrors.
+  private mirror: MirrorModel | null = null;
+  private readonly sailsOut = new SailsOut();
+  private readonly standing: string[] = [];
+  // What it is changed into (see toadModel.ts), its character hidden meanwhile.
+  private toad: ToadModel | null = null;
+  private hiddenModel: CharacterInstance | null = null;
+  readonly bornAt = performance.now();
   // The spells' pieces, given by the game (the elementals are made of them).
   bolts: BoltFx | null = null;
   private animator: CharacterAnimator | null = null;
   // Gesture of the caster's ranged basic attack (null for the other classes).
-  private shot: ShotGesture | null = null;
+  private shots: Shots | null = null;
+  // Its arms beating the air while it is thrown.
+  private fall: FallGesture | null = null;
+  // The Guardian's Battering Ram, over its animations.
+  private swing: GolfSwing | null = null;
   private modelClass = "";
   // Camp du personnage chargé (celui de son équipe).
   private modelCamp = -1;
@@ -187,6 +230,8 @@ export class PlayerVisual {
   private blinkUntil = 0;
   // Hauteur de la projection en cours (m) : la caméra et les repères au sol la retranchent (voir groundY).
   private liftHeight = 0;
+  // How deep the Builder is in his hole (m).
+  private sunk = 0;
   private liftEnd = 0;
   // Hit flash in progress (see flashHit): start time (-1 when none) and strength (0 to 1).
   private flashAt = -1;
@@ -242,6 +287,12 @@ export class PlayerVisual {
 
   hasEffect(kind: EffectKind): boolean {
     return this.effectTimes().has(kind);
+  }
+
+  // This control is its own spell, sent back to it (see CombatSystem.applyControl).
+  ownSpell(kind: "toad"): boolean {
+    for (const effect of this.state.effects) if (effect.kind === kind) return effect.value > 0;
+    return false;
   }
 
   // Temps restant d'un effet, en secondes (0 s'il est absent).
@@ -305,6 +356,9 @@ export class PlayerVisual {
         this.liftForced = false;
       }
     }
+    const falling = this.isAlive && this.liftForced && THROWN.has(forced);
+    if (this.fall) this.fall.falling = falling;
+    if (this.model?.guns) this.model.guns.oneHanded = falling;
     // Projeté en l'air : une parabole de liftTop mètres sur la durée du vol.
     this.liftHeight = 0;
     if (this.liftLeft > 0) {
@@ -313,6 +367,14 @@ export class PlayerVisual {
       if (t >= 1) this.liftLeft = 0;
       else this.liftHeight = 4 * this.liftTop * t * (1 - t);
       this.root.position.y += this.liftHeight;
+    }
+    // The Builder digs himself in, then jumps out of the ground at the other end (or back up, if he was stopped).
+    const digging = this.isAlive && digs(this.state.castAbility);
+    if (digging) this.sunk = DIG_DEPTH * Math.min(1, this.state.castElapsed / Math.max(0.1, this.state.castDuration)) ** 2;
+    else if (this.sunk > 0) this.sunk = Math.max(0, this.sunk - (DIG_DEPTH / DIG_OUT) * dt);
+    if (this.sunk > 0) {
+      this.liftHeight -= this.sunk;
+      this.root.position.y -= this.sunk;
     }
 
     // L'équipe est attribuée au lancement de la partie, après l'arrivée du joueur ; celle du joueur local arrive
@@ -342,7 +404,7 @@ export class PlayerVisual {
   // The local player's attack or ability landed on this character: a short bright flash and a small squash.
   // killing: the blow that kills (it flashes even if the death already arrived, e.g. at a projectile's impact).
   flashHit(strong: boolean, killing = false) {
-    if (this.disposed || (!this.isAlive && !killing)) return;
+    if (this.disposed || (!this.isAlive && !killing) || this.toad || this.isImage) return;
     // A previous flash still running on other meshes (the model replaced the capsule): cleared first.
     if (this.flashAt >= 0) this.endHitFlash();
     this.flashMeshes = this.model ? this.model.meshes.filter((mesh) => !NO_FLASH_PIECES.test(mesh.name)) : [this.body, this.nose];
@@ -401,20 +463,42 @@ export class PlayerVisual {
   // it (not during an ability's gesture, which takes the whole body). Gives where the bolt leaves from, at its release.
   playShot(target: PlayerVisual): () => Vector3 | null {
     const aim = new Vector3();
-    if (this.isAlive && !this.animator?.performingAbility && !this.hasEffect("stun")) {
-      this.shot?.play(() => (target.root.isDisposed() ? null : aim.copyFrom(target.root.getAbsolutePosition())));
+    // (The whirl of a volley goes on: the bead leaves all the same.)
+    if (this.isAlive && !this.animator?.performingAbility && !this.hasEffect("stun") && !this.whirls) {
+      this.shoot(this.shots?.basic, () => (target.root.isDisposed() ? null : aim.copyFrom(target.root.getAbsolutePosition())));
     }
     return () => {
-      const hand = this.shot?.hand;
+      const nose = this.muzzle("l", target.root);
+      if (nose) return nose;
+      const tip = this.model?.wand?.tip(new Vector3());
+      if (tip) return tip;
+      const hand = this.shots?.basic?.hand;
       if (hand && !hand.isDisposed()) return liveBonePosition(hand);
       return this.root.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
     };
+  }
+
+  // Her sling whirls above her, until the last bead of the volley has left.
+  get whirls() {
+    return this.isAlive && performance.now() < this.whirlsUntil;
+  }
+  private whirlsUntil = 0;
+
+  // A gesture over the run, and the weapon that goes with it.
+  private shoot(gesture: ShotGesture | null | undefined, aim: () => Vector3 | null) {
+    if (!gesture) return;
+    gesture.play(aim);
+    this.whirlsUntil = gesture.whirls ? performance.now() + VOLLEY_ENDS * 1000 : 0;
+    this.model?.guns?.point(gesture.side, aim, gesture.length, gesture);
+    if (gesture.side === "r") this.model?.wand?.throws(gesture.length, gesture.whip);
+    if (gesture.side === "r") this.model?.sling?.throws(gesture.length, gesture.whip, gesture.whirls, gesture.whirls ? VOLLEY_ENDS : AUTO_SHOT_RELEASE);
   }
 
   // A heavy blow lands (MeleeFx): its animations stop for a moment, then go on where they were.
   hitStop(seconds: number) {
     const model = this.model;
     if (!model) return;
+    this.swing?.hold(seconds);
     if (!this.frozen.length) {
       for (const group of model.animations.values()) {
         if (!group.isPlaying || group.speedRatio === 0) continue;
@@ -434,9 +518,40 @@ export class PlayerVisual {
   // Where a hand is now, or else its chest: the free one (that throws the bolts, the left but for the
   // left-handed), or the one holding the staff (raised as a spell is cast).
   handPosition(out: Vector3, which: "free" | "staff" = "free"): Vector3 {
-    const hand = which === "free" ? this.shot?.hand : this.model?.bones.get(this.model.throwsWith === "r" ? "hand_l" : "hand_r");
+    // (All of Tolla's magic leaves her wand.)
+    const tip = this.model?.wand?.tip(out);
+    if (tip) return tip;
+    const hand = which === "free" ? this.shots?.basic?.hand : this.model?.bones.get(this.model.throwsWith === "r" ? "hand_l" : "hand_r");
     if (hand && !hand.isDisposed()) return out.copyFrom(liveBonePosition(hand));
     return out.copyFrom(this.root.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0);
+  }
+
+  // The Nightrunner's grapple, once loaded.
+  hook: HookModel | null = null;
+
+  // Where the gun of this hand shoots from (null: it holds none). target: at arm's length its barrel would be past them; it
+  // then shoots from just in front of them.
+  muzzle(side: "l" | "r", target?: TransformNode): Vector3 | null {
+    const nose = this.model?.guns?.muzzle(side, new Vector3()) ?? null;
+    if (!nose || !target || target.isDisposed()) return nose;
+    const to = target.getAbsolutePosition();
+    const way = to.subtract(this.root.getAbsolutePosition());
+    way.y = 0;
+    const gap = way.length();
+    if (gap < 1e-3) return nose;
+    way.scaleInPlace(1 / gap);
+    const ahead = (to.x - nose.x) * way.x + (to.z - nose.z) * way.z;
+    const least = Math.min(0.6, gap / 2);
+    return ahead < least ? nose.addInPlace(way.scaleInPlace(ahead - least)) : nose;
+  }
+
+  // How many times the toad it is changed into has croaked (0: none, or no toad).
+  get croaks(): number {
+    return this.toad?.croaks ?? 0;
+  }
+
+  get cry(): SoundName | undefined {
+    return this.toad?.cry;
   }
 
   // The top of the moon it carries on its back, where its spells leave from (null: it has none).
@@ -449,8 +564,15 @@ export class PlayerVisual {
     return this.model?.starHorn?.[which](out) ?? null;
   }
 
-  playAbility(abilityId: string) {
+  // target: whom it is used on, if anyone.
+  playAbility(abilityId: string, target?: PlayerVisual) {
     this.animator?.ability(abilityId);
+    if (this.isAlive && !this.hasEffect("stun")) {
+      const aim = new Vector3();
+      this.shoot(this.shots?.abilities.get(abilityId), () => (!target || target === this || target.root.isDisposed() ? null : aim.copyFrom(target.root.getAbsolutePosition())));
+    }
+    if (abilityId !== "batteringRam") this.swing?.finish();
+    else if (this.isAlive) this.swing?.play();
     if (this.isAlive) this.character?.moon?.release(abilityId);
     if (this.isAlive) this.character?.starHorn?.release(abilityId);
   }
@@ -461,6 +583,25 @@ export class PlayerVisual {
   }
   elementalLights(out: SpellLight[]) {
     this.elemental?.lights(out);
+    this.idol?.lights(out);
+    this.mirror?.lights(out);
+  }
+
+  // The sails of the Mirage: those that stand on the ground as her mirrors are no longer on her back.
+  showSails(players: Iterable<PlayerVisual>) {
+    const sails = this.model?.sails;
+    if (!sails) return;
+    this.standing.length = 0;
+    for (const unit of players) if (unit.isAlive && unit.state.owner === this.sessionId && (unit.state.classId as string) === "mirror") this.standing.push(unit.sessionId);
+    this.sailsOut.update(this.standing, sails);
+  }
+
+  // A mirror: the middle of its glass (null for the others), and its flash as it shoots.
+  mirrorGlass(): Vector3 | null {
+    return this.mirror?.glass() ?? null;
+  }
+  flashMirror() {
+    this.mirror?.flash();
   }
 
   // Personnage animé (null tant qu'il n'est pas chargé ou si la classe n'en a pas).
@@ -501,27 +642,51 @@ export class PlayerVisual {
   private loadModel(camp: number) {
     this.modelClass = this.state.classId;
     this.modelCamp = camp;
-    this.shot?.dispose();
-    this.shot = null;
+    // (The last one made goes first: each gives the bones back as it found them.)
+    this.swing?.dispose();
+    this.swing = null;
+    this.fall?.dispose();
+    this.fall = null;
+    this.shots?.dispose();
+    this.shots = null;
     this.animator?.dispose();
     this.model?.dispose();
     this.model = null;
     this.animator = null;
-    this.showCapsule(true);
+    // (A golem climbs out of the ground: nothing stands there before it.)
+    this.showCapsule(this.modelClass !== "golem");
     // Le contour de survol passe du modèle retiré à la capsule.
     if (this.hovered) this.setHovered(this.hovered);
     this.elemental?.dispose();
     this.elemental = null;
-    if (isSummon(this.modelClass)) {
+    this.idol?.dispose();
+    this.idol = null;
+    this.mirror?.dispose();
+    this.mirror = null;
+    // An image wears the character of the Arcanist who left it.
+    const image = this.isImage;
+    if (isSummon(this.modelClass) && !image && this.modelClass !== "golem") {
       if (!this.bolts) return;
-      this.elemental = new ElementalModel(this.scene, this.root, this.bolts, camp);
+      if (this.modelClass === "idol") this.idol = new IdolModel(this.scene, this.root, this.bolts, this.assets, camp);
+      else if (this.modelClass === "mirror") this.mirror = new MirrorModel(this.scene, this.root, this.bolts, this.assets);
+      else this.elemental = new ElementalModel(this.scene, this.root, this.bolts, camp);
       this.root.rotation.y = this.state.facing;
       this.showCapsule(false);
       return;
     }
-    if (!hasCharacterModel(this.modelClass)) return;
+    const shown = image ? "arcaniste" : this.modelClass;
+    if (image) {
+      this.root.rotation.y = this.state.facing;
+      this.showCapsule(false);
+    }
+    if (!hasCharacterModel(shown)) return;
+    if (this.modelClass === "gardien") preloadIdol(this.assets, camp);
+    if (this.modelClass === "tireur" && camp === 0) preloadMirror(this.assets);
+    if (this.modelClass === "tireur" && camp === 1) void this.assets.prop(HOOK_FILE).then((hook) => (this.hook = hook));
+    if (this.modelClass === "arcaniste") preloadCreature(this.assets, camp);
+    preloadWorks(this.assets, this.modelClass);
     const token = ++this.loadToken;
-    void this.assets.create(this.modelClass, this.root, classClips(this.modelClass), gameCharacter(this.modelClass, camp)).then((model) => {
+    void this.assets.create(shown, this.root, classClips(shown), gameCharacter(shown, camp)).then((model) => {
       if (!model) return;
       // Le joueur a changé de classe ou a disparu pendant le chargement.
       if (token !== this.loadToken || this.disposed) {
@@ -533,11 +698,22 @@ export class PlayerVisual {
       for (const mesh of model.meshes) mesh.isPickable = false;
       if (this.hovered) this.setHovered(this.hovered);
       // Calage des animations de compétence réglé sur la page animation-lab.html.
-      this.animator = new CharacterAnimator(model.animations, model.set, TUNING[this.modelClass]);
-      if (shootsBolts(this.modelClass)) this.shot = createShotGesture(this.scene, this.root, model.bones, model.animations.get(SHOT_CLIP), model.throwsWith, model.chestAside);
+      this.animator = new CharacterAnimator(model.animations, model.set, TUNING[shown]);
+      if (image) {
+        for (const mesh of model.meshes) Object.assign(mesh, { renderOverlay: true, overlayColor: IMAGE_COLOR, overlayAlpha: IMAGE_ALPHA });
+        this.showCapsule(false);
+        return;
+      }
+      if (shootsBolts(this.modelClass)) this.shots = createShots(this.scene, this.root, model.bones, model.animations, model.model, model.throwsWith, model.chestAside);
+      if (this.modelClass === "gardien") {
+        const swing = (this.swing = createGolfSwing(this.scene, this.root, model.bones, model.weapons));
+        if (swing) model.letGo = () => swing.stop();
+      }
+      this.fall = createFallGesture(this.scene, model.bones);
       this.showCapsule(false);
     }).catch((error: unknown) => {
       // Fichier introuvable ou illisible : le joueur garde sa capsule.
+      if (this.modelClass === "golem" && !this.disposed) this.showCapsule(true);
       console.error(`Personnage ${this.modelClass} : chargement impossible`, error);
     });
   }
@@ -570,17 +746,45 @@ export class PlayerVisual {
     this.applyLifeState();
   }
 
+  private get isImage(): boolean {
+    return (this.modelClass as string) === "mirrorImage";
+  }
+
+  // The character is hidden while it is a toad; an image is gone as soon as it is struck.
+  private updateGuise(dt: number) {
+    const toad = this.isAlive && this.hasEffect("toad");
+    // (An Arcanist of the other camp did it; or its own spell came back to it, off the umbrellas of the Dawn's Blade.)
+    if (toad && !this.toad) this.toad = new ToadModel(this.scene, this.root, this.assets, this.ownSpell("toad") ? this.camp : 1 - this.camp, { classId: this.modelClass, camp: this.camp });
+    if (!toad && this.toad) {
+      this.toad.dispose();
+      this.toad = null;
+    }
+    this.toad?.update(dt);
+    // (Only when it changes: the Blade's bats hide her too.)
+    const changed = !!this.toad?.ready;
+    const hidden = changed || (this.isImage && !this.isAlive) ? this.model : null;
+    if (hidden !== this.hiddenModel) {
+      if (this.hiddenModel && this.hiddenModel === this.model) this.hiddenModel.setShown(true);
+      hidden?.setShown(false);
+      this.hiddenModel = hidden;
+    }
+    if (!this.model && !this.elemental && !this.idol && !this.mirror) this.body.setEnabled(!changed);
+  }
+
   private updateAnimation() {
-    if (this.elemental) {
+    if (this.elemental || this.idol || this.mirror) {
       const now = performance.now();
       const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
       this.lastTime = now;
-      this.elemental.update(dt, this.isAlive);
+      this.elemental?.update(dt, this.isAlive);
+      this.idol?.update(dt, this.isAlive, this.state.hp);
+      this.mirror?.update(dt, this.isAlive);
       return;
     }
     const now = performance.now();
     const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
     this.lastTime = now;
+    this.updateGuise(dt);
     const vx = (this.root.position.x - this.lastX) / dt;
     const vz = (this.root.position.z - this.lastZ) / dt;
     this.lastX = this.root.position.x;
@@ -593,7 +797,7 @@ export class PlayerVisual {
     this.forwardSpeed += (forward - this.forwardSpeed) * k;
     this.rightSpeed += (right - this.rightSpeed) * k;
     // What it wears goes out when it dies (and lights up again when it comes back).
-    this.character?.setLit(this.isAlive);
+    this.character?.setLit(this.isAlive && !this.toad?.ready);
     const casting = this.state.castAbility !== "";
     this.character?.setCasting(this.isAlive && casting);
     for (const light of [this.character?.moon, this.character?.starHorn]) light?.update(
@@ -602,6 +806,12 @@ export class PlayerVisual {
       this.isAlive && this.hasEffect("quickened") ? "smite" : "",
     );
     this.updateGuardCone();
+    if (!this.isAlive || this.state.forced || SWING_STOPPERS.some((kind) => this.hasEffect(kind))) this.swing?.stop();
+    if (!this.isAlive || SHOT_STOPPERS.some((kind) => this.hasEffect(kind))) {
+      this.shots?.leave();
+      this.whirlsUntil = 0;
+      this.model?.guns?.rest();
+    }
     // Held by a heavy blow (hitStop): the animator would start walking or idling again.
     if (performance.now() < this.frozenUntil) return;
     this.animator?.update({
@@ -618,8 +828,6 @@ export class PlayerVisual {
       forward: this.forwardSpeed,
       right: this.rightSpeed,
     });
-    // Pacified: the weapons vanish for as long as it lasts.
-    this.model?.setArmed(!(this.isAlive && this.hasEffect("pacified")));
     // Le bâton passe dans le dos pendant l'incantation et le geste du sort, puis revient en main.
     this.model?.setStowed(this.isAlive && (casting || (this.animator?.performingAbility ?? false)));
     // Le Barde joue du luth : il le tient entre ses mains.
@@ -653,8 +861,13 @@ export class PlayerVisual {
 
   dispose() {
     this.disposed = true;
+    this.toad?.dispose();
+    this.idol?.dispose();
+    this.mirror?.dispose();
     this.elemental?.dispose();
-    this.shot?.dispose();
+    this.swing?.dispose();
+    this.fall?.dispose();
+    this.shots?.dispose();
     this.animator?.dispose();
     this.model?.dispose();
     this.root.dispose(false, true);
@@ -662,11 +875,11 @@ export class PlayerVisual {
 
   // Un mort est couché au sol et grisé (le personnage animé joue sa propre animation de mort).
   private applyLifeState() {
-    if (this.model || this.elemental) return;
+    if (this.model || this.elemental || this.idol || this.mirror) return;
     const alive = this.isAlive;
     this.body.rotation.x = alive ? 0 : Math.PI / 2;
     this.body.position.y = alive ? BODY_HEIGHT / 2 : 0.5;
-    this.nose.setEnabled(alive);
+    this.nose.setEnabled(alive && this.body.visibility > 0);
     this.material.diffuseColor = alive ? this.aliveColor : DEAD_COLOR;
   }
 }

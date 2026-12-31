@@ -1,8 +1,10 @@
-import { getAbility } from "./abilities";
+import { getAbility, type AbilityDef } from "./abilities";
+import { MARKSMAN_SHOT_SPEED } from "./combat";
+import { MOVE_SPEED } from "./constants";
 
-export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame";
+export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame" | "tireur" | "batisseur" | "necromancien";
 // Units summoned by a player (2026-12-20): on its team, for a while (see server/src/combat/Summons.ts).
-export type SummonId = "fireElemental";
+export type SummonId = "fireElemental" | "idol" | "mirrorImage" | "mirror" | "golem";
 
 export type Passive = "shieldBlock";
 
@@ -16,7 +18,8 @@ export interface ClassDef {
   // Attaque automatique de mêlée (valeurs provisoires, non fixées par le GDD).
   // Basic attack, repeated while the attack is on: a weapon hit in melee, or, with a range (m), a bolt thrown by the free
   // hand, also on the run (the casters, decided on 2026-12-20). Every ability pushes the next one back (global cooldown).
-  autoAttack: { damage: number; interval: number; range?: number };
+  // speed: of its bolt (m/s), when it is not the common one.
+  autoAttack: { damage: number; interval: number; range?: number; speed?: number };
   // Compétences dans l'ordre de la barre (touches 1, 2, 3…), sur deux rangées de 4 (décidé le 2026-11-19) : 1 à 4, ce
   // qu'on enchaîne pour attaquer ou soigner, dans l'ordre d'usage (combos côte à côte) ; 5 à 7, contrôle, défense et
   // soutien ; 8, l'ultime.
@@ -42,6 +45,8 @@ const list: ClassDef[] = [
     unlockable: [
       "intercept",
       "batteringRam",
+      "rift",
+      "idol",
       "chainPull",
       "protectiveLeap",
       "spellReflect",
@@ -59,7 +64,7 @@ const list: ClassDef[] = [
     autoAttack: { damage: 40, interval: 2, range: 25 },
     abilities: ["firebolt", "burn", "frostbolt", "blast", "frostNova", "nearSight", "concentration", "arcanePower"],
     // The 3v3 catalogue (2026-12-20): Ice Wall and Fire Elementals.
-    unlockable: ["freeze", "bubble", "iceWall", "fireElementals"],
+    unlockable: ["freeze", "bubble", "iceWall", "fireElementals", "mirrorImage", "toad"],
     passives: [],
   },
   {
@@ -93,7 +98,41 @@ const list: ClassDef[] = [
     autoAttack: { damage: 70, interval: 2 },
     abilities: ["backstab", "poisonBlade", "gangrene", "flankStrike", "kick", "evasion", "sprint", "rage"],
     // Then the bars of the two Blades in the 3v3 format (see CAMP_ABILITIES).
-    unlockable: ["armorBreak", "lacerate", "bite", "batSwarm", "bloodMoon", "thrust", "parasol", "sunstroke", "soar"],
+    unlockable: ["armorBreak", "lacerate", "bite", "batSwarm", "bloodMoon", "stalk", "bloodPact", "openWound", "bloodCall", "thrust", "parasol", "sunstroke", "soar", "thrownParasol", "backlight", "plantedParasol", "daybreak"],
+    passives: [],
+  },
+  // The Marksman (2026-12-30): two characters with nothing in common but their distance. The values are the Mirage's; those
+  // of the Nightrunner: CAMP_STATS.
+  {
+    id: "tireur",
+    name: "Tireur",
+    role: "Dégâts à distance",
+    summary: "Tire sans s'arrêter de courir, et choisit d'où partent ses coups.",
+    maxHp: 1000,
+    autoAttack: { damage: 40, interval: 2, range: 25, speed: MARKSMAN_SHOT_SPEED },
+    abilities: ["glassBead", "standingMirror", "passage", "highNoon"],
+    unlockable: ["buckshot", "contract", "grapple", "smokeBomb"],
+    passives: [],
+  },
+  // Two classes of one camp each (2026-12-30, see CAMP_ABILITIES): the Builder in Dawn, the Necromancer in Dusk.
+  {
+    id: "batisseur",
+    name: "Bâtisseur",
+    role: "Contrôle du terrain",
+    summary: "Dresse des piliers pour couper la route et la vue, puis les fait tomber sur l'ennemi.",
+    maxHp: 1350,
+    autoAttack: { damage: 100, interval: 2 },
+    abilities: ["pillar", "tunnel", "thrownPickaxe", "dynamite"],
+    passives: [],
+  },
+  {
+    id: "necromancien",
+    name: "Nécromancien",
+    role: "Dégâts sur la durée",
+    summary: "Ferme les issues avec ses morts, puis laisse pourrir ce qui reste.",
+    maxHp: 950,
+    autoAttack: { damage: 40, interval: 2, range: 25 },
+    abilities: ["net", "golem", "blight", "dread"],
     passives: [],
   },
 ];
@@ -127,10 +166,75 @@ export const SUMMONS: Record<SummonId, SummonDef> = {
     // How high it flies (m, its centre above the ground): the client draws it there.
     height: 1.6,
   },
+  // The Guardian's idol: it neither moves nor strikes; its life is the number of hits it takes (set as it is planted).
+  idol: {
+    id: "idol",
+    name: "Idole",
+    role: "Invocation",
+    summary: "Totem planté par le Gardien : les ennemis fascinés le frappent jusqu'à le détruire.",
+    maxHp: 2,
+    autoAttack: { damage: 0, interval: 1 },
+    abilities: [],
+    passives: [],
+    speed: 0,
+    attack: "",
+    height: 0,
+  },
+  // The Arcanist's image, left where it stood (Mirror Image): it does nothing, and any hit destroys it.
+  mirrorImage: {
+    id: "mirrorImage",
+    name: "Reflet",
+    role: "Invocation",
+    summary: "Image laissée par l'Arcaniste, qui peut y revenir : n'importe quel coup la détruit.",
+    maxHp: 1,
+    autoAttack: { damage: 0, interval: 1 },
+    abilities: [],
+    passives: [],
+    speed: 0,
+    attack: "",
+    height: 0,
+  },
+  // The Mirage's mirror: it shoots with her (see CombatSystem.fireMirrors), and any hit breaks it.
+  mirror: {
+    id: "mirror",
+    name: "Miroir",
+    role: "Invocation",
+    summary: "Miroir posé par la Mirage : il tire avec elle, et n'importe quel coup le casse.",
+    maxHp: 1,
+    autoAttack: { damage: 0, interval: 1 },
+    abilities: [],
+    passives: [],
+    speed: 0,
+    attack: "",
+    height: 0,
+  },
+  // The Necromancer's golem: it walks to its target, stands in the way of the enemies (see GOLEM) and strikes. It lives
+  // like a fighter: it takes damage, is healed and controlled.
+  golem: {
+    id: "golem",
+    name: "Golem",
+    role: "Invocation",
+    summary: "Colosse relevé par la Nécromancienne : il poursuit sa cible et barre la route aux ennemis.",
+    maxHp: 450,
+    autoAttack: { damage: 0, interval: 2 },
+    abilities: ["golemBlow"],
+    passives: [],
+    // 6 m/s.
+    speed: 6 / MOVE_SPEED,
+    attack: "golemBlow",
+    height: 0,
+  },
 };
 
 export function isSummon(id: string): id is SummonId {
   return Object.prototype.hasOwnProperty.call(SUMMONS, id);
+}
+
+// Neither the Metamorphosis (decided on 2026-12-30) nor the Contract takes on a summoned creature.
+export function resistsChange(ability: AbilityDef, targetClass: string): boolean {
+  if (isSummon(targetClass) && ability.effects.some((effect) => (effect.type === "cc" && effect.cc === "toad") || effect.type === "contract")) return true;
+  // An idol does not bleed: the Blood Pact would cost her life for nothing. Nor does it see: no Backlight.
+  return targetClass === "idol" && ability.effects.some((effect) => effect.type === "lifeCost" || effect.type === "pacify");
 }
 
 // Every ability of a class: its bar, then the ones to unlock (the catalogue the editor lists).

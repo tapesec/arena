@@ -1,3 +1,4 @@
+import type { CharacterInstance } from "./characterAssets";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -5,7 +6,6 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
-import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -36,7 +36,7 @@ const codeCharge = (p: PlayerVisual, abilityId: string) =>
 // Hauteur de la tête des personnages (agrandis à 2,2 m), et du milieu du corps.
 const HEAD = 2.35;
 const BODY = 1.1;
-// Height of the disarm sign above the feet: above the name, like the other indicators.
+// Height of the disarm sign above the feet: about the name's, which it clears by its own "clear" (see overlays2d.ts).
 const DISARM_SIGN_HEIGHT = 3.1;
 // How far the weapons of a disarmed character fly when the effect does not say (the tuning page): the Riposte's.
 const DISARM_DISTANCE = disarmOf(getAbility("riposte"))?.distance ?? 3;
@@ -50,10 +50,6 @@ const SHACKLE_COUNT = 11;
 const SHACKLE_CLOSE = 0.22;
 const SHACKLE_CRACK = 1.5;
 const SHATTER_LIFT = new Vector3(0, 0.35, 0);
-const BUBBLE_DIAMETER = 2.4;
-// La bulle (un buff, comme le bladeturn de DAoC) ne se montre que lorsqu'elle se forme : 2 s, dont un fondu final.
-const BUBBLE_SHOWN = 2;
-const BUBBLE_FADE = 0.5;
 
 // Affichage d'un personnage contrôlé ou protégé ; chaque élément n'est créé qu'au premier besoin.
 interface PlayerStatus {
@@ -67,10 +63,6 @@ interface PlayerStatus {
   crystals: TransformNode | null;
   // When the ice shackles closed (StatusFx time).
   rootSince: number;
-  bubble: Mesh | null;
-  // Golden bubble of the Priest's Divine Shield, and when it appeared.
-  divine: Mesh | null;
-  divineSince: number;
   // Cercles de la Nova de givre en cours d'incantation.
   nova: TransformNode | null;
   // Zone du Rempart au sol (en coordonnées du monde, pas rattachée à l'ancre) et temps écoulé depuis son apparition.
@@ -86,10 +78,13 @@ interface PlayerStatus {
   body: Vector3;
   // Entre les mains (où se forme un trait en incantation) ; à défaut, au milieu du corps.
   hands: Vector3;
-  // Disarmed: the barred sword shown above the head, and where it stands.
-  disarm: PlacedOverlay | null;
+  // Disarmed, or caught by an idol: the sign shown above the head, and where it stands.
+  signs: { disarmed?: PlacedOverlay; entranced?: PlacedOverlay };
   // Its weapons were knocked out of its hands (see DisarmFx) and are not back yet.
   weaponsAway: boolean;
+  // Where the server had them lie then: disarmed again meanwhile, they fly to another spot.
+  weaponsX: number | undefined;
+  weaponsZ: number | undefined;
   sign: Vector3;
   lastX: number;
   lastZ: number;
@@ -143,19 +138,13 @@ const RAMPART_LIFT = 0.12;
 const RAMPART_ALLY = hexToRgb(TEAM_COLORS.ally);
 const RAMPART_ENEMY = hexToRgb(TEAM_COLORS.enemy);
 
-// États qui durent : volutes du mez, étoiles du stun, cristaux de glace du root, bulle irisée.
+// États qui durent : volutes du mez, étoiles du stun, cristaux de glace du root.
 export class StatusFx {
   private statuses = new Map<PlayerVisual, PlayerStatus>();
-  // Instant (en secondes, horloge de StatusFx) où la bulle de chaque joueur a été appliquée, par identifiant.
-  private bubbleApplied = new Map<string, number>();
   private starMaterial: StandardMaterial;
   private shackleMaterial: ShaderMaterial;
   // Where a rooted character's shackles shatter (SpellEffects bursts frost there).
   onShatter: ((at: Vector3) => void) | null = null;
-  private bubbleMaterial: StandardMaterial;
-  private rimMaterial: StandardMaterial;
-  private divineMaterial: StandardMaterial | null = null;
-  private divineRimMaterial: StandardMaterial | null = null;
   private novaMaterial: StandardMaterial;
   private novaRadius = getAbility("frostNova")?.radius ?? 7;
   // Les effets de l'état (kind) du joueur sont réglés sur la page de réglage : ses visuels du code (particules,
@@ -163,6 +152,8 @@ export class StatusFx {
   isTuned: ((playerId: string, kind: string) => boolean) | null = null;
   // Draws the weapons knocked out of a disarmed character's hands (given by SpellEffects).
   disarms: DisarmFx | null = null;
+  // Told just before a character's weapons are knocked away (one in the air must be in the hand to fall).
+  beforeDisarm: ((character: CharacterInstance) => void) | null = null;
   // Where the source of an effect stands when it is not among the players given to update (the tuning page's caster).
   linkSource: ((sourceId: string) => TransformNode | undefined) | null = null;
   private time = 0;
@@ -176,13 +167,12 @@ export class StatusFx {
     this.shackleMaterial = iceCrystalMaterial(scene, "root-shackles");
     // Fully out: the shackles grow by their scale, the glint runs on the shared time.
     this.shackleMaterial.setFloat("rise", 2);
-    this.bubbleMaterial = bubbleMaterial(scene);
-    this.rimMaterial = rimMaterial(scene);
     this.novaMaterial = novaMaterial(scene);
   }
 
   // localTeam : équipe du joueur local (zone du Rempart bleue pour son camp, rouge pour l'adversaire).
-  update(dt: number, players: Iterable<PlayerVisual>, localTeam: number | null) {
+  // localId: the local player, the only one shown where to pick its own weapons up (left out on the tuning page: always).
+  update(dt: number, players: Iterable<PlayerVisual>, localTeam: number | null, localId?: string) {
     this.time += dt;
     const seen = new Set<PlayerVisual>();
     for (const player of players) {
@@ -191,15 +181,14 @@ export class StatusFx {
       const mez = alive && player.hasEffect("mez");
       const stun = alive && player.hasEffect("stun");
       const root = alive ? remaining(player, "root") : 0;
-      const bubble = alive && player.hasEffect("bubble");
       const aura = alive && AURA_LIST.some((a) => a.active(player, Infinity));
       const disarmed = alive && player.hasEffect("disarmed");
-      const divine = alive && player.hasEffect("divineShield") && !this.tuned(player, "divineShield");
+      const entranced = alive && player.hasEffect("entranced");
       const nova = alive && player.state.castAbility === "frostNova";
       const rampart = alive ? remaining(player, "rampart") : 0;
       const playing = player.playingAbility();
       let status = this.statuses.get(player);
-      if (!status && !mez && !stun && !root && !bubble && !aura && !disarmed && !divine && !nova && !rampart && !playing) continue;
+      if (!status && !mez && !stun && !root && !aura && !disarmed && !entranced && !nova && !rampart && !playing) continue;
       status ??= this.track(player);
       const speed = Math.hypot(player.root.position.x - status.lastX, player.root.position.z - status.lastZ) / Math.max(dt, 1e-3);
       status.lastX = player.root.position.x;
@@ -211,14 +200,14 @@ export class StatusFx {
       status.body.copyFrom(player.root.position).y += BODY;
       if (!player.handsPosition(status.hands)) status.hands.copyFrom(status.body);
       status.sign.copyFrom(player.root.position).y += DISARM_SIGN_HEIGHT;
-      this.updateDisarm(status, disarmed && !this.tuned(player, "disarmed"));
-      this.updateDivine(status, divine);
+      this.updateSign(status, "disarmed", disarmed && !this.tuned(player, "disarmed"));
+      // (The idol is of the other camp.)
+      this.updateSign(status, "entranced", entranced, player.state.team === 1 ? "entrancedDawn" : "entrancedDusk");
       this.updateAuras(status, alive, player, speed);
       status.abilityFx.update(player.character, playing, localTeam === null ? undefined : player.state.team === localTeam, false, player.camp);
       this.updateMez(status, mez && !this.tuned(player, "mez"));
       this.updateStars(status, stun && !this.tuned(player, "stun"));
       this.updateRoot(status, this.tuned(player, "root") ? 0 : root, player);
-      this.updateBubble(status, bubble && !this.tuned(player, "bubble"), this.time - (this.bubbleApplied.get(player.sessionId) ?? -Infinity));
       this.updateNova(status, nova);
       this.updateRampartZone(status, this.tuned(player, "rampart") ? 0 : rampart, dt, player.state.team === localTeam);
     }
@@ -228,7 +217,8 @@ export class StatusFx {
       const status = this.statuses.get(player);
       if (!status) continue;
       const effect = player.isAlive ? [...player.state.effects].find((e) => e.kind === "disarmed") : undefined;
-      if (effect && !status.weaponsAway && player.character) {
+      const moved = status.weaponsX !== player.state.weaponsX || status.weaponsZ !== player.state.weaponsZ;
+      if (effect && (!status.weaponsAway || moved) && player.character) {
         // In game the server says where the weapons lie (the spot to walk onto); on the tuning page they fly away
         // from the caster.
         const from = this.rootOf(effect.source, seen);
@@ -238,8 +228,15 @@ export class StatusFx {
         const gap = Math.hypot(dx, dz);
         // Nothing to go by: behind the character.
         const away = gap > 1e-6 ? { x: dx / gap, z: dz / gap } : { x: -Math.sin(player.root.rotation.y), z: -Math.cos(player.root.rotation.y) };
-        this.disarms?.knockAway(player.character, away, synced ? gap : effect.value || DISARM_DISTANCE, Infinity);
+        const own = localId === undefined || player.sessionId === localId;
+        const left = () => (effect.duration > 0 ? Math.min(1, remaining(player, "disarmed") / effect.duration) : 1);
+        // (A staff carried on the back while its bearer casts is knocked away too.)
+        player.character.setStowed(false);
+        this.beforeDisarm?.(player.character);
+        this.disarms?.knockAway(player.character, away, synced ? gap : effect.value || DISARM_DISTANCE, Infinity, own ? left : null);
         status.weaponsAway = true;
+        status.weaponsX = player.state.weaponsX;
+        status.weaponsZ = player.state.weaponsZ;
       } else if (!effect && status.weaponsAway) {
         if (player.character) this.disarms?.recover(player.character);
         status.weaponsAway = false;
@@ -249,8 +246,8 @@ export class StatusFx {
     for (const [player, status] of this.statuses) {
       if (seen.has(player) && !player.root.isDisposed()) continue;
       this.updateMez(status, false);
-      this.updateDisarm(status, false);
-      this.updateDivine(status, false);
+      this.updateSign(status, "disarmed", false);
+    this.updateSign(status, "entranced", false);
       if (status.weaponsAway && player.character) this.disarms?.recover(player.character);
       this.updateAuras(status, false, player, 0);
       status.abilityFx.stopAll();
@@ -261,15 +258,8 @@ export class StatusFx {
     }
   }
 
-  // L'Arcaniste vient de lancer sa bulle : elle se montre pendant 2 s.
-  bubbleWasApplied(playerId: string) {
-    this.bubbleApplied.set(playerId, this.time);
-  }
-
   dispose() {
     this.shackleMaterial.dispose();
-    this.divineMaterial?.dispose();
-    this.divineRimMaterial?.dispose();
     for (const status of this.statuses.values()) {
       // Arrête aussi les sons en boucle des gestes en cours.
       status.abilityFx.stopAll();
@@ -289,9 +279,6 @@ export class StatusFx {
       stars: null,
       crystals: null,
       rootSince: 0,
-      bubble: null,
-      divine: null,
-      divineSince: 0,
       nova: null,
       rampartZone: null,
       rampartAge: 0,
@@ -301,8 +288,10 @@ export class StatusFx {
       abilityFx: new AbilityEffectPlayer(this.particles, this.scenery),
       body: new Vector3(),
       hands: new Vector3(),
-      disarm: null,
+      signs: {},
       weaponsAway: false,
+      weaponsX: undefined,
+      weaponsZ: undefined,
       sign: new Vector3(),
       lastX: player.root.position.x,
       lastZ: player.root.position.z,
@@ -337,13 +326,13 @@ export class StatusFx {
     return this.linkSource?.(sourceId);
   }
 
-  // Disarmed (the Guardian's Riposte): a barred sword above the head while it lasts, so the player sees at once that
-  // the weapons are gone (overlay "disarmed", tunable on the tuning page).
-  private updateDisarm(status: PlayerStatus, active: boolean) {
-    if (active && !status.disarm) status.disarm = this.scenery.overlays?.create("disarmed", status.sign) ?? null;
-    if (!active && status.disarm) {
-      status.disarm.stop();
-      status.disarm = null;
+  // Disarmed (the Guardian's Riposte), a barred sword; caught by its idol, the face of that idol: above the head while
+  // it lasts, so that the state is seen at once (overlay: its name in overlays2d.ts).
+  private updateSign(status: PlayerStatus, kind: "disarmed" | "entranced", active: boolean, overlay: string = kind) {
+    if (active && !status.signs[kind]) status.signs[kind] = this.scenery.overlays?.create(overlay, status.sign) ?? undefined;
+    if (!active && status.signs[kind]) {
+      status.signs[kind].stop();
+      delete status.signs[kind];
     }
   }
 
@@ -469,76 +458,6 @@ export class StatusFx {
     status.rampartZone.visibility = Math.min(appear, left / RAMPART_FADE, 1) * (0.85 + Math.sin(this.time * 2.5) * 0.15);
   }
 
-  // Divine Shield: the same bubble as the Arcanist's, golden, for as long as the shield holds.
-  private updateDivine(status: PlayerStatus, active: boolean) {
-    if (active && !status.divine) {
-      this.divineMaterial ??= goldMaterial(this.scene, "divineBubble", 0.14, false);
-      this.divineRimMaterial ??= goldMaterial(this.scene, "divineBubbleRim", 0.85, true);
-      const bubble = CreateSphere("divineBubble", { diameter: BUBBLE_DIAMETER, segments: 24 }, this.scene);
-      bubble.material = this.divineMaterial;
-      bubble.isPickable = false;
-      bubble.parent = status.anchor;
-      bubble.position.y = BODY;
-      const rim = CreateTorus("divineBubbleRim", { diameter: BUBBLE_DIAMETER - 0.05, thickness: 0.07, tessellation: 64 }, this.scene);
-      rim.material = this.divineRimMaterial;
-      rim.isPickable = false;
-      // Laid in the plane of the screen: facing the camera, it draws the outline of the sphere.
-      rim.rotation.x = Math.PI / 2;
-      rim.bakeCurrentTransformIntoVertices();
-      rim.billboardMode = Mesh.BILLBOARDMODE_ALL;
-      rim.parent = bubble;
-      status.divine = bubble;
-      status.divineSince = this.time;
-    }
-    if (!active && status.divine) {
-      status.divine.dispose();
-      status.divine = null;
-    }
-    if (!status.divine) return;
-    const appear = Math.min(1, (this.time - status.divineSince) / 0.2);
-    // Slightly wider than the Arcanist's bubble, so that both can be told apart on the same character.
-    status.divine.scaling.setAll(1.06 * (0.85 + 0.15 * appear) * (1 + Math.sin(this.time * 3) * 0.025));
-    status.divine.visibility = appear;
-    for (const child of status.divine.getChildMeshes()) child.visibility = appear;
-  }
-
-  // Bulle irisée : un volume à peine teinté et un anneau lumineux sur son contour, toujours tourné vers la caméra.
-  // Elle n'apparaît que 2 s après son lancement (voir bubbleWasApplied), pas quand un adversaire entre dans le
-  // champ de vision avec sa bulle déjà posée. age : temps écoulé depuis le lancement.
-  private updateBubble(status: PlayerStatus, active: boolean, age: number) {
-    const shown = active && age >= 0 && age < BUBBLE_SHOWN;
-    if (shown && !status.bubble) {
-      status.bubble = CreateSphere("bubble", { diameter: BUBBLE_DIAMETER, segments: 24 }, this.scene);
-      status.bubble.material = this.bubbleMaterial;
-      status.bubble.isPickable = false;
-      status.bubble.parent = status.anchor;
-      status.bubble.position.y = BODY;
-      const rim = CreateTorus("bubbleRim", { diameter: BUBBLE_DIAMETER - 0.05, thickness: 0.07, tessellation: 64 }, this.scene);
-      rim.material = this.rimMaterial;
-      rim.isPickable = false;
-      // L'anneau est couché dans le plan de l'écran : tourné vers la caméra, il dessine le contour de la sphère.
-      rim.rotation.x = Math.PI / 2;
-      rim.bakeCurrentTransformIntoVertices();
-      rim.billboardMode = Mesh.BILLBOARDMODE_ALL;
-      rim.parent = status.bubble;
-    }
-    if (!shown && status.bubble) {
-      status.bubble.dispose();
-      status.bubble = null;
-    }
-    if (!status.bubble) return;
-    // Apparition rapide, respiration légère, fondu final.
-    const appear = Math.min(1, age / 0.2);
-    const fade = Math.min(1, (BUBBLE_SHOWN - age) / BUBBLE_FADE);
-    status.bubble.scaling.setAll((0.85 + 0.15 * appear) * (1 + Math.sin(this.time * 3) * 0.025));
-    const visibility = Math.min(appear, fade);
-    status.bubble.visibility = visibility;
-    for (const child of status.bubble.getChildMeshes()) child.visibility = visibility;
-    // Teinte qui tourne lentement entre le bleu, le violet et le rose (matériaux partagés : toutes les bulles ensemble).
-    const hue = 265 + Math.sin(this.time * 0.8) * 45;
-    Color3.HSVtoRGBToRef(hue, 0.55, 1, this.rimMaterial.emissiveColor);
-    Color3.HSVtoRGBToRef(hue, 0.5, 0.8, this.bubbleMaterial.emissiveColor);
-  }
 }
 
 // Temps restant d'un effet sur le personnage (0 s'il ne l'a pas).
@@ -682,40 +601,5 @@ function rampartZoneMaterial(scene: Scene, rgb: string): StandardMaterial {
   material.specularColor = Color3.Black();
   material.disableLighting = true;
   material.disableDepthWrite = true;
-  return material;
-}
-
-// Volume de la bulle : à peine teinté, très transparent, sans éclairage (ses reflets sont ceux de rimMaterial).
-// Golden, unlit material of the Divine Shield: the faint volume, or its glowing outline (additive).
-function goldMaterial(scene: Scene, name: string, alpha: number, additive: boolean): StandardMaterial {
-  const material = new StandardMaterial(name, scene);
-  material.diffuseColor = Color3.Black();
-  material.specularColor = Color3.Black();
-  material.emissiveColor = additive ? new Color3(1, 0.85, 0.3) : new Color3(1, 0.8, 0.25);
-  material.disableLighting = true;
-  material.alpha = alpha;
-  if (additive) material.alphaMode = Constants.ALPHA_ADD;
-  return material;
-}
-
-function bubbleMaterial(scene: Scene): StandardMaterial {
-  const material = new StandardMaterial("bubble", scene);
-  material.diffuseColor = Color3.Black();
-  material.specularColor = Color3.Black();
-  material.emissiveColor = new Color3(0.5, 0.4, 0.8);
-  material.disableLighting = true;
-  material.alpha = 0.12;
-  return material;
-}
-
-// Contour lumineux de la bulle, en mode additif.
-function rimMaterial(scene: Scene): StandardMaterial {
-  const material = new StandardMaterial("bubbleRim", scene);
-  material.diffuseColor = Color3.Black();
-  material.specularColor = Color3.Black();
-  material.emissiveColor = new Color3(0.6, 0.5, 1);
-  material.disableLighting = true;
-  material.alphaMode = Constants.ALPHA_ADD;
-  material.alpha = 0.8;
   return material;
 }

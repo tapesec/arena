@@ -8,13 +8,15 @@ export type AbilityNature = "magic" | "physical";
 export const MELEE_RANGE = 3;
 // Ranged basic attack of the casters (autoAttack.range, decided on 2026-12-20): a bolt leaves the free hand
 // AUTO_SHOT_RELEASE seconds into the gesture, and flies to its target at AUTO_SHOT_SPEED m/s (the damage waits): slow
-// enough to be seen, 0.4 s at 12 m, 0.8 s at 25 m. The bolts of the spells fly at the same pace (AbilityDef.bolt).
+// enough to be seen, 0.4 s at 12 m, 0.8 s at 25 m. The bolts of the spells fly at the same pace, unless they have their own (AbilityDef.bolt).
 export const AUTO_SHOT_RELEASE = 0.3;
 export const AUTO_SHOT_SPEED = 30;
+// What the Marksmen shoot is faster (the designer, 2026-12-30): beads, bolts and the rays of the mirrors.
+export const MARKSMAN_SHOT_SPEED = 50;
 const AUTO_SHOT_MIN_FLIGHT = 0.1;
 // Seconds of flight of a bolt thrown from this distance (m).
-export function autoShotFlight(distance: number): number {
-  return Math.max(AUTO_SHOT_MIN_FLIGHT, distance / AUTO_SHOT_SPEED);
+export function autoShotFlight(distance: number, speed = AUTO_SHOT_SPEED): number {
+  return Math.max(AUTO_SHOT_MIN_FLIGHT, distance / speed);
 }
 // Seconds of flight of a spell's projectile that is only shown: the server resolves the spell when it leaves (not the
 // spells with a bolt, see AbilityDef.bolt).
@@ -38,6 +40,16 @@ export const TAB_TARGET_RANGE = 40;
 // both.
 export const CONTROL_STEPS = 3;
 export const CONTROL_RESPITE = 15;
+
+// Changed into a toad (the Arcanist's spell): it wanders at this share of the run speed, never further than stray meters
+// from where it was changed, and gets back this share of its life each second. back: seconds it takes to go back to its
+// caster, sent back by the Dawn Blade's umbrellas (decided on 2026-12-30).
+export const TOAD = { speed: 0.4, stray: 3, regen: 0.05, back: 0.25 };
+// The Necromancer's golem: no enemy walks closer to its middle than its radius and their own (m); it stops this far from its
+// target (m), so that whoever it corners always has a way out along the walls.
+export const GOLEM = { radius: 0.8, stop: 2 };
+// Mirror Image, Dynamite, Golem: a second press this soon (s) after the first is a double tap, not a wish to use it again.
+export const MIRROR_DOUBLE_TAP = 0.4;
 
 // Gardien
 export const SHIELD_BLOCK_CHANCE = 0.3;
@@ -157,13 +169,14 @@ export type CombatEventKind =
   | "blocked" // bloqué par le bouclier ou par la garde d'un Gardien (detail = id du bloqueur)
   | "evaded"
   | "parried" // a blow or a spell stopped by the Dawn Blade's umbrellas (amount = the damage they send back, if any)
+  | "sheltered" // a projectile lost at the edge of a planted umbrella (target = whom it was meant for)
   | "absorbed" // absorbé par la bulle de l'Arcaniste
   | "intercepted" // un Gardien prend le coup à la place de sa cible (detail = id de la cible d'origine)
   | "missed" // a weapon hit that misses (the attacker is blinded)
   | "reflected" // a spell sent back to its caster (source = the Guardian who reflects, target = the caster)
   | "cc" // contrôle appliqué (detail = type)
   | "immune" // cible immunisée (detail = type de contrôle, "magic" ou "melee")
-  | "wellTimed" // the source used its ability at the right moment, against the target (see AbilityDef.timely)
+  | "wellTimed" // the source used its ability at the right moment, against the target (see AbilityDef.timely; detail = what it broke, "cast" or "charge"; none: it dodged)
   | "taunt" // provocation d'un Gardien
   | "cleanse"
   | "resurrect"
@@ -302,6 +315,8 @@ export interface CooldownEvent {
   duration: number;
   // A running cooldown moved (hastened by Second Wind): its end changes, not its full length.
   resync?: boolean;
+  // An ability with charges (AbilityDef.charges): how many are left, and the seconds until the next comes back.
+  charges?: { left: number; next: number };
   // A shared cooldown (the global cooldown), not the ability's own one.
   shared?: boolean;
 }

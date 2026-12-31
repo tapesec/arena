@@ -57,6 +57,42 @@ describe("Announcers", () => {
     assert.equal(said[2], "Spell-Breaker");
   });
 
+  it("say the word of a good timing before a death not announced yet, which follows", async () => {
+    const { commentary, said, at } = open(1);
+    commentary.kill(kill(), 0);
+    commentary.word("charge", 0.1);
+    await at(0.5);
+    assert.deepEqual(said, ["Charge-Breaker"]);
+    await at(1.2);
+    assert.deepEqual(said, ["Charge-Breaker", "Kasa-cuts-Gloam-down-to-size"]);
+  });
+
+  it("lose no death to a word: two that follow each other during it are both said after it", async () => {
+    const { commentary, said, at } = open(1);
+    commentary.kill(kill(), 0);
+    commentary.word("charge", 0.1);
+    await at(0.5);
+    commentary.kill(kill({ victimClass: "pretre" }), 0.8);
+    for (let now = 0.9; now < 4; now += 0.1) await at(now);
+    assert.deepEqual(said, ["Charge-Breaker", "Kasa-cuts-Gloam-down-to-size", "Kasa-cuts-Lull-down-to-size"]);
+  });
+
+  it("nor the last of two that fall together around a word, long as the first line is", async () => {
+    const lengths = [1.4, 3.4, 2];
+    const said: string[] = [];
+    const commentary = new Commentary((file) => Promise.resolve(lengths[said.push(file.split("/")[2]) - 1] ?? 2), () => 0);
+    for (let i = 0; i < 90; i++) {
+      const now = i / 10;
+      if (i === 0) commentary.kill(kill(), now);
+      if (i === 2) commentary.word("charge", now);
+      if (i === 6) commentary.kill(kill({ victimClass: "pretre" }), now);
+      commentary.update(now);
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+    assert.deepEqual(said, ["Charge-Breaker.m4a", "Kasa-cuts-Gloam-down-to-size.m4a", "Kasa-cuts-Lull-down-to-size.m4a"]);
+  });
+
   it("a line that could not play leaves the floor", async () => {
     const { commentary, said } = open(null);
     commentary.welcome(0);
@@ -117,7 +153,7 @@ describe("Announcers", () => {
       }
     }
     const files = allVoiceFiles();
-    assert.equal(files.length, 1 + 2 * (3 + 2 + 64 + 32));
+    assert.equal(files.length, 1 + 2 * (3 + 2 + 144 + 48));
     // The recordings are out of git: checked where they are (not in the CI).
     const folder = fileURLToPath(new URL("../../public/", import.meta.url));
     if (existsSync(`${folder}voices`)) assert.deepEqual(files.filter((file) => !existsSync(folder + file)), []);

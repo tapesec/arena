@@ -6,7 +6,7 @@ import type { GameCue as Cue } from "./codeSounds";
 // communs » de animation-lab.html (voir COMMON_SOUND_SECTIONS).
 
 // Attaques au corps à corps : le geste de l'arme chez l'attaquant, puis le coup qui porte chez la cible.
-export const MELEE_ABILITIES = new Set(["backstab", "flankStrike", "powerStrike", "cripplingStrike", "poisonBlade", "gangrene", "armorBreak", "lacerate", "bite", "thrust", "sunstroke"]);
+export const MELEE_ABILITIES = new Set(["backstab", "flankStrike", "powerStrike", "cripplingStrike", "poisonBlade", "gangrene", "armorBreak", "lacerate", "bite", "openWound", "thrust", "sunstroke", "golemBlow"]);
 // Le coup porte juste après le geste.
 export const HIT_DELAY = 0.15;
 // Un critique (et une attaque dans le dos) sonne plus grave et plus fort.
@@ -20,6 +20,9 @@ export const SWINGS: Record<string, SoundName> = {
   arcaniste: "swingHeavy",
   pretre: "swingHeavy",
   barde: "swingMelee",
+  tireur: "swingMelee",
+  batisseur: "swingHeavy",
+  golem: "swingHeavy",
 };
 
 // Voix des personnages : trois hommes, et une voix de femme différente pour l'Arcaniste et la Prêtre.
@@ -36,8 +39,21 @@ export const VOICES: Record<string, Voice> = {
   barde: MALE,
   arcaniste: { pain: "female1Pain", death: { sound: "female1Pain", rate: 0.85, volume: 1.3 }, healed: "female1Healed" },
   pretre: { pain: "female2Pain", death: { sound: "female2Pain", rate: 0.85, volume: 1.3 }, healed: "female2Healed" },
+  // (Knave; Zahra has a voice of her own.)
+  tireur: MALE,
+  batisseur: MALE,
+  necromancien: { pain: "tollaPain", death: { sound: "tollaPain", rate: 0.75, volume: 1.3 }, healed: "tollaHealed" },
 };
+const ZAHRA: Voice = { pain: "female3Pain", death: { sound: "female3Pain", rate: 0.85, volume: 1.3 }, healed: "female3Healed" };
+export const voiceOf = (classId: string, camp: number): Voice | undefined => (classId === "tireur" && camp === 0 ? ZAHRA : VOICES[classId]);
+// The Guardian sniggers as it plants its idol, by camp (it starts once the stone has struck the ground).
+export const IDOL_LAUGHS: Cue[] = [
+  { sound: "ricanementAube", volume: 1.4, delay: 0.25 },
+  { sound: "ricanementCrepuscule", volume: 1.4, delay: 0.25 },
+];
 export const VOICE_VOLUME = 0.7;
+// A character changed into a toad.
+export const CROAK_VOLUME = 0.9;
 // Un personnage touché ne crie pas à chaque coup : au plus une fois par intervalle, et pas toujours.
 export const PAIN_INTERVAL = 1.5;
 export const PAIN_CHANCE = 0.5;
@@ -53,7 +69,7 @@ export const STEP_VOLUME_OTHERS = 0.22;
 export const STEP_RANGE = 18;
 
 // Contrôles subis par le joueur local : alerte prioritaire.
-export const CONTROL_ALERTS: Record<string, SoundName> = { mez: "mezzed", root: "rooted", stun: "hitSoftHeavy" };
+export const CONTROL_ALERTS: Record<string, SoundName> = { mez: "mezzed", root: "rooted", stun: "hitSoftHeavy", entranced: "mezzed", toad: "mezzed" };
 
 // Atténuation avec la distance à la caméra : plein volume jusqu'à FULL_VOLUME_DISTANCE, puis décroissance.
 export const FULL_VOLUME_DISTANCE = 12;

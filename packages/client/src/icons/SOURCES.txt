@@ -47,17 +47,28 @@ lacerate ← lorc/ragged-wound
 bite ← lorc/bestial-fangs
 batSwarm ← delapouite/moon-bats (ses deux chauves-souris, sans la lune, trois fois)
 bloodMoon ← delapouite/moon-bats (son croissant) + lorc/drop
+stalk ← lorc/shadow-follower
+bloodPact ← lorc/cut-palm
+openWound ← lorc/bleeding-wound
+bloodCall ← lorc/evil-hand
 thrust ← delapouite/umbrella-bayonet
 parasol ← lorc/umbrella (modifiée : inclinée, avec une flèche qui rebondit dessus)
 sunstroke ← lorc/sun
 soar ← lorc/umbrella + delapouite/sunrise (sa flèche, deux fois)
+thrownParasol ← lorc/umbrella (modifiée : inclinée, entourée de deux flèches)
+backlight ← lorc/eclipse-flare
+plantedParasol ← lorc/umbrella (modifiée : posée sur une ligne de sol)
+daybreak ← lorc/sunrise
 armorBreak ← delapouite/armor-downgrade
 batteringRam ← delapouite/ram-profile
+rift ← lorc/earth-crack
+idol ← lorc/totem-head
+entrancedDawn, entrancedDusk (signes au-dessus de la tête, médaillon et tête de l'idole de chaque camp) ← dessiné pour le jeu, en aplats
 chainPull ← lorc/meat-hook
 protectiveLeap ← delapouite/jump-across
 spellReflect ← lorc/bolt-shield
 riposte ← lorc/sword-break
-disarmed (signe au-dessus de la tête, cercle barré ajouté) ← lorc/broadsword
+disarmed (signe au-dessus de la tête, médaillon et épée barrée) ← dessiné pour le jeu, en aplats
 weaponThrow ← lorc/spinning-sword
 smite ← lorc/holy-symbol
 divineShield ← lorc/shield-echoes
@@ -67,7 +78,10 @@ faithCall ← delapouite/pull
 lightStep ← lorc/teleport
 iceWall ← lorc/crystal-growth
 fireElementals ← lorc/imp
+mirrorImage ← lorc/two-shadows
+toad ← lorc/frog
 elementalBolt ← (copie de firebolt)
+contract ← delapouite/crosshair
 Effets sans compétence propre (icons/effects/) :
 stun ← delapouite/knocked-out-stars
 root ← delapouite/tree-roots
@@ -80,3 +94,4 @@ arcaniste ← lorc/pointy-hat
 pretre ← delapouite/sun-priest
 barde ← lorc/lyre
 lame ← darkzaitzev/hooded-assassin
+tireur ← lorc/archery-target

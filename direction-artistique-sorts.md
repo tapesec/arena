@@ -59,7 +59,7 @@ sorts existants à reprendre, suivent cette base.** Référence de code : `packa
 - **Pas d'allocation par image** : `scaleAndAddToRef`, vecteurs réutilisés, listes parcourues à l'envers pour
   retirer en place.
 - **Points d'ancrage** : la main du personnage (os de la main), sinon le centre du torse (`BODY_CENTER`).
-- **Vitesse** : 30 m/s (0,4 s à 12 m, 0,8 s à 25 m), partagée avec le serveur (`autoShotFlight`).
+- **Vitesse** : 30 m/s (0,4 s à 12 m, 0,8 s à 25 m), partagée avec le serveur (`autoShotFlight`) ; 50 m/s pour les Tireurs (`MARKSMAN_SHOT_SPEED`).
 - **Son** : un son de lancer par classe (ElevenLabs pour l'Arcaniste et le Prêtre, groupe `traitLanceur`), joué au
   lâcher.
 
@@ -192,7 +192,12 @@ dans **un seul maillage** (un carré répété, sa forme choisie par exemplaire 
   (battement d'ailes dans le shader).
 - **Lune de sang** : une lune rouge se lève derrière elle un instant, puis un anneau reste à ses pieds, centre transparent. Un ruban
   fin revient vers elle quand elle blesse.
-- **Lumières** : faibles. Le rouge sature vite le sable orangé ; les premiers réglages, deux fois plus forts, le noyaient.
+- **Traque** (2026-12-30) : une flaque s'ouvre sous elle, un trait de sang court au ras du sol, une seconde flaque la rend dans le dos de la proie.
+- **Pacte de sang** : elle s'entaille le buste, un ruban de son sang va ouvrir la proie.
+- **Plaie ouverte** : une grande plaie noire aux lèvres claires, en travers et **sous** les entailles (on doit encore les compter), qui goutte tant que les soins sont réduits ;
+  elle s'ouvre quand la lame arrive (0,32 s), pas à l'annonce du serveur.
+- **Appel du sang** : le sang de la proie jaillit jusqu'à la main de la Lame, lien épais et noueux qui la tire.
+- **Lumières** : faibles (le ruban du Pacte et celui de la Traque n'en ont pas). Le rouge sature vite le sable orangé ; les premiers réglages, deux fois plus forts, le noyaient.
 
 ## La lumière de la Lame de l'Aube (2026-12-25, `dawnFx.ts`)
 
@@ -208,6 +213,14 @@ unique (`spriteLayer.ts` : on lui donne un shader de formes et une couleur).
 - **Estoc** : un trait de lumière droit, de la poitrine à la cible : il montre la portée.
 - **Coup de soleil** : les Éclats partent dans la cible, puis un soleil à flammes courbes y éclate, plus grand avec leur nombre.
 - **Envol** : pendue au parapluie droit, des pétales de papier derrière elle ; à l'arrivée, un anneau aussi large que le ralentissement.
+- **Ombrelle lancée** (2026-12-30, `umbrellasAway.ts` ; reprise le même jour à la demande du concepteur) : **sans son manche** ni sa lame, elle part à plat comme une scie circulaire. Trajectoire légèrement sinueuse (à l'image seulement : les coups
+  suivent la ligne droite du serveur), du roulis dans chaque virage, un léger sillage derrière (`sawTrail.ts`), une roue de lumière discrète au sol. Sa main droite est vide jusqu'au retour. Une étoile et un bruit de taillade sur chaque ennemi traversé.
+- **Contre-jour** : elle ouvre son ombrelle, un soleil y flambe, trois rayons filent aux yeux de la cible où éclate une grande étoile ; puis les éclats blancs `dazzle` au-dessus de sa tête.
+- **Ombrelle plantée** : une grande ombrelle tombe, se fiche dans le sol, le craquelle et claque ; la roue de lumière à baleines couvre exactement la zone abritée et flambe à chaque projectile arrêté, qui éclate à son bord. L'ombrelle est **au
+  milieu de sa zone**, et la zone un pas devant la Lame (1,2 m), sinon son nom et son corps la cachaient.
+- **Craquelures** (`groundCracks.ts`) : tout ce qui se plante craquelle un peu le sol (ombrelle, idoles) : un petit creux, des fentes sombres qui s'affinent et fourchent, une lèvre claire ; et un bruit de plantage (ombrelle : frappe de tambour à languettes étouffée et toc de bois, choisie à l'écoute par le concepteur ; idole : pierre qui claque, choisie à l'écoute par le concepteur, le premier jet était trop mat et couvert par le grondement) ; elles s'effacent après.
+- **Aurore** (reprise le 2026-12-30 à la demande du concepteur), en trois temps : les Éclats rentrent en elle et un **soleil couchant**, boule ronde orange **sans rayons** (le soleil à flammes est celui du Coup de soleil), monte au-dessus de sa tête (0,45 s) ;
+  il éclate en traits qui retombent autour d'elle en **virant de l'orange au vert** ; puis le soin, en vert (`soin`) comme ceux du Prêtre : un rideau d'aurore ondule dans son dos, des croix montent autour d'elle, un anneau par Éclat se referme à ses pieds.
 - **Lumières** : très faibles. L'or sature le sable orangé encore plus vite que le rouge.
 
 ## La Garde (2026-12-20, `guardFx.ts`)
@@ -383,6 +396,45 @@ Le Prêtre des Nuées, sur son âne, ne lance pas non plus ses sorts de la main.
 - Les autres sorts du Prêtre donnent leur couleur au soleil. Pour les soins et Châtiment, les lueurs réglées sur ses mains sont retirées, pas les sons.
 - Le petit soleil qui flottait entre les oreilles de l'âne est retiré : la corne prend sa place.
 
+## Le Bouclier divin et la Colonne de lumière (2026-12-29, `divineFx.ts`)
+
+Demandés « au niveau de la nouvelle DA » ; ils remplacent la bulle dorée et les particules du premier jet. Or sacré
+(palette `pretre`), un maillage chacun en plus des briques du trait.
+- **Bouclier divin, « l'armure de plumes »** : un ruban d'or file de la main du Prêtre (ou de sa lune, ou du soleil de sa crosse)
+  à l'allié, et une coquille de lumière se referme sur lui depuis le sol (0,34 s). Elle est faite de plumes posées comme des
+  écailles : contour vif, centre presque transparent. Chaque coup encaissé l'allume du côté d'où il vient, puis une onde
+  court sur les plumes. Brisée, elle éclate vers l'extérieur ; à la fin de sa durée, les plumes s'éteignent une à une.
+- **Colonne de lumière, « le ciel s'ouvre »** : la flamme du Châtiment pendant l'incantation, puis un rayon vers le ciel. Un
+  soleil à runes se dessine au sol, à la taille exacte de la zone ; un anneau part de son centre et touche le bord quand
+  la colonne tombe : on lit le temps qui reste pour sortir. De fins rayons tombent de plus en plus vite, puis un trait de
+  lumière s'ouvre d'un coup à toute la zone (bord vif, centre transparent, brins de lumière) et se referme en trait. Pour
+  l'équipe visée, l'anneau rouge des zones ennemies reste jusqu'à la chute.
+- La coquille et la colonne sont peintes par-dessus l'image (`ALPHA_COMBINE`), pas ajoutées : l'or ajouté se perd sur le sable.
+- **Lumières modérées** : au premier jet (2,6 pour la colonne) l'éclair noyait le sable et cachait le combattant.
+
+## Projeté en l'air (2026-12-29, `fallGesture.ts`)
+
+Un combattant projeté malgré lui (Coup de bélier, Onde de choc sacrée, Colonne de lumière) bat l'air de ses deux bras tant qu'il vole,
+par-dessus l'animation en cours. Pas pour un saut voulu ni pour l'Appel de la foi.
+
+**Coup de bélier, swing de golf** (demande du concepteur, 2026-12-30 ; `golfSwing.ts`) : le bouclier file dans le dos, l'arme s'allonge jusqu'à 2 m, les deux mains la mènent loin en
+arrière, puis elle rase le sol et remonte en emportant la cible. Geste codé, posé par-dessus l'animation, réglé par quelques poses clés (`KEYS`) : il vaut pour les deux Gardiens malgré leurs
+proportions. Seule la frappe laisse une traînée (`blow` dans `meleeFx.ts`), pas l'élan ni le retour.
+
+## L'Appel de la foi : la main céleste (2026-12-29, `skyHandFx.ts`)
+Idée choisie par l'utilisateur parmi trois (ailes de lumière, main céleste, fil de foi). Un rai monte du Prêtre ; une grande main de lumière
+tombe sur l'allié, se referme sur lui, l'emporte, le pose près du Prêtre, s'ouvre et remonte. Le serveur déplace l'allié, la main le suit.
+- Un seul maillage fait en code (tubes), dans deux poses, ouverte et fermée, que le shader mélange.
+- **Leçon** : pas de nom `fx-…` pour une forme qui doit se lire. Sous la lueur des sorts, les doigts se fondaient en une tache blanche. Ici : trois tons
+  d'or éclairés depuis la gauche de l'écran, contour ambre, petite lumière.
+
+## Les armes à ramasser (2026-12-29, `disarmMark.ts`)
+**Montré à la victime seulement** (décision du 2026-12-29) : les autres joueurs voient les armes s'envoler et le signe au-dessus de sa tête, rien de plus.
+Sur les armes éjectées par la Riposte : un cercle de la taille exacte du ramassage, qui se vide avec le temps restant ; deux anneaux qui se resserrent ;
+une flèche qui rebondit au-dessus ; des éclats sur les armes. Ivoire et or à bord sombre (`SOLID_MARKS`) : lisible sur le sable clair comme côté nuit,
+et aux couleurs d'aucun camp. Le signe au-dessus de la tête (`icons/disarmed.svg`) est un médaillon à l'épée barrée ; ce dessin 2D ne lit que des
+tracés `<path>`, sans dégradé ni rotation.
+
 ## Pour un nouveau sort
 
 1. Partir des mêmes briques (flamme, tête Fresnel, halo, ruban, étoile, bouffées) plutôt que de nouvelles particules.
@@ -390,3 +442,74 @@ Le Prêtre des Nuées, sur son âne, ne lance pas non plus ses sorts de la main.
 3. Toujours un **départ** lisible depuis la main et un **impact** placé devant la cible.
 4. Déclarer sa **lumière** (`SpellLight`) pour qu'il éclaire le sol et les personnages.
 5. Le régler et le vérifier dans la page de réglage des animations, de jour et de nuit.
+
+## Faille et Idole du Gardien (2026-12-29)
+
+- **Faille** (`riftFx.ts`) : un gouffre presque noir, bords pâles en dents de scie, une mince veine de feu au fond à la couleur du camp, plaques du sol cassé qui basculent le long des lèvres, et éclats de roche qui giclent, rebondissent et restent au sol. Premier
+  essai trop doré : il se lisait comme un éclair. Un trou se dit par le noir, la couleur ne sert que de rappel. Les plaques restent basses : la Faille ne coupe pas la vue.
+  Des prismes debout en rang (premières dalles) faisaient grossier, comme une palissade (retour du 2026-12-30) : un sol qui casse, ce sont des plaques couchées, irrégulières, de la
+  couleur du sol, avec des vides entre elles.
+- **Idole** (`idolModel.ts`) : **chaque camp plante la caricature de l'autre** (choisi par le concepteur le 2026-12-30, « juste parfait », à la place d'un totem en facettes jugé trop simpliste).
+  L'Aube : un épouvantail de Gloam (yeux en boutons, mèche molle, couvercle de casserole en bouclier) ; le Crépuscule : une Nuée en mouton idiot (laine dorée, clochette, soleil boudeur).
+  Deux modèles Tripo (`models/summons/idol-dawn.glb`, `idol-dusk.glb`), bougés en code : ils jaillissent, se dandinent, sursautent aux coups, éclatent. Le visage se tourne vers la caméra de
+  chacun et se penche en arrière (davantage pour le mouton, caché par sa laine vu d'en haut). Des anneaux se resserrent vers elle sur 6 m pendant 1,2 s, le moment où elle prend.
+  En la plantant, le Gardien ricane (`IDOL_LAUGHS`, une voix par camp, trois prises tirées au hasard, ElevenLabs). Au-dessus de chaque ennemi pris, la tête de l'idole
+  dans le médaillon du désarmement (`entrancedDawn.svg`, `entrancedDusk.svg`). Dessins et sources : `~/devProject/tripo-out/idoles/`.
+
+## Bulle, Reflet et Crapaud de l'Arcaniste (2026-12-30)
+
+- **Bulle** (`arcaneFx.ts`, revue par le concepteur le 2026-12-30) : une boule de verre arcanique, claire sur son contour, transparente au centre, parcourue de rubans de lumière. Elle gonfle au
+  lancement, reste 0,6 s, puis **rentre dans l'Arcaniste**. Tant qu'elle est active, deux perles de lumière tournent autour de lui avec leur traînée. **À chaque coup reçu elle réapparaît**,
+  s'illumine du côté du coup, puis rentre à nouveau ; elle éclate quand elle cède. À ne pas confondre avec les plumes dorées du Bouclier divin.
+- **Reflet** : l'image est le personnage du camp (chapeau, cheveux, bâton), tout en lumière violette (voile de couleur, pas de transparence : elle montrerait l'intérieur du modèle). Un anneau et des
+  bouffées quand elle se pose ; au retour, un ruban de lumière relie les deux endroits, bouffées au départ et à l'arrivée.
+- **Crapaud** (`toadModel.ts`) : construit en code, trapu, yeux globuleux, lèvre boudeuse ; vert et orange pour un personnage de l'Aube, violet et rose pour le Crépuscule. Il avance par bonds, s'écrase à
+  chaque réception, et sa gorge gonfle à l'arrêt. Une bouffée à la transformation et au retour. Pas de modèle Tripo : à proposer si le concepteur le trouve trop simple.
+  **Deux créatures, selon le lanceur** (choisies et modélisées avec Tripo le 2026-12-30, `toadModel.ts`) : le **crapaud** grognon de Cirra bondit et gonfle sa gorge en coassant (`coassement`) ;
+  la **boule d'ombre** furieuse de Vesper marche à petits pas rageurs et se hérisse en ronchonnant (`ronchonnement`). Un cri à la transformation, puis toutes les 2 s environ.
+  **Un signe de qui est transformé** reste sur la tête, modélisé en code (`keepsakes.ts`), un par classe et par camp : crinière d'or, chignon et planète, chapeau conique, halo et barbe pour l'Aube ;
+  crête blanche, chapeau à éclipse, queue-de-cheval rouge, lune sarcelle pour le Crépuscule. **Une nouvelle classe a besoin du sien.** Planche : `tripo-out/crapaud/4-huit-transformations.png`.
+
+## Le Trait de givre (2026-12-30, `fireballFx.ts` et `iceShards.ts`)
+
+Même vol que la Boule de feu (`HURLED`, un réglage par sort), en glace : **même geste d'incantation que la Boule de feu** (concepteur, 2026-12-30 ; charge accélérée pour tenir en 1 s), une **lance de cristal** se forme devant la main droite (décalée en avant, sinon le chapeau la cache), file en tournant sur un ruban qui ondule (`FROST_WAVE` ; droit, il paraissait trop rigide),
+puis **éclate** sur la cible : neuf pointes qui jaillissent et se retirent, vingt-quatre éclats qui volent, rebondissent et restent un instant au sol, un nuage de givre.
+Leçon : une lumière bleue forte brûle le sable en blanc ; garder l'éclair d'impact d'un sort de glace très faible.
+
+## Le Tireur (2026-12-30, `marksmanFx.ts`, `mirrorModel.ts`, `smokeFx.ts`)
+
+- **Mirage** : verre ambre et or (Passage reste vert de mer). Bille et rayons des miroirs droits, sans arc ; le miroir s'ouvre comme un éventail, brille quand il tire, éclate en morceaux. Sa glace se tourne vers la caméra : vu par la tranche, il ne serait qu'un bâton.
+  Passage : deux rubans croisés entre elle et le miroir. Plein midi : un anneau doré à la taille exacte de la zone.
+- **Lancer de la Mirage** : bras tendu en arrière, par-dessus la tête, fouetté tendu vers la cible, retombée en travers du corps (vidéo de référence dans `slingThrow.ts`). Un geste ample se pose ainsi par clés quand aucun clip ne convient.
+- **Nightrunner** : ses armes ne sont **pas magiques** (concepteur, 2026-12-30 ; `powderFx.ts`). Décharge : flammes déchiquetées à la gueule du tromblon, plombs chauds, étincelles, fumée brève. Arbalète : un vrai carreau (bois, acier, plumes de jade) qui vole droit et reste planté 1 s.
+  Fumigène : couronne de volutes ombrées (`billows.ts`, image dessinée au chargement), qui roule hors de la bombe, bouillonne, puis s'effiloche ; intérieur presque clair. Contrat : un carreau, puis un sceau jade aux pieds de la proie, dont le bord s'épuise avec le temps.
+- **Bille de la Mirage** (concepteur, 2026-12-30 ; `beadFx.ts`) : une vraie bille de verre ambre, comme ses fioles, pour l'attaque de base et la Bille de verre. Elle rebondit entière sur sa cible, tombe, refait un petit saut au sol et disparaît (`BOUNCE`), sans éclats : choix final du concepteur, après l'avoir essayée brisée en éclats. Contour sombre, ambre profond et reflet blanc : sans eux, l'orange se perd sur le sable. Taille : 0,32 m (0,58 puis 0,44 m jugées trop grosses). **La Bille de verre est une rafale** (concepteur, 2026-12-30 : on ne la distinguait pas de l'attaque de base) : moulinet du poignet au-dessus de la tête, dix tours par seconde (`slingWhirl`), puis trois billes, une par tour (`VOLLEY`). À cette vitesse l'objet seul semble trembler : une traînée ambre dessine le cercle (`WAKE`). Un seul appel de dessin. Les rayons des miroirs sont de la même couleur (`ambre`).
+- **Affiche « Wanted »** (concepteur, 2026-12-30 ; `wantedPoster.ts`) : au-dessus du nom de la proie d'un Contrat, son portrait en sépia, clouée d'un couteau, avec le temps qui reste. En HTML : nette à toute distance (sans ombre portée sur téléphone, où la redessiner coûterait). Les chiffres de dégâts passent à côté.
+- **Tromblon à deux mains** (concepteur, 2026-12-30) : canon allongé de 22 cm et fût en bois ; `braced` (`slingThrow.ts`) pose le corps, `supportArm` (`marksmanGear.ts`) amène l'autre main sur le fût. Réutilisable pour toute arme tenue à deux mains le temps d'un geste.
+- **Coût du fumigène**, mesuré en Full HD sur un Mac M4 : environ 0,8 ms de carte graphique par nuage (sur 7 à 8 ms par image), rien de mesurable côté processeur ; environ 2 ms quand deux nuages se recouvrent. Les grandes images rondes se dessinent en octogone (`round` de `SpriteLayer`). Pas mesuré sur téléphone.
+- **Fumigène** : nuages violets à plat, denses au bord et clairs au centre, pour voir où s'arrête la fumée et qui est dedans. Le premier essai, en petites boules espacées, ressemblait à des buissons : des bouffées larges, sur deux hauteurs, qui se recouvrent.
+
+## Le Bâtisseur et la Nécromancienne (2026-12-30, `worksFx.ts`, `netFx.ts`, `graveFx.ts`, `thrownWeaponFx.ts`)
+
+**Tolla : blanc d'os, contours prune, lueur violette, et la cloche.** Sa signature : la cloche de sa tête sonne (deux anneaux pâles) à chacun de ses sorts.
+
+- **Flétrissure** (refaite le 2026-12-30, le concepteur voulait « un nuage de mouches » et « une fumée de puanteur » à la place des papillons) : pendant la seconde d'incantation, trente mouches sortent du livre une à une et se resserrent autour du bout de la baguette (elles se dispersent si on la coupe) ; au lâcher elles partent en flot et grouillent autour de la cible tant qu'elle pourrit ; elles se resserrent à chaque morsure. Une puanteur vert-jaune monte d'elle (nuées de `billows.ts`), surtout au-dessus de la tête pour laisser voir le combattant. Le sol se fane sous ses pas. Sons : `rassembleMouches` (incantation, arrêté si on la coupe), `mouches` (envol), `nueeMouches` (bourdonnement repris toutes les 2,5 s là où est la cible, arrêté avec l'effet). Pendant l'incantation, le bout de la baguette brûle d'un vert acide de plus en plus vif, et lance un éclat au lâcher (`ember`, formes de `soulSprites.ts`).
+- **Effroi** (refait le 2026-12-30, idée du concepteur ; `spectreFx.ts`) : pendant l'incantation, deux spectres sortent du livre et s'enroulent autour d'elle, un coup de cloche toutes les 0,5 s ; au lâcher ils fondent sur la cible, puis tournoient en sens contraires devant et derrière elle tant qu'elle fuit, bouche grande ouverte, en criant (`effroiSpectres`, relancé toutes les 1,1 s). Un visage face caméra, et un linceul en ruban qui suit sa vraie trajectoire (2,3 m au plus), déchiré au bout. Incantation coupée : ils s'effacent.
+- **Filet** (rendu magique le 2026-12-30, `netFx.ts` ; c'était une corde éclairée comme le sol, « pas assez magique » pour le concepteur) : un **filet d'âmes** tendu entre deux squelettes possédés.
+  - Apparition : le sol se fend en violet, deux colonnes de lumière, ils en sortent en 0,3 s ; le filet se tisse des deux bords vers le milieu.
+  - Mailles dessinées par un shader : cœur pâle, bord prune (lisible sur le sable), lumière qui court d'un squelette à l'autre, nœuds plus vifs, voile léger, pied effiloché. On voit les combattants à travers.
+  - Squelettes : flammes aux yeux et au crâne, lueur dans les côtes, chaînes de lumière des mains au filet, fumée derrière eux.
+  - Au contact d'un ennemi, il s'enfonce, s'illumine et crépite. À la fin, il se défait en éclats et les squelettes tombent en os et en poussière.
+  - **Inclinaison** : la caméra regarde de haut ; un filet vertical vu de côté est une ligne. Son pied traîne donc loin derrière, sauf quand il vient vers la caméra, où il pend droit.
+  - Lumière au sol faible : trop forte, elle noyait les mailles.
+- **Yeux de Tolla** : deux halos jaune pâle (`mountLitEyes`, `ringerGear.ts`), plus vifs quand elle incante, plus faibles vus de face (salon, portraits).
+- **Golem** : le sol se fend, des os volent, il en sort en 0,55 s ; mort, il s'écroule en morceaux. Ses pas sont ceux d'un colosse, au son seulement (demande du concepteur, 2026-12-31 : ni la caméra ni le sol ne tremblent) : `golemPas`, joué quand un pied touche terre (`footfall.ts`, partagé avec le sable des pas), un toutes les 0,4 s à la course.
+- **Trait de base** : palette `necromancien`, trajectoire en vague. Il part du **bout de la baguette** (`mountWand`), comme tous ses sorts.
+- Un maillage de sprites (`SpriteLayer`) pour presque tout, un pour la puanteur, deux pour les spectres, un pour le bout de la baguette, et les craquelures du golem. Le Filet : deux maillages de sprites pour tous les filets, plus un par filet.
+
+**Jabal : la pierre, la poussière, l'ambre.** Pas de magie : ce sont des objets.
+
+- **Pilier** : jaillit avec craquelures et poussière ; au bout de 2 s, son ombre noire marque le sol 1 s, il penche puis tombe d'un coup.
+- **Tunnel** : cinq coups de pioche en 1 s, la terre vole d'un côté puis de l'autre, il s'enfonce dans le sol ; à la sortie, gerbe de terre, éclats d'ambre et craquelures. Un trou reste 2,5 s à chaque bout (`WorksFx`). Son : cinq coups calés sur le geste.
+- **Dynamite** : anneau à la portée de l'explosion (ambre pour les siens, rouge pour l'ennemi), qui bat plus vite à la fin.
+- **Pioche lancée** : sa vraie pioche tournoie, sillage d'ambre, éclats de roche à l'impact, et revient dans sa main par le même chemin.

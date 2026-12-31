@@ -74,6 +74,8 @@ export interface PredictionContext {
   serverTime: number;
   // Ice walls standing (the Arcanist's Ice Wall): held behind them as on the server.
   walls?: readonly WallLine[];
+  // Enemy golems: nobody walks through one.
+  bodies?: readonly Position[];
 }
 
 export class MovementPredictor {
@@ -254,6 +256,7 @@ export class MovementPredictor {
           target: lock && target ? { x: target.x + velocity.x * at, z: target.z + velocity.z * at } : null,
           confine: context.confine,
           walls: context.walls,
+          bodies: context.bodies,
         });
         body =
           fraction < 1

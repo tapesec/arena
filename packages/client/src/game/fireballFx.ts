@@ -8,12 +8,13 @@ import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { autoShotFlight, hasLineOfSight, terrainHeight } from "@arena/shared";
+import { autoShotFlight, canSee, terrainHeight, type WallLine } from "@arena/shared";
 import { TALL } from "../flames";
 import { campPalette, easedProgress, type BoltFx } from "./boltFx";
 import { CAMP_EDGES } from "./meleeFx";
 import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
+import { IceShards } from "./iceShards";
 import type { SpellLight } from "./spellLights";
 
 // The Arcanist's Fireball (ability "firebolt", 2026-12-20), drawn in the style of the casters' bolt
@@ -30,9 +31,13 @@ import type { SpellLight } from "./spellLights";
 //   impact, flat flakes of flame flung out of it and tumbling, a small star, a ring on the ground, and a strong short
 //   light.
 // The ball flies as long as on the server (AbilityDef.bolt, 30 m/s): it lands as the damage comes.
+//
+// The Frost Bolt (2026-12-30) flies the same way (HURLED.frostbolt): a lance of ice forms in the same hand, with the
+// same gesture (the designer, 2026-12-30), spins as it flies on a thin winding ribbon of frost, and breaks on its
+// target: spikes, splinters that bounce on the ground, a cloud of frost (iceShards.ts).
 
 // The spells this module draws whole (SpellEffects.play leaves them out), and the casts whose hand glow is its own.
-export const FIREBALL_SPELLS = new Set(["firebolt"]);
+export const FIREBALL_SPELLS = new Set(["firebolt", "frostbolt"]);
 
 // Its colors (keys of BoltFx's palettes): orange for the body and the ribbon, red for the tongues licking back, gold
 // for the head (its heart is near white).
@@ -42,11 +47,32 @@ export const FIREBALL_PALETTES: Record<string, Color3> = {
   feuCoeur: new Color3(1, 0.78, 0.32),
   // The charge in the hands: a white ball, barely warm.
   feuBlanc: new Color3(1, 0.93, 0.8),
+  // The Frost Bolt: its ribbon and light, its deep edge, its heart.
+  givre: new Color3(0.32, 0.72, 1),
+  givreProfond: new Color3(0.12, 0.38, 1),
+  givreCoeur: new Color3(0.72, 0.93, 1),
 };
-const BODY = "feu";
-const RED = "feuRouge";
-const CORE = "feuCoeur";
-const WHITE = "feuBlanc";
+
+// What sets a hurled spell apart. body, deep, core, white: its palettes. ice: a lance of ice in place of the ball of fire.
+interface Hurled {
+  spell: string;
+  ice: boolean;
+  body: string;
+  deep: string;
+  core: string;
+  white: string;
+  // Sizes against the Fireball's: the charge, the halo of the head, its flames.
+  charge: number;
+  halo: number;
+  flame: number;
+  // The small ball kept in the hand until it lands (0: none).
+  held: number;
+  ribbon: { width: number; length: number; hold: number; fade: number };
+  wave: { width: number; step: number; speed: number };
+  // Times the Fireball's light.
+  light: number;
+  ring: number;
+}
 
 // What it needs of a character (PlayerVisual; HolyActor has it all).
 export interface FireballActor {
@@ -91,6 +117,8 @@ const OUTER = { width: 0.85, length: 2.7 };
 // The snaking ribbon: width at the head, how far back it reaches, how long it lingers then fades, its sway.
 const RIBBON = { width: 1.25, length: 14, hold: 0.12, fade: 0.38 };
 const RIBBON_WAVE = { width: 0.5, step: 3.4, speed: 10 };
+// (Frost: shorter, livelier curls than the fire's.)
+const FROST_WAVE = { width: 0.42, step: 2.6, speed: 13 };
 // Motes left along the way: one every MOTE_EVERY seconds, drifting up, glowing, then going out.
 const MOTE_EVERY = 0.022;
 const MOTE = { size: 0.17, life: 0.75, rise: 0.6 };
@@ -121,6 +149,14 @@ const CHARGE_LIGHT = { radius: 4.5, intensity: 1.3 };
 const HEAD_LIGHT = { radius: 6, intensity: 1.6 };
 const IMPACT_LIGHT = { radius: 8.5, intensity: 3, time: 0.45 };
 
+const HURLED: Hurled[] = [
+  { spell: "firebolt", ice: false, body: "feu", deep: "feuRouge", core: "feuCoeur", white: "feuBlanc", charge: 1, halo: 1, flame: 1, held: HELD, ribbon: RIBBON, wave: RIBBON_WAVE, light: 1, ring: RING.size },
+  { spell: "frostbolt", ice: true, body: "givre", deep: "givreProfond", core: "givreCoeur", white: "givreCoeur", charge: 0.85, halo: 0.85, flame: 0.6, held: 0, ribbon: { width: 0.8, length: 9, hold: 0.1, fade: 0.35 }, wave: FROST_WAVE, light: 0.3, ring: 4 },
+];
+// The lance of ice: its length (m) and thickness against its length, how fast it spins (rad/s).
+// ahead, up: where it forms from the hand (m), clear of the hat seen from above.
+const LANCE = { length: 1.7, thick: 1.15, spin: 14, ahead: 0.75, up: 0.15 };
+
 const UP = Vector3.UpReadOnly;
 const FORWARD = new Vector3(0, 0, 1);
 
@@ -141,6 +177,8 @@ interface Charge {
 
 interface Shot {
   caster: FireballActor;
+  // Its trail, to cut it short.
+  ribbon?: ReturnType<BoltFx["streak"]>;
   target: FireballActor;
   // Seconds it flies.
   flight: number;
@@ -174,7 +212,8 @@ interface Ember {
 // The shell of fire of an impact, its flash of halo, and its flakes.
 interface Bloom {
   age: number;
-  shell: Mesh;
+  // (None for the ice.)
+  shell: Mesh | null;
   halo: Mesh;
   center: Vector3;
 }
@@ -198,7 +237,71 @@ interface Flash {
   age: number;
 }
 
+// All of them, driven as one.
 export class FireballFx {
+  private spells: HurledFx[];
+
+  constructor(scene: Scene, bolts: BoltFx, marks: FxMarks, heightAt: (x: number, z: number) => number = terrainHeight) {
+    this.spells = HURLED.map((look) => new HurledFx(scene, bolts, marks, look, heightAt));
+  }
+
+  // The Builder's pillars standing: they cut the sight.
+  set pillars(read: () => readonly WallLine[]) {
+    for (const spell of this.spells) spell.pillars = read;
+  }
+
+  // Slow motion (the animation lab's ×4).
+  set timeScale(scale: number) {
+    for (const spell of this.spells) spell.timeScale = scale;
+  }
+
+  update(dt: number, actors: Iterable<FireballActor>) {
+    // (Gone through twice: the game gives an iterator, spent after one.)
+    const all = [...actors];
+    for (const spell of this.spells) spell.update(dt, all);
+  }
+
+  // What to do as the next one thrown bursts on its target (see onAbility).
+  whenNextLands(abilityId: string, run: () => void) {
+    this.of(abilityId)?.whenNextLands(run);
+  }
+
+  onAbility(abilityId: string, caster: FireballActor | undefined, target: FireballActor | undefined) {
+    this.of(abilityId)?.onAbility(caster, target);
+  }
+
+  onHit(abilityId: string, caster: FireballActor | undefined, target: FireballActor | undefined) {
+    this.of(abilityId)?.onHit(caster, target);
+  }
+
+  onParried(abilityId: string, caster: FireballActor | undefined, blade: FireballActor | undefined) {
+    this.of(abilityId)?.onParried(caster, blade);
+  }
+
+  // Lost on a planted umbrella, here.
+  onSheltered(abilityId: string, caster: FireballActor | undefined, target: FireballActor | undefined, at: Vector3) {
+    this.of(abilityId)?.onSheltered(caster, target, at);
+  }
+
+  lights(out: SpellLight[]) {
+    for (const spell of this.spells) spell.lights(out);
+  }
+
+  clear() {
+    for (const spell of this.spells) spell.clear();
+  }
+
+  dispose() {
+    for (const spell of this.spells) spell.dispose();
+  }
+
+  private of(abilityId: string): HurledFx | undefined {
+    return this.spells.find((spell) => spell.look.spell === abilityId);
+  }
+}
+
+class HurledFx {
+  private ice: IceShards | null;
   private charges = new Map<string, Charge>();
   // The casts already thrown, by caster (the "ability" message comes before the patch that ends the cast).
   private thrown = new Map<string, number>();
@@ -230,9 +333,12 @@ export class FireballFx {
     private scene: Scene,
     private bolts: BoltFx,
     private marks: FxMarks,
-  ) {}
+    readonly look: Hurled,
+    heightAt: (x: number, z: number) => number,
+  ) {
+    this.ice = look.ice ? new IceShards(scene, heightAt) : null;
+  }
 
-  // Slow motion (the animation lab's ×4).
   timeScale = 1;
 
   // Each frame: the charges follow the casts, the balls fly.
@@ -240,6 +346,7 @@ export class FireballFx {
     if (this.disposed) return;
     dt *= this.timeScale;
     this.time += dt;
+    this.ice?.update(dt);
     this.updateCharges(dt, actors);
     for (let i = this.shots.length - 1; i >= 0; i--) this.updateShot(this.shots[i], dt);
     for (let i = this.embers.length - 1; i >= 0; i--) this.updateEmber(this.embers[i], dt);
@@ -259,17 +366,16 @@ export class FireballFx {
     }
   }
 
-  // What to do as the next ball thrown bursts on its target (see onAbility).
   private nextLanding: (() => void) | null = null;
   whenNextLands(run: () => void) {
     this.nextLanding = run;
   }
 
   // A spell went off (the server's "ability" event): the Fireball leaves the caster's hands for its target.
-  onAbility(abilityId: string, caster: FireballActor | undefined, target: FireballActor | undefined) {
+  onAbility(caster: FireballActor | undefined, target: FireballActor | undefined) {
     const onLand = this.nextLanding;
     this.nextLanding = null;
-    if (!FIREBALL_SPELLS.has(abilityId) || !caster || this.disposed) return;
+    if (!caster || this.disposed) return;
     this.prepare();
     this.thrown.set(caster.sessionId, caster.state.castSeq);
     // Its charge, or one made at once (no cast seen).
@@ -283,20 +389,34 @@ export class FireballFx {
       charge.out = 1e-3;
       return;
     }
-    charge.thrown = this.throwBall(caster, target, charge.at.clone());
+    charge.thrown = this.throwBall(caster, target, this.leavingFrom(charge, target));
     charge.thrown.onLand = onLand;
   }
 
   // The ball hit (its damage came): it bursts now, umbrellas or not (from the side, they stop nothing).
-  onHit(abilityId: string, caster: FireballActor | undefined, target: FireballActor | undefined) {
-    if (!FIREBALL_SPELLS.has(abilityId)) return;
+  onHit(caster: FireballActor | undefined, target: FireballActor | undefined) {
     const shot = this.shots.find((s) => s.caster === caster && s.target === target && !s.through);
     if (shot) shot.through = true;
   }
 
+  // A planted umbrella stops it on its way: it bursts there, small, its embers thrown back.
+  onSheltered(caster: FireballActor | undefined, target: FireballActor | undefined, at: Vector3) {
+    const shot = this.shots.find((s) => s.caster === caster && s.target === target);
+    if (this.disposed || !shot) return;
+    shot.landed = true;
+    this.bolts.endStreak(shot.ribbon, at);
+    this.bolts.burst(this.look.core, at, shot.direction, BURST * 0.8, !!this.ice);
+    for (let i = 0; i < 9; i++) {
+      const drift = shot.direction.scale(-1 - Math.random() * 3).addInPlaceFromFloats((Math.random() * 2 - 1) * 2, Math.random() * 2, (Math.random() * 2 - 1) * 2);
+      this.ember(at, drift, 1);
+    }
+    this.dropShot(shot);
+    this.shots.splice(this.shots.indexOf(shot), 1);
+  }
+
   // The umbrellas of its target stop the last ball of this caster: it will fly back.
-  onParried(abilityId: string, caster: FireballActor | undefined, blade: FireballActor | undefined) {
-    if (!FIREBALL_SPELLS.has(abilityId) || !caster || !blade) return;
+  onParried(caster: FireballActor | undefined, blade: FireballActor | undefined) {
+    if (!caster || !blade) return;
     if (this.disposed || caster.root.isDisposed() || blade.root.isDisposed()) return;
     // The first one thrown: it is the one that arrives. (None: it has already burst on her.)
     const at = this.shots.findIndex((s) => s.caster === caster && s.target === blade);
@@ -310,6 +430,20 @@ export class FireballFx {
     const distance = way.length();
     if (distance > 1e-3) from.addInPlace(way.scaleInPlace(Math.min(UMBRELLA_FRONT, distance) / distance));
     this.throwBall(blade, caster, from);
+  }
+
+  // Where it leaves from: the charge; the lance forms further ahead, so against a target at arm's length it is held back
+  // on this side of it (it would fly backwards).
+  private leavingFrom(charge: Charge, target: FireballActor): Vector3 {
+    const from = charge.at.clone();
+    if (!this.ice) return from;
+    const way = target.root.getAbsolutePosition().subtract(charge.actor.root.getAbsolutePosition());
+    way.y = 0;
+    const distance = way.length();
+    if (distance < 1e-3) return this.chestOf(charge.actor, from);
+    way.scaleInPlace(1 / distance);
+    const ahead = Vector3.Dot(from.subtract(charge.actor.root.getAbsolutePosition()), way);
+    return from.addInPlace(way.scale(Math.min(0, Math.max(0, distance - IMPACT_FRONT) - ahead)));
   }
 
   // The ball leaves a point for its target, in the colors of whoever throws it.
@@ -327,10 +461,10 @@ export class FireballFx {
       from,
       to,
       direction,
-      head: this.bolts.takePiece("head", CORE)!,
-      halo: this.bolts.takePiece("halo", campPalette(BODY, caster.camp))!,
-      comet: this.bolts.takePiece("flame", CORE)!,
-      outer: this.bolts.takePiece("flame", BODY)!,
+      head: this.ice ? this.ice.takeLance() : this.bolts.takePiece("head", this.look.core)!,
+      halo: this.bolts.takePiece("halo", campPalette(this.look.body, caster.camp))!,
+      comet: this.bolts.takePiece("flame", this.look.core)!,
+      outer: this.bolts.takePiece("flame", this.look.body)!,
       mote: 0,
       landed: false,
       through: false,
@@ -338,18 +472,18 @@ export class FireballFx {
     };
     this.shots.push(shot);
     // The push: tongues of fire and a star burst forward out of the hands; the ribbon leaves with the head.
-    this.bolts.tonguesAt(BODY, from, direction);
-    this.bolts.tonguesAt(RED, from, direction);
-    this.bolts.burst(CORE, from.add(direction.scale(0.3)), direction, 0.6, false);
+    this.bolts.tonguesAt(this.look.body, from, direction);
+    this.bolts.tonguesAt(this.look.deep, from, direction);
+    this.bolts.burst(this.look.core, from.add(direction.scale(0.3)), direction, 0.6, false);
     const distance = Vector3.Distance(from, to);
-    this.bolts.streak(campPalette(BODY, caster.camp), from, to, flight, {
-      width: RIBBON.width,
-      tail: Math.min(1, RIBBON.length / Math.max(distance, 0.01)),
-      hold: RIBBON.hold,
-      fade: RIBBON.fade,
+    shot.ribbon = this.bolts.streak(campPalette(this.look.body, caster.camp), from, to, flight, {
+      width: this.look.ribbon.width,
+      tail: Math.min(1, this.look.ribbon.length / Math.max(distance, 0.01)),
+      hold: this.look.ribbon.hold,
+      fade: this.look.ribbon.fade,
       light: false,
       ease: EASE,
-      wave: RIBBON_WAVE,
+      wave: this.look.wave,
       follow: () => (target.root.isDisposed() ? null : this.chestOf(target, this.aim)),
     });
     this.updateShot(shot, 0);
@@ -358,25 +492,26 @@ export class FireballFx {
 
   // The light of the charges, the balls in flight and the impacts.
   lights(out: SpellLight[]) {
-    const color = this.bolts.colorOf(BODY);
+    const color = this.bolts.colorOf(this.look.body);
     if (!color) return;
     for (const charge of this.charges.values()) {
       if (charge.size <= 0.01) continue;
       const s = Math.min(1, charge.size);
-      out.push({ x: charge.at.x, y: charge.at.y, z: charge.at.z, radius: CHARGE_LIGHT.radius * (0.6 + 0.4 * s), intensity: CHARGE_LIGHT.intensity * s, color });
+      out.push({ x: charge.at.x, y: charge.at.y, z: charge.at.z, radius: CHARGE_LIGHT.radius * (0.6 + 0.4 * s), intensity: CHARGE_LIGHT.intensity * this.look.light * s, color });
     }
     for (const shot of this.shots) {
       if (shot.landed) continue;
       const p = shot.head.position;
-      out.push({ x: p.x, y: p.y, z: p.z, radius: HEAD_LIGHT.radius, intensity: HEAD_LIGHT.intensity, color });
+      out.push({ x: p.x, y: p.y, z: p.z, radius: HEAD_LIGHT.radius, intensity: HEAD_LIGHT.intensity * this.look.light, color });
     }
     for (const flash of this.flashes) {
       const fade = 1 - flash.age / IMPACT_LIGHT.time;
-      out.push({ x: flash.at.x, y: flash.at.y, z: flash.at.z, radius: IMPACT_LIGHT.radius, intensity: IMPACT_LIGHT.intensity * fade * fade, color });
+      out.push({ x: flash.at.x, y: flash.at.y, z: flash.at.z, radius: IMPACT_LIGHT.radius, intensity: IMPACT_LIGHT.intensity * this.look.light * fade * fade, color });
     }
   }
 
   clear() {
+    this.ice?.clear();
     for (const charge of this.charges.values()) this.dropCharge(charge);
     this.charges.clear();
     this.thrown.clear();
@@ -396,6 +531,7 @@ export class FireballFx {
   dispose() {
     this.disposed = true;
     this.clear();
+    this.ice?.dispose();
     // Clones share their geometry with the first: dispose them first, the first last.
     for (const mesh of [...this.freeShells, ...this.freeFlakes]) if (mesh !== this.baseShell && mesh !== this.baseFlake) mesh.dispose();
     this.baseShell?.dispose();
@@ -415,7 +551,7 @@ export class FireballFx {
   private updateCharges(dt: number, actors: Iterable<FireballActor>) {
     for (const actor of actors) {
       const { castAbility, castElapsed, castDuration, castSeq } = actor.state;
-      const casting = actor.isAlive && actor.root.isEnabled() && FIREBALL_SPELLS.has(castAbility) && castDuration > 0;
+      const casting = actor.isAlive && actor.root.isEnabled() && castAbility === this.look.spell && castDuration > 0;
       let charge = this.charges.get(actor.sessionId);
       if (casting && this.thrown.get(actor.sessionId) !== castSeq) {
         // A new cast while the last ball is still out: the old ball goes, the new charge starts (newCharge).
@@ -432,10 +568,10 @@ export class FireballFx {
     for (const [id, charge] of this.charges) {
       const actor = charge.actor;
       const { castAbility, castSeq } = actor.state;
-      const stillCast = actor.isAlive && FIREBALL_SPELLS.has(castAbility) && castSeq === charge.castSeq;
+      const stillCast = actor.isAlive && castAbility === this.look.spell && castSeq === charge.castSeq;
       if (charge.thrown) {
         // Held small, throbbing, until the ball lands; then out.
-        const kept = HELD * (1 + 0.15 * Math.sin(this.time * 24));
+        const kept = this.look.held * (1 + 0.15 * Math.sin(this.time * 24));
         if (charge.thrown.landed || !this.shots.includes(charge.thrown)) charge.out += dt;
         charge.size = kept * Math.max(0, 1 - charge.out / HAND_OUT);
       } else if (!stillCast || charge.out > 0) {
@@ -457,7 +593,7 @@ export class FireballFx {
         this.side.normalize();
         const from = charge.at.add(this.side.scale(CORE_SIZE * charge.size * 0.45));
         const to = from.add(this.side.scale(SPARK.reach * (0.6 + Math.random() * 0.6)));
-        this.bolts.streak(CORE, from, to, SPARK.run, { width: SPARK.width, tail: 0.6, fade: SPARK.fade, light: false, ease: 0.6 });
+        this.bolts.streak(this.look.core, from, to, SPARK.run, { width: SPARK.width, tail: 0.6, fade: SPARK.fade, light: false, ease: 0.6 });
       }
     }
   }
@@ -466,8 +602,8 @@ export class FireballFx {
     const charge: Charge = {
       actor,
       castSeq: actor.state.castSeq,
-      core: this.bolts.takePiece("head", WHITE)!,
-      halo: this.bolts.takePiece("halo", campPalette(CORE, actor.camp))!,
+      core: this.ice ? this.ice.takeLance() : this.bolts.takePiece("head", this.look.white)!,
+      halo: this.bolts.takePiece("halo", campPalette(this.look.core, actor.camp))!,
       size: 0,
       at: new Vector3(),
       thrown: null,
@@ -489,21 +625,28 @@ export class FireballFx {
     actor.handPosition(charge.at, "staff");
     actor.root.getDirectionToRef(FORWARD, this.aim);
     this.aim.y = 0;
-    if (this.aim.lengthSquared() > 1e-6) charge.at.addInPlace(this.aim.normalize().scaleInPlace(CHARGE_FORWARD * Math.min(1, charge.size)));
+    if (this.aim.lengthSquared() > 1e-6) charge.at.addInPlace(this.aim.normalize().scaleInPlace((this.ice ? LANCE.ahead : CHARGE_FORWARD) * Math.min(1, charge.size)));
+    if (this.ice) charge.at.y += LANCE.up * Math.min(1, charge.size);
     const size = charge.size;
     const throb = 1 + 0.06 * Math.sin(this.time * 19);
     const core = charge.core;
     core.position.copyFrom(charge.at);
-    core.scaling.setAll(CORE_SIZE * size * throb);
+    if (this.ice) {
+      // The lance forms, spinning, already aimed ahead.
+      this.spinAlong(core, this.aim.lengthSquared() > 1e-6 ? this.aim.normalize() : FORWARD);
+      const long = LANCE.length * 0.75 * size;
+      core.scaling.set(long * LANCE.thick, long, long * LANCE.thick);
+    } else core.scaling.setAll(CORE_SIZE * size * throb);
     charge.halo.position.copyFrom(charge.at);
-    charge.halo.scaling.setAll(CHARGE_HALO * size * this.bolts.glow);
+    charge.halo.scaling.setAll(CHARGE_HALO * this.look.charge * size * this.bolts.glow);
   }
 
   // Its pieces go back to the pool, once (they may already serve another charge after that).
   private dropCharge(charge: Charge) {
     if (charge.dropped) return;
     charge.dropped = true;
-    for (const mesh of [charge.core, charge.halo]) this.bolts.givePiece(mesh);
+    this.giveHead(charge.core);
+    this.bolts.givePiece(charge.halo);
   }
 
   // --- The flight ---
@@ -550,11 +693,11 @@ export class FireballFx {
     const stretch = 1 + (STRETCH - 1) * Math.max(0, 1 - shot.age / STRETCH_TIME);
     const pulse = 1 + 0.06 * Math.sin(this.time * 32);
     // The teardrop: the head drawn out along its flight, its flames behind it (gold inside, orange around).
-    head.rotationQuaternion ??= new Quaternion();
-    Quaternion.FromUnitVectorsToRef(UP, direction, head.rotationQuaternion);
-    head.scaling.set(HEAD_SIZE * pulse, HEAD_SIZE * HEAD_LONG * pulse * stretch, HEAD_SIZE * pulse);
+    this.spinAlong(head, direction);
+    if (this.ice) head.scaling.set(LANCE.length * LANCE.thick, LANCE.length * (1 + (stretch - 1) * 0.4), LANCE.length * LANCE.thick);
+    else head.scaling.set(HEAD_SIZE * pulse, HEAD_SIZE * HEAD_LONG * pulse * stretch, HEAD_SIZE * pulse);
     shot.halo.position.copyFrom(head.position);
-    shot.halo.scaling.setAll(HEAD_HALO * pulse * this.bolts.glow);
+    shot.halo.scaling.setAll(HEAD_HALO * this.look.halo * pulse * this.bolts.glow);
     const flicker = 0.85 + 0.15 * Math.sin(this.time * 27);
     this.placeTail(shot.comet, head.position, COMET, pulse, stretch * flicker);
     this.placeTail(shot.outer, head.position, OUTER, pulse, stretch * flicker);
@@ -568,12 +711,14 @@ export class FireballFx {
     }
   }
 
+  pillars: () => readonly WallLine[] = () => [];
+
   // Lost as it arrives, like on the server: its caster or its target is dead, its target is a flock of bats or behind cover.
   private isLost(shot: Shot): boolean {
     const { caster, target } = shot;
     if (shot.through) return false;
     if (caster.root.isDisposed() || !caster.isAlive || !target.isAlive || target.hasEffect?.("batSwarm")) return true;
-    return !hasLineOfSight(caster.root.getAbsolutePosition(), target.root.getAbsolutePosition());
+    return !canSee(caster.root.getAbsolutePosition(), target.root.getAbsolutePosition(), this.pillars());
   }
 
   // It goes out without a burst: a few embers carry on along its way.
@@ -589,7 +734,17 @@ export class FireballFx {
     flame.position.copyFrom(at);
     flame.rotationQuaternion ??= new Quaternion();
     Quaternion.FromUnitVectorsToRef(UP, this.back, flame.rotationQuaternion);
-    flame.scaling.set(size.width * pulse, (size.length * long) / TALL, size.width * pulse);
+    const scale = this.look.flame;
+    flame.scaling.set(size.width * scale * pulse, (size.length * scale * long) / TALL, size.width * scale * pulse);
+  }
+
+  // Along its flight (its tip is up at rest); a lance of ice spins about itself.
+  private spinAlong(mesh: Mesh, direction: Vector3) {
+    mesh.rotationQuaternion ??= new Quaternion();
+    Quaternion.FromUnitVectorsToRef(UP, direction, mesh.rotationQuaternion);
+    if (!this.ice) return;
+    Quaternion.RotationAxisToRef(UP, this.time * LANCE.spin, this.turn);
+    mesh.rotationQuaternion.multiplyToRef(this.turn, mesh.rotationQuaternion);
   }
 
   // The ball lands, in front of the target on its caster's side: a shell of fire swells around the point of impact,
@@ -598,16 +753,18 @@ export class FireballFx {
     shot.landed = true;
     const direction = shot.direction;
     const center = shot.to.subtract(direction.scale(Math.min(IMPACT_FRONT, distance)));
-    this.bolts.burst(CORE, center, direction, BURST, false);
-    const halo = this.bolts.takePiece("halo", campPalette(BODY, shot.caster.camp))!;
+    // (With the ice, a cloud of frost.)
+    this.bolts.burst(this.look.core, center, direction, BURST, !!this.ice);
+    const halo = this.bolts.takePiece("halo", campPalette(this.look.body, shot.caster.camp))!;
     halo.position.copyFrom(center);
-    const shell = this.newShell();
-    shell.setEnabled(true);
-    shell.position.copyFrom(center);
+    const shell = this.ice ? null : this.newShell();
+    shell?.setEnabled(true);
+    shell?.position.copyFrom(center);
     const bloom: Bloom = { age: 0, shell, halo, center };
     this.blooms.push(bloom);
     this.updateBloom(bloom, 0);
-    for (let i = 0; i < FLAKES.count; i++) {
+    this.ice?.shatter(center, direction);
+    for (let i = 0; i < (this.ice ? 0 : FLAKES.count); i++) {
       // All around, a little more upwards and back towards the caster.
       const out = new Vector3(Math.random() * 2 - 1, Math.random() * 1.4 - 0.3, Math.random() * 2 - 1).addInPlace(direction.scale(-0.4));
       if (out.lengthSquared() < 1e-4) out.set(0, 1, 0);
@@ -630,11 +787,12 @@ export class FireballFx {
     }
     // The ring on the ground, and the flash.
     const p = shot.target.root.getAbsolutePosition();
-    const ring = this.marks.take("fxRing", this.bolts.colorOf(CORE)!, CAMP_EDGES[shot.caster.camp] ?? this.bolts.colorOf(RED)!);
+    const ring = this.marks.take("fxRing", this.bolts.colorOf(this.look.core)!, CAMP_EDGES[shot.caster.camp] ?? this.bolts.colorOf(this.look.deep)!);
     ring.mesh.position.set(p.x, terrainHeight(p.x, p.z) + MARK_LIFT, p.z);
-    ring.mesh.scaling.set(RING.size, 1, RING.size);
+    ring.mesh.scaling.set(this.look.ring, 1, this.look.ring);
     this.rings.push({ mark: ring, age: 0 });
-    this.flashes.push({ at: center.clone(), age: 0 });
+    // (The ice: the light of the star and its cloud is enough, blue burns the sand white.)
+    if (!this.ice) this.flashes.push({ at: center.clone(), age: 0 });
   }
 
   // The shell swells at once, then fades while growing a little more.
@@ -649,15 +807,18 @@ export class FireballFx {
     const swell = Math.min(1, bloom.age / SHELL.swell);
     const fading = Math.max(0, (bloom.age - SHELL.swell) / SHELL.fade);
     const eased = 1 - (1 - swell) * (1 - swell);
-    bloom.shell.scaling.setAll(SHELL.size * eased * (1 + (SHELL.grow - 1) * fading));
-    bloom.shell.visibility = 1 - fading * fading;
+    if (bloom.shell) {
+      bloom.shell.scaling.setAll(SHELL.size * eased * (1 + (SHELL.grow - 1) * fading));
+      bloom.shell.visibility = 1 - fading * fading;
+    }
     const flash = Math.max(0, 1 - bloom.age / FLASH_HALO.time);
     bloom.halo.setEnabled(flash > 0);
-    bloom.halo.scaling.setAll(FLASH_HALO.size * Math.sqrt(flash) * this.bolts.glow);
+    bloom.halo.scaling.setAll(FLASH_HALO.size * (this.ice ? 0.55 : 1) * Math.sqrt(flash) * this.bolts.glow);
   }
 
   private dropBloom(bloom: Bloom) {
     this.bolts.givePiece(bloom.halo);
+    if (!bloom.shell) return;
     bloom.shell.setEnabled(false);
     this.freeShells.push(bloom.shell);
   }
@@ -685,13 +846,22 @@ export class FireballFx {
   }
 
   private dropShot(shot: Shot) {
-    for (const mesh of [shot.head, shot.halo, shot.comet, shot.outer]) this.bolts.givePiece(mesh);
+    this.giveHead(shot.head);
+    for (const mesh of [shot.halo, shot.comet, shot.outer]) this.bolts.givePiece(mesh);
+  }
+
+  private giveHead(mesh: Mesh) {
+    if (this.ice) this.ice.giveLance(mesh);
+    else this.bolts.givePiece(mesh);
   }
 
   // The meshes of the impact: the first of each is made, and its shader compiled, as soon as a Fireball is cast (see
   // prepare), so the first impact shows whole; the others are clones of it.
   private prepare() {
-    if (this.baseShell || this.disposed) return;
+    if (this.disposed) return;
+    // (The ice has its own.)
+    if (this.ice) return this.ice.prepare();
+    if (this.baseShell) return;
     this.shellMaterial = fireMaterial(this.scene, "fireballShell", ["world", "viewProjection", "cameraPosition", "visibility"], true);
     this.flakeMaterial = fireMaterial(this.scene, "fireballFlake", ["world", "viewProjection"], false);
     this.baseShell = CreateSphere("fireball-shell", { diameter: 1, segments: 18 }, this.scene);
@@ -725,7 +895,7 @@ export class FireballFx {
   // A small bright ember, thrown at velocity, that falls and goes out; scale: its size and life. kind: a mote that
   // drifts instead (its size, life, gravity, drag).
   private ember(at: Vector3, velocity: Vector3, scale: number, kind: EmberKind = EMBER) {
-    const mesh = this.bolts.takePiece("head", CORE);
+    const mesh = this.bolts.takePiece("head", this.look.core);
     if (!mesh) return;
     mesh.position.copyFrom(at);
     const size = kind.size * scale * (0.6 + Math.random() * 0.6);

@@ -101,6 +101,8 @@ class AudioManager {
   private master: GainNode;
   // Limiteur des musiques : évite la saturation.
   private musicLimiter: DynamicsCompressorNode;
+  // For a voice played above its recorded level (see playVoice): its peaks stay under those of the recording (the node makes up for part of what it takes away).
+  private voiceLimiter: DynamicsCompressorNode;
   // Every music goes through here, under the master volume: silenced while filming.
   private musicBus: GainNode;
   // Lowers the music while an announcer speaks (see playVoice).
@@ -139,6 +141,8 @@ class AudioManager {
     this.musicLimiter = new DynamicsCompressorNode(this.context, { threshold: -3, knee: 0, ratio: 20, attack: 0.002, release: 0.15 });
     this.musicBus = this.context.createGain();
     this.musicBus.connect(this.master);
+    this.voiceLimiter = new DynamicsCompressorNode(this.context, { threshold: -10, knee: 0, ratio: 20, attack: 0.001, release: 0.1 });
+    this.voiceLimiter.connect(this.master);
     this.musicDuck = this.context.createGain();
     this.musicLimiter.connect(this.musicDuck).connect(this.musicBus);
 
@@ -376,7 +380,7 @@ class AudioManager {
     source.buffer = buffer;
     const gain = this.context.createGain();
     gain.gain.value = volume;
-    source.connect(gain).connect(this.master);
+    source.connect(gain).connect(volume > 1 ? this.voiceLimiter : this.master);
     if (!overMusic) {
       this.voices++;
       this.musicDuck.gain.setTargetAtTime(DUCKED_MUSIC, this.context.currentTime, 0.08);

@@ -234,6 +234,12 @@
   "duration": 0.65
  },
  {
+  "name": "belier_frappe",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/belier_frappe.wav",
+  "duration": 0.75
+ },
+ {
   "name": "bouclier_blocage_sourd",
   "pack": "ElevenLabs",
   "file": "ElevenLabs/bouclier_blocage_sourd.mp3",
@@ -250,6 +256,12 @@
   "pack": "ElevenLabs",
   "file": "ElevenLabs/cor_de_guerre.mp3",
   "duration": 10.03
+ },
+ {
+  "name": "faille_dechirure",
+  "pack": "ElevenLabs",
+  "file": "ElevenLabs/faille_dechirure.wav",
+  "duration": 1.5
  },
  {
   "name": "fanfare_aube",

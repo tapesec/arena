@@ -207,8 +207,8 @@ void main() {
   gl_FragColor = vec4(tone, alpha);
 }`;
 
-// Path of each class's bolt (see pathPoint): 0 a soaring arc, 1 spiral, 2 wave.
-const STYLES: Record<string, number> = { pretre: 0, arcaniste: 1, barde: 2 };
+// Path of each class's bolt (see pathPoint): 0 a soaring arc, 1 spiral, 2 wave, 3 dead straight.
+const STYLES: Record<string, number> = { pretre: 0, arcaniste: 1, barde: 2, tireur: 3, ambre: 3, necromancien: 2 };
 const styleOf = (palette: string) => STYLES[palette.split(CAMP_MARK)[0]] ?? 0;
 // Spiral: its radius and the length of one turn (m); wave: its width and length (m).
 const SPIRAL_RADIUS = 0.3;
@@ -335,7 +335,13 @@ const JAG_REDRAW = 22;
 
 interface Bolt {
   classId: string;
+  by: string;
+  // Stopped there before it has left the hand on this screen (its messages came together).
+  stopAt?: Vector3;
   age: number;
+  // When it leaves (s), and how fast it goes (m/s; undefined: as a basic bolt).
+  release: number;
+  speed?: number;
   hand: () => Vector3 | null;
   // Thrown back: it leaves a point at once, no flame there.
   bare: boolean;
@@ -355,7 +361,6 @@ interface Bolt {
   flight: number;
   // Age when it reached the target (null: not yet).
   arrivedAt: number | null;
-  onArrive?: () => void;
 }
 
 interface Tongues {
@@ -412,13 +417,16 @@ export class BoltFx {
   ) {}
 
   // A caster of classId throws a bolt at target: hand gives where its throwing hand is (null: the target's chest,
-  // which callers avoid by falling back to the caster's). onArrive is called when the bolt reaches the target.
-  // bare: it leaves at once, without the flame that grows in the hand (a bolt thrown back).
-  shoot(classId: string, hand: () => Vector3 | null, target: TransformNode, onArrive?: () => void, bare = false) {
+  // which callers avoid by falling back to the caster's).
+  // bare: it leaves at once, without the flame that grows in the hand (a bolt thrown back). by: who throws it, for stop.
+  shoot(classId: string, hand: () => Vector3 | null, target: TransformNode, bare = false, by = "", release = AUTO_SHOT_RELEASE, speed?: number) {
     if (!this.colors[classId]) return;
     this.bolts.push({
       classId,
-      age: bare ? AUTO_SHOT_RELEASE : 0,
+      by,
+      release,
+      speed,
+      age: bare ? release : 0,
       hand,
       bare,
       target,
@@ -435,8 +443,26 @@ export class BoltFx {
       distance: 0,
       flight: 0,
       arrivedAt: null,
-      onArrive,
     });
+  }
+
+  // The first bolt in the air from this caster to this target bursts here: something stopped it on its way.
+  stop(by: string, target: TransformNode, at: Vector3) {
+    const bolt = this.bolts.find((b) => b.by === by && b.target === target && b.arrivedAt === null && !b.stopAt);
+    if (!bolt) return;
+    if (!bolt.head) {
+      bolt.stopAt = at.clone();
+      return;
+    }
+    this.stopBolt(bolt, at);
+  }
+
+  private stopBolt(bolt: Bolt, at: Vector3) {
+    bolt.to.copyFrom(at);
+    this.measure(bolt);
+    bolt.arrivedAt = bolt.age;
+    this.giveHead(bolt);
+    this.impact(bolt.classId, at, bolt.direction);
   }
 
   update(dt: number) {
@@ -467,8 +493,8 @@ export class BoltFx {
 
   // A streak of light from `from` to `to`: its head runs there in `run` seconds, the tail behind it, then it fades
   // (the ribbon of a bolt, straight, `width` wide).
-  streak(palette: string, from: Vector3, to: Vector3, run: number, given: StreakOptions = {}) {
-    if (!this.colors[palette]) return;
+  streak(palette: string, from: Vector3, to: Vector3, run: number, given: StreakOptions = {}): Streak | undefined {
+    if (!this.colors[palette]) return undefined;
     const ribbon = this.take("ribbon", palette);
     ribbon.setEnabled(true);
     const options: Required<StreakOptions> = { width: RIBBON_WIDTH, tail: 0.55, hold: 0, fade: FADE, jag: 0, arc: 0, light: true, ease: 0, follow: null, wave: null, ...given };
@@ -490,6 +516,15 @@ export class BoltFx {
     this.measureStreak(streak);
     this.streaks.push(streak);
     this.updateStreak(streak, 0);
+    return streak;
+  }
+
+  // Its head stops here, now: the tail catches up.
+  endStreak(streak: Streak | undefined, at: Vector3) {
+    if (!streak) return;
+    streak.age = Math.max(streak.age, streak.run);
+    streak.to.copyFrom(at);
+    this.measureStreak(streak);
   }
 
   // A flame or a halo for another effect to place and size itself (shown, at the origin); given back by givePiece.
@@ -584,14 +619,14 @@ export class BoltFx {
 
     // The flame in the hand, tip upwards, and its halo.
     let size: number;
-    if (bolt.age < AUTO_SHOT_RELEASE) {
-      const share = bolt.age / AUTO_SHOT_RELEASE;
+    if (bolt.age < bolt.release) {
+      const share = bolt.age / bolt.release;
       const grow = Math.min(1, share / CHARGE_PEAK);
       // Grows, then draws in for the throw.
       size = share < CHARGE_PEAK ? grow * grow * (3 - 2 * grow) : 1 - (1 - HAND_KEPT) * ((share - CHARGE_PEAK) / (1 - CHARGE_PEAK));
     } else {
       // Throbs, from the size it was drawn to (no pop at the release).
-      size = HAND_KEPT * (1 + 0.18 * Math.sin((bolt.age - AUTO_SHOT_RELEASE) * 26));
+      size = HAND_KEPT * (1 + 0.18 * Math.sin((bolt.age - bolt.release) * 26));
       if (bolt.arrivedAt !== null) size *= Math.max(0, 1 - (bolt.age - bolt.arrivedAt) / FADE);
     }
     const shown = !!hand && size > 0 && !bolt.bare;
@@ -605,12 +640,12 @@ export class BoltFx {
       bolt.handHalo.position.copyFrom(hand);
       bolt.handHalo.scaling.setAll(HAND_HALO * size * this.glow);
     }
-    if (bolt.age < AUTO_SHOT_RELEASE) return;
+    if (bolt.age < bolt.release) return;
 
     if (!bolt.ribbon) {
       // Release (once): tongues out of the hand, and the head leaves with its ribbon.
       bolt.from.copyFrom(hand ?? bolt.to);
-      bolt.flight = autoShotFlight(Vector3.Distance(bolt.from, bolt.to));
+      bolt.flight = autoShotFlight(Vector3.Distance(bolt.from, bolt.to), bolt.speed);
       this.measure(bolt);
       if (bolt.distance > 0.01) this.launch(bolt.classId, bolt.from, bolt.direction);
       bolt.head = this.take("head", bolt.classId);
@@ -619,12 +654,13 @@ export class BoltFx {
       bolt.head.setEnabled(true);
       bolt.headHalo.setEnabled(true);
       bolt.ribbon.setEnabled(true);
+      if (bolt.stopAt) this.stopBolt(bolt, bolt.stopAt);
     }
     this.measure(bolt);
 
     // How far along the head is, and the end of the ribbon: back to the hand at most TRAIL_MAX behind; after the
     // impact it draws into the target.
-    const flying = bolt.age - AUTO_SHOT_RELEASE;
+    const flying = bolt.age - bolt.release;
     const ahead = bolt.arrivedAt === null ? flightProgress(flying / bolt.flight) : 1;
     let behind = Math.max(0, ahead - TRAIL_MAX / Math.max(bolt.distance, 0.01));
     if (bolt.arrivedAt !== null) behind += (1 - behind) * Math.min(1, (bolt.age - bolt.arrivedAt) / FADE);
@@ -649,13 +685,16 @@ export class BoltFx {
 
     if (bolt.arrivedAt === null && ahead >= 1) {
       bolt.arrivedAt = bolt.age;
-      for (const mesh of [bolt.head, bolt.headHalo]) if (mesh) this.give(mesh);
-      bolt.head = null;
-      bolt.headHalo = null;
+      this.giveHead(bolt);
       this.impact(bolt.classId, bolt.to.subtract(bolt.direction.scale(Math.min(IMPACT_FRONT, bolt.distance))), bolt.direction);
-      bolt.onArrive?.();
     }
     if (bolt.arrivedAt !== null && bolt.age - bolt.arrivedAt >= FADE) this.remove(bolt);
+  }
+
+  private giveHead(bolt: Bolt) {
+    for (const mesh of [bolt.head, bolt.headHalo]) if (mesh) this.give(mesh);
+    bolt.head = null;
+    bolt.headHalo = null;
   }
 
   // The frame of the flight from the hand to the target, as they are now.
@@ -685,7 +724,7 @@ export class BoltFx {
       const angle = (along / SPIRAL_STEP) * Math.PI * 2;
       bolt.side.scaleAndAddToRef(Math.cos(angle) * SPIRAL_RADIUS * envelope, out);
       bolt.lift.scaleAndAddToRef(Math.sin(angle) * SPIRAL_RADIUS * envelope, out);
-    } else {
+    } else if (style === 2) {
       bolt.side.scaleAndAddToRef(Math.sin((along / WAVE_STEP) * Math.PI * 2) * WAVE_WIDTH * envelope, out);
     }
   }

@@ -1,6 +1,6 @@
 // The two announcers of the arena, Cora and Tyler: they welcome the crowd, call the deaths (heard by everyone) and say the
 // word of an ability used at the right moment (heard by whoever succeeded). What they say and when: commentary.ts.
-import { getAbility, SKIRMISH, type KillEvent } from "@arena/shared";
+import { SKIRMISH, type CombatEvent, type KillEvent } from "@arena/shared";
 import { assetUrl } from "../assets";
 import { audio } from "../audio/AudioManager";
 import { CHARACTER_NAMES } from "../characters";
@@ -9,6 +9,8 @@ import { Commentary, type Word } from "./commentary";
 import { afterLoadingScreen } from "./loadGate";
 
 const VOLUME = 1;
+// The word of one's own good timing comes in the thick of the fight, with the sounds of the ability itself: louder.
+const WORD_VOLUME = 1.2;
 // The echo at the end of every recording (s): someone else may speak over it.
 const ECHO = 0.9;
 // A line whose file takes longer than this to come (s) is not said.
@@ -20,8 +22,8 @@ const DOWNLOADS = 4;
 
 const clock = () => performance.now() / 1000;
 
-// The word for an ability used at the right moment (no `timely` field: the dodge of the Bat Swarm).
-export const wordFor = (abilityId: string): Word => getAbility(abilityId)?.timely?.against ?? "dodge";
+// The word for an ability used at the right moment: what it broke, else a dodge (the Bat Swarm).
+export const wordFor = ({ detail }: Pick<CombatEvent, "detail">): Word => (detail === "cast" || detail === "charge" ? detail : "dodge");
 
 // Files already downloaded, still encoded (decoded when they are said: a few milliseconds, instead of tens of megabytes
 // for a whole match). Kept from match to match.
@@ -43,7 +45,7 @@ function load(file: string): Promise<ArrayBuffer | null> {
 }
 
 export class Announcer {
-  private readonly commentary = new Commentary((file) => this.play(file));
+  private readonly commentary = new Commentary((file, word) => this.play(file, word ? WORD_VOLUME : VOLUME));
   private playing: { stop(): void } | null = null;
   private prepared = "";
   private disposed = false;
@@ -85,8 +87,9 @@ export class Announcer {
     if (elapsed <= Math.min(WELCOME_LATE, SKIRMISH.gateDelay)) this.commentary.welcome(clock());
   }
 
-  wellTimed(abilityId: string) {
-    this.commentary.word(wordFor(abilityId), clock());
+  // Gives whether the word is said (the floor may be taken).
+  wellTimed(word: Word): boolean {
+    return this.commentary.word(word, clock());
   }
 
   kill(event: KillEvent) {
@@ -109,14 +112,14 @@ export class Announcer {
     this.commentary.update(clock());
   }
 
-  private async play(file: string): Promise<number | null> {
+  private async play(file: string, volume: number): Promise<number | null> {
     const asked = clock();
     const data = await load(file);
     if (!data) return null;
     // (A copy: decoding takes the bytes away.)
     const buffer = await audio.output.context.decodeAudioData(data.slice(0)).catch(() => null);
     if (!buffer || this.disposed || this.hushed || clock() - asked > LATE) return null;
-    this.playing = audio.playVoice(buffer, VOLUME);
+    this.playing = audio.playVoice(buffer, volume);
     return this.playing && clock() - asked + buffer.duration - ECHO;
   }
 

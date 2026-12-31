@@ -45,6 +45,9 @@ void main() {
 const UNIFORMS = ["worldViewProjection", "color", "edge", "time", "alpha", "progress", "light", "life", "wave", "pulse", "reach"];
 const FLOATS = ["alpha", "progress", "light", "life", "wave", "pulse", "reach"];
 
+// Kinds painted over what is under them instead of added to it (an ink with dark edges reads on bright sand).
+export const SOLID_MARKS = new Set<string>();
+
 export interface FxMark {
   kind: string;
   mesh: Mesh;
@@ -66,7 +69,7 @@ export class FxMarks {
       let base = this.bases.get(kind);
       if (!base) {
         base = new ShaderMaterial(`fx-${kind}`, this.scene, { vertex: "fxMark", fragment: kind }, { attributes: ["position", "uv"], uniforms: UNIFORMS, needAlphaBlending: true });
-        base.alphaMode = Constants.ALPHA_ADD;
+        base.alphaMode = SOLID_MARKS.has(kind) ? Constants.ALPHA_COMBINE : Constants.ALPHA_ADD;
         base.disableDepthWrite = true;
         base.backFaceCulling = false;
         base.zOffset = -2;

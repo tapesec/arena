@@ -80,6 +80,11 @@ export class MapGeometry {
     }
   }
 
+  // On the map, this far from its edge.
+  inside({ x, z }: Point, margin: number): boolean {
+    return Math.abs(x) <= this.half - margin && Math.abs(z) <= this.half - margin;
+  }
+
   // Relief seul (m).
   height(x: number, z: number): number {
     return mapHeight(this.grids, x, z);

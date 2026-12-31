@@ -352,12 +352,14 @@ test("a match under way: who comes takes the place of a bot when the next round 
   const { match, lobby, party, enter, endRound, team } = runningMatch();
   const late = lobby.join(2);
   lobby.room.messages.selectClass(late, { classId: "arcaniste" });
+  const bar = ["frostbolt", "iceWall", "firebolt", "frostNova"];
+  lobby.room.messages.bars(late, { bars: { "arcaniste-1": bar } });
   const camp = lobby.state.players.get(late.sessionId).team;
   assert.equal(camp, 1);
   const entrant = await enter(late, 2);
   const id = entrant.sessionId;
   assert.equal(match.state.players.has(id), false);
-  assert.deepEqual({ ...match.state.entrants.get(id).toJSON() }, { name: "P2", team: 1, classId: "arcaniste" });
+  assert.deepEqual({ ...match.state.entrants.get(id).toJSON() }, { name: "P2", team: 1, classId: "arcaniste", bar: bar.join() });
   assert.equal(party.members.size, 2);
   match.room.messages.loadProgress(entrant, { progress: 100 });
   // Commands sent meanwhile do nothing.
@@ -369,6 +371,7 @@ test("a match under way: who comes takes the place of a bot when the next round 
   const player = match.state.players.get(id);
   assert.equal(match.state.entrants.size, 0);
   assert.deepEqual([player.name, player.team, player.classId, player.isBot], ["P2", 1, "arcaniste", false]);
+  assert.deepEqual(match.room.combat.players.get(id).classDef.abilities, bar);
   assert.ok(player.hp > 0 && player.hp === player.maxHp);
   assert.deepEqual([team(0).length, team(1).length], [3, 3]);
   assert.equal(match.room.combat.players.size, 6);

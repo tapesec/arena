@@ -1868,8 +1868,8 @@ export class MapStage {
   }
 
   // An ability used at the right moment: a short "whoa!".
-  crowdGasp() {
-    this.ambienceAudio?.gasp();
+  crowdGasp(afterWord: boolean) {
+    this.ambienceAudio?.gasp(afterWord);
   }
 
   // Ce que le personnage entend : le brasero le plus proche et son côté vu de la caméra.

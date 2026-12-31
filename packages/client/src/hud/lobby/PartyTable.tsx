@@ -2,14 +2,14 @@
 // between them. One's allies show their class; the other camp only says who is there. To change camp, one clicks the
 // other side: a free place is taken at once, a player is asked to trade places.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { SKIRMISH_TEAM_SIZE } from "@arena/shared";
+import { SKIRMISH_TEAM_SIZE, isSkirmishClass, skirmishClass } from "@arena/shared";
 import { audio } from "../../audio/AudioManager";
 import { UI_SOUNDS } from "../../game/commonSounds";
-import { characterName, t, type TextKey } from "../../i18n";
+import { abilityName, characterName, t, type TextKey } from "../../i18n";
 import { partyLink } from "../../party";
 import { useHudStore, type PartyFrame, type PartyMemberFrame, type TeammateFrame } from "../../store";
 import { IS_TOUCH } from "../../touch";
-import { Plate, type Box } from "./Plate";
+import { MiniBar, Plate, type Box } from "./Plate";
 
 const CAMPS = ["skirmish.dawn", "skirmish.dusk"] as const;
 const COPIED_MS = 2500;
@@ -25,6 +25,12 @@ const CROSS = "M6 6l12 12M18 6L6 18";
 const PLUS = "M12 4v16M4 12h16";
 const CROWN = "M3 18.5h18v2.5H3zM3 7l5 4 4-7 4 7 5-4-2 9.5H5z";
 const TRADE = "M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4";
+
+const Sign = ({ path, filled, label }: { path: string; filled?: boolean; label: string }) => (
+  <span className={filled ? "lb-roster-sign lb-roster-host" : "lb-roster-sign lb-roster-ready"} role="img" aria-label={label} title={label}>
+    <Icon path={path} filled={filled} />
+  </span>
+);
 
 // Where a member is, or how far in the lobby.
 function State({ member: m }: { member: PartyMemberFrame }) {
@@ -90,16 +96,30 @@ export function PartyTable({ party, camp, teammates, onMove }: { party: PartyFra
   };
 
   const ally = (m: PartyMemberFrame) => {
-    const classId = m.place === "lobby" && teammates.find((mate) => mate.id === m.session)?.classId;
-    // (On a phone, the cross takes the room of the state, unless it says more than "choosing".)
-    const short = IS_TOUCH && party.hosting && !m.isSelf && m.place === "lobby" && !m.ready;
+    const mate = m.place === "lobby" ? teammates.find((one) => one.id === m.session) : undefined;
+    // Their character and the abilities they chose; their state is then a sign after their name.
+    if (mate?.classId && isSkirmishClass(mate.classId, camp)) {
+      const bar = skirmishClass(mate.classId, camp, mate.bar).abilities;
+      return withKick(
+        m,
+        <div key={m.id} className="lb-roster-row">
+          <b className={m.isSelf ? "lb-roster-self" : ""}>
+            {m.name}
+            {m.leader ? <Sign path={CROWN} filled label={t("party.leader")} /> : m.ready && <Sign path={CHECK} label={t("skirmish.mateReady")} />}
+          </b>
+          <span className="lb-roster-bar">
+            {characterName(mate.classId, camp)}
+            <MiniBar bar={bar} label={bar.map(abilityName).join(", ")} />
+          </span>
+        </div>,
+      );
+    }
     return withKick(
       m,
       <div key={m.id} className="lb-roster-row">
         <b className={m.isSelf ? "lb-roster-self" : ""}>{m.name}</b>
         <span>
-          {classId && (short ? characterName(classId, camp) : `${characterName(classId, camp)}, `)}
-          {!(classId && short) && <State member={m} />}
+          <State member={m} />
         </span>
       </div>,
     );

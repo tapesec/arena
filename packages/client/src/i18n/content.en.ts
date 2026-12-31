@@ -1,4 +1,4 @@
-import { NEAR_SIGHT_FACTOR, type ClassId, type EffectKind } from "@arena/shared";
+import { NEAR_SIGHT_FACTOR, TOAD, type ClassId, type EffectKind } from "@arena/shared";
 
 // Noms et descriptions du contenu du jeu en anglais. En français, ils viennent directement de @arena/shared
 // (la référence du GDD et du tableur) : voir content.ts.
@@ -9,16 +9,24 @@ export const CLASSES_EN: Record<ClassId, { name: string; role: string; summary: 
   pretre: { name: "Priest", role: "Healer", summary: "Keeps the group alive, brings the dead back and strengthens allies." },
   barde: { name: "Bard", role: "Crowd control", summary: "Neutralizes the enemy group and controls the pace of the fight." },
   lame: { name: "Blade", role: "Melee damage", summary: "Hunts down and kills fragile targets, casters first." },
+  tireur: { name: "Marksman", role: "Ranged damage", summary: "Shoots without ever stopping, and chooses where the shots come from." },
+  batisseur: { name: "Builder", role: "Ground control", summary: "Raises pillars to cut the way and the sight, then brings them down on the enemy." },
+  necromancien: { name: "Necromancer", role: "Damage over time", summary: "Closes the ways out with the dead, then lets what is left rot." },
 };
 
 export const EFFECTS_EN: Record<EffectKind, string> = {
   mez: "Mez",
   stun: "Stun",
   root: "Root",
+  toad: "Metamorphosis",
   snare: "Snare",
   immuneMez: "Mez immunity",
   immuneStun: "Stun immunity",
   immuneRoot: "Root immunity",
+  immuneDisarm: "Disarm immunity",
+  immuneEntranced: "Entrancement immunity",
+  immunePacified: "Dazzle immunity",
+  immuneFeared: "Dread immunity",
   evasion: "Evasion",
   rage: "Rage",
   concentration: "Concentration",
@@ -40,10 +48,11 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   meleeImmune: "Protected (Rampart)",
   spellReflect: "Spell Reflect",
   disarmed: "Disarmed",
+  entranced: "Entranced",
   quickened: "Fervour",
   divineShield: "Divine Shield",
   blinded: "Blinded",
-  pacified: "Pacified",
+  pacified: "Dazzled",
   nearSight: "Nearsighted",
   burning: "Burning",
   arcanePower: "Arcane Power",
@@ -53,10 +62,15 @@ export const EFFECTS_EN: Record<EffectKind, string> = {
   batSwarm: "Bat Swarm",
   bloodMoon: "Blood Moon",
   glint: "Glint",
+  contract: "Contract",
   parasol: "Parasol",
   sprint: "Sprint",
   poisoned: "Poison",
   gangrene: "Gangrene",
+  openWound: "Open Wound",
+  weaponAway: "Pickaxe thrown",
+  blighted: "Blight",
+  feared: "Frightened",
   armorBroken: "Armor Broken",
 };
 
@@ -104,7 +118,17 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   // Guardian catalogue drafted on 2026-12-16 (not playable yet).
   batteringRam: {
     name: "Battering Ram",
-    description: "50 damage, throws the target into the air 8 m back and interrupts its cast. Against a wall or a pillar: stun 1.5 s.",
+    description: "50 damage, throws the target into the air 13 m back and interrupts its cast. Against a wall, a pillar or an Ice Wall: stun 3 s.",
+  },
+  rift: {
+    name: "Rift",
+    description:
+      "The Guardian's weapon splits the ground straight ahead, where you aim: a 12 m crack for 8 s. Nobody walks or charges over it, allies included; leaps, throws and teleports cross it. It does not block sight. Anyone standing on it is pushed aside.",
+  },
+  idol: {
+    name: "Outrageous Idol",
+    description:
+      "Plants an idol in front of you for 4 s. Enemies within 6 m who see it at that moment lose control and strike it with their basic attack. It breaks after 2 hits per enemy caught, which frees them. Their cast is interrupted.",
   },
   chainPull: { name: "Chain", description: "Throws a grappling hook at an enemy between 6 and 20 m away and hauls them to the Guardian in jerks." },
   protectiveLeap: {
@@ -119,7 +143,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   riposte: {
     name: "Riposte",
     description:
-      "After a shield block: 120 damage and disarms the target. Its weapons fly 3 m behind it: no weapon hit, no melee style until it walks onto them, or for 5 s. Melee style: fires at once.",
+      "After a shield block: 120 damage and disarms the target. Its weapons fly 3 m behind it: no weapon hit, no melee style until it walks onto them, or for 4 s. Melee style: fires at once.",
   },
   weaponThrow: {
     name: "Weapon Throw",
@@ -133,7 +157,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     description: "Explosion around you, no target needed: 450 damage at the center, down to 100 at the edge, to enemies within 7 m.",
   },
   concentration: { name: "Concentration", description: "Your next spell can't be interrupted." },
-  frostbolt: { name: "Frost Bolt", description: "Frost projectile: 150 damage, and slows the target by 40% for 4 s." },
+  frostbolt: { name: "Frost Bolt", description: "Frost projectile: 150 damage when it lands, and slows the target by 40% for 4 s." },
   nearSight: { name: "Nearsight", description: `For 15 s, the target's spell range is reduced by ${Math.round((1 - NEAR_SIGHT_FACTOR) * 100)}%.` },
   burn: {
     name: "Burn",
@@ -147,16 +171,41 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   freeze: { name: "Freeze", description: "Roots the target for 10 s: it starts moving again slowly, then at full speed. Damage frees it." },
   iceWall: {
     name: "Ice Wall",
-    description: "Instant: raises a wall of ice 10 m long across your aim, where you point (up to 10 m away), for 10 s. Nobody walks through it; a teleport, a leap, a swarm of bats or being thrown carries over it. Raised in front of a Charge under way, it also slows the charger for 2 s.",
+    description: "Instant: raises a wall of ice 10 m long across your aim, where you point (up to 10 m away), for 10 s. Nobody walks through it; a teleport, a leap, a swarm of bats or being thrown (except by a Battering Ram) carries over it. Raised in front of a Charge under way, it also slows the charger for 2 s.",
   },
   fireElementals: {
     name: "Fire Elementals",
     description: "Summons 3 fire elementals that rush the target and follow it, throwing small fireballs from up to 5 m (30 damage each). They last 10 s, and vanish if the target dies; any blow kills one.",
   },
+  glassBead: { name: "Glass Bead", description: "A volley of three beads: 40 damage each, from up to 25 m, even on the run. Each of your mirrors within 12 m of the target, and that sees it, shoots too: 60 more damage." },
+  standingMirror: { name: "Mirror", description: "Stands a mirror where you aim, up to 12 m away, for 14 s. Two at once; one hit is enough to break it. Two charges, each back in 7 s." },
+  passage: { name: "Passage", description: "You trade places with one of your mirrors: the one you aim at, or the farthest. Not while rooted, nor without a mirror." },
+  highNoon: { name: "High Noon", description: "Your mirrors burst: 150 damage to enemies within 4 m of each one, and a 40% slow for 3 s. The damage of two mirrors adds up, not the slow." },
+  buckshot: { name: "Buckshot", description: "200 damage within 5 m, then less and less: 90 at 15 m. Instant, even on the run." },
+  contract: { name: "Contract", description: "Marks a prey for 6 s, up to 20 m away. At the end, it takes 20% of the damage your team dealt to it, all at once. One prey at a time: marking another makes the first one pay right away." },
+  grapple: { name: "Grapple", description: "Pulls you to an enemy or an ally, up to 15 m away. Cooldown down to 5 s on the prey of your Contract." },
+  smokeBomb: { name: "Smoke Bomb", description: "A 5 m cloud around you for 4 s: nobody aims at an enemy through it, on either team, except at arm's length. Whatever targets an ally goes through. You always see the prey of your Contract." },
+  pillar: { name: "Pillar", description: "Raises a pillar 2 m wide where you aim, up to 15 m away, then choose which way it will fall. It cuts the way and the sight for 2 s, then comes down over 6 m: 1 s of shadow on the ground, 100 damage and a 3 s stun. It lies there for 5 s. Two at once. If it hides the target of an enemy who is casting, or stops a Charge, that pillar does not count: you can have three." },
+  tunnel: { name: "Tunnel", description: "Digs under your feet for 1 s, then comes out where you aim, up to 15 m away, even behind a wall. Blows do not slow you down; a control stops you. Impossible while rooted." },
+  thrownPickaxe: { name: "Thrown Pickaxe", description: "120 damage and a 40% slow for 3 s, from up to 15 m. You no longer strike until the pickaxe is back." },
+  dynamite: { name: "Dynamite", description: "Lays a stick of dynamite where you aim, up to 8 m away; it holds for 15 s. Press again to blow it: 250 damage within 4 m, and the pillars nearby fall away from it. The cooldown starts with the blast." },
+  net: { name: "Net", description: "Two skeletons rise where you aim, up to 10 m away, an 8 m net stretched between them, then walk straight on for 4 s: it pushes the enemies ahead of it. It narrows to get past an obstacle, and falls if more than half of it is stopped. The skeletons cannot be hit; walk round the net, or go over it. Raised during a Charge that it stops, it also slows the charger by 40% for 2 s." },
+  golem: { name: "Golem", description: "Raises a golem with 450 health that rushes at the target, stands in the way of enemies and strikes: 30 damage and a brief slow. One at a time, until it dies. Press again to send it after another target. The cooldown starts when it dies." },
+  blight: { name: "Blight", description: "320 damage over 8 s, from up to 25 m. Cast again on the same target, it starts over." },
+  dread: { name: "Dread", description: "The target flees for 3 s and cannot act; damage does not stop it. If Dread cuts a cast, its cooldown drops to 10 s." },
+  golemBlow: { name: "Golem's Blow", description: "The golem's attack: 30 damage and a 40% slow for 1.5 s, at arm's length." },
   elementalBolt: { name: "Elemental Fireball", description: "Small fireball of a fire elemental: 30 damage." },
   bubble: {
     name: "Bubble",
-    description: "On yourself: fully absorbs the next melee hit, effects included, then fades. Doesn't protect against spells.",
+    description: "Instant, on yourself: absorbs 350 damage, from blows and spells, for 5 s at most. A hit it absorbs whole doesn't set your cast back.",
+  },
+  mirrorImage: {
+    name: "Mirror Image",
+    description: "Leaves an image of yourself where you stand for 5 s. Press again to go back to it at once, unless rooted, disabled or silenced; it cuts your cast in progress. Any enemy hit destroys the image.",
+  },
+  toad: {
+    name: "Metamorphosis",
+    description: `Turns an enemy into a grumpy critter for 6 s (a toad for Cirra, a ball of shadow for Vesper): it wanders about, unable to act, and regains ${Math.round(TOAD.regen * 100)}% of its health per second. Any damage frees it. Used again on the same target, it lasts less.`,
   },
 
   // --- Prêtre ---
@@ -172,16 +221,16 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   resurrect: { name: "Resurrection", description: "Raises a dead ally at 50% health, without any buffs." },
   renew: {
     name: "Renew",
-    description: "Restores 500 health to an ally over 10 s, one tick per second. Recasting restarts it; Renews from several Priests stack.",
+    description: "Instant: restores 400 health to an ally over 6 s. Recasting restarts it; Renews from several Priests stack.",
   },
   smite: { name: "Smite", description: "Three bolts of lightning strike the target: 120 damage each. The next spell cast within 5 s is instant." },
-  divineShield: { name: "Divine Shield", description: "Places a shield on an ally that absorbs 500 damage, for 10 s at most." },
+  divineShield: { name: "Divine Shield", description: "Places a shield on an ally that absorbs 350 damage, for 6 s at most." },
   lightPillar: {
     name: "Pillar of Light",
     description: "Marks the ground under an enemy: after 1.2 s, a pillar of light bursts there over 4 m. 250 damage, and the enemies caught are thrown into the air.",
   },
   holyShockwave: { name: "Holy Shockwave", description: "Pushes every enemy within 5 m of the Priest 12 m back and interrupts their casts. If one of them was casting, your next spell with a cast time within 5 s is instant." },
-  faithCall: { name: "Call of Faith", description: "Hauls an ally to the Priest in an arc: they land 2 m from the Priest." },
+  faithCall: { name: "Call of Faith", description: "Instant: hauls an ally to the Priest in an arc: they land 2 m from the Priest." },
   lightStep: {
     name: "Step of Light",
     description: "Teleports the Priest 8 m the way they are moving. A halo stays behind for 3 s: 50 health per second to allies within 5 m.",
@@ -246,6 +295,22 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
     description: "For 1.5 s you scatter into bats: untouchable, faster, freed from slows and roots. You fly over ice walls. Each enemy you pass through bleeds, and so does each enemy whose projectile, spell or Charge you dodge this way.",
   },
   bloodMoon: { name: "Blood Moon", description: "For 4 s, all your damage heals you for half of it, bleeds included, and you run 20% faster." },
+  stalk: {
+    name: "Stalk",
+    description: "You come out at once behind an enemy bleeding from your blows, up to 15 m away. Its bleeds stay. Not while rooted.",
+  },
+  bloodPact: {
+    name: "Blood Pact",
+    description: "You lose 100 health (it never kills you) and open a bleed on an enemy up to 15 m away: 150 damage over 6 s.",
+  },
+  openWound: {
+    name: "Open Wound",
+    description: "100 damage, and the target receives 50% less healing for 5 s. Melee technique: strikes at once.",
+  },
+  bloodCall: {
+    name: "Call of Blood",
+    description: "Hauls to you an enemy bleeding from your blows, up to 15 m away, and interrupts its cast. Its bleeds stay.",
+  },
   thrust: {
     name: "Thrust",
     description:
@@ -254,7 +319,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   parasol: {
     name: "Parasol",
     description:
-      "For 1.5 s your two umbrellas, one in front and one at your back, stop blows and spells, and send their damage back; each one gives you a Glint. Your sides stay open, and acting closes them.",
+      "For 1.5 s your two umbrellas, one in front and one at your back, stop blows and spells, and send back their damage, or a Metamorphosis; each one gives you a Glint. Your sides stay open, and acting closes them.",
   },
   sunstroke: {
     name: "Sunstroke",
@@ -264,6 +329,24 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   soar: {
     name: "Soar",
     description: "Hanging from your umbrella, you leap to an enemy or an ally, up to 12 m away. Where you land, enemies within 4 m are slowed by 40% for 2.5 s.",
+  },
+  thrownParasol: {
+    name: "Thrown Parasol",
+    description:
+      "Your umbrella flies straight ahead for 12 m, then comes back to you: 100 damage each way. You gain a Glint for each enemy caught casting, or just after it has struck or cast.",
+  },
+  backlight: {
+    name: "Backlight",
+    description: "A flash dazzles an enemy up to 10 m away: for 2 s it can neither strike nor cast, but it can move. Interrupts its cast or its Charge.",
+  },
+  plantedParasol: {
+    name: "Planted Parasol",
+    description:
+      "Plants an umbrella before you for 4 s: it stops the enemy projectiles that enter a circle of 4 m around it. An enemy who has come inside can shoot there, and spells that do not fly go through.",
+  },
+  daybreak: {
+    name: "Daybreak",
+    description: "Spends all your Glints: 100 health back for each.",
   },
   sprint: { name: "Sprint", description: "Doubles run speed for 10 s (doesn't stack with Song of Speed)." },
   poisonBlade: {

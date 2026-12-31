@@ -163,6 +163,130 @@
         "brightness": 1.5,
         "armSpread": 14
       }
+    ],
+    "tireur": [
+      {
+        "model": "custom:Aube_Tireur",
+        "parts": [],
+        "hair": [],
+        "weapons": [
+          {
+            "item": "TwilightRift/Fronde_Verre",
+            "slot": "right"
+          }
+        ],
+        "accessories": [
+          "TwilightRift/Voiles_Dos",
+          "TwilightRift/Fioles_Ambre"
+        ],
+        "brightness": 1.15,
+        "armSpread": 12
+      },
+      {
+        "model": "custom:Ombre_Tireur",
+        "parts": [],
+        "hair": [],
+        "weapons": [
+          {
+            "item": "TwilightRift/Tromblon_Lune",
+            "slot": "right"
+          },
+          {
+            "item": "TwilightRift/Arbalete_Lune",
+            "slot": "left"
+          }
+        ],
+        "accessories": [],
+        "brightness": 1.5,
+        "armSpread": 12
+      }
+    ],
+    "batisseur": [
+      {
+        "model": "custom:Aube_Batisseur",
+        "parts": [],
+        "hair": [],
+        "weapons": [
+          {
+            "item": "TwilightRift/Pioche",
+            "slot": "right"
+          }
+        ],
+        "accessories": [
+          "TwilightRift/Voiles_Mineur",
+          "TwilightRift/Cigare"
+        ],
+        "brightness": 1.1,
+        "armSpread": 10
+      },
+      null
+    ],
+    "necromancien": [
+      null,
+      {
+        "model": "custom:Ombre_Necromancien",
+        "parts": [],
+        "hair": [],
+        "weapons": [
+          {
+            "item": "TwilightRift/Baguette_Os",
+            "slot": "right"
+          },
+          {
+            "item": "TwilightRift/Grimoire",
+            "slot": "left"
+          }
+        ],
+        "accessories": [],
+        "brightness": 1.5,
+        "armSpread": 20
+      }
+    ],
+    "golem": [
+      null,
+      {
+        "model": "custom:Ombre_Golem",
+        "parts": [],
+        "hair": [],
+        "weapons": [],
+        "accessories": [],
+        "brightness": 1.15,
+        "armSpread": 0
+      }
+    ],
+    "retiaire": [
+      null,
+      {
+        "model": "custom:Ombre_Retiaire",
+        "parts": [],
+        "hair": [],
+        "weapons": [
+          {
+            "item": "TwilightRift/Trident",
+            "slot": "right"
+          }
+        ],
+        "accessories": [],
+        "brightness": 1.15,
+        "armSpread": 8
+      }
+    ],
+    "mirmillon": [
+      null,
+      {
+        "model": "custom:Ombre_Mirmillon",
+        "parts": [],
+        "hair": [],
+        "weapons": [
+          {
+            "item": "TwilightRift/Scutum",
+            "slot": "left"
+          }
+        ],
+        "accessories": [],
+        "brightness": 1.15,
+        "armSpread": 10
+      }
     ]
   },
   "mounts": {
@@ -1084,6 +1208,142 @@
           0,
           1.5708,
           1.5708
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Aube_Tireur": {
+      "TwilightRift/Voiles_Dos@c": {
+        "bone": "spine_03",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1
+      },
+      "TwilightRift/Fioles_Ambre@c": {
+        "bone": "pelvis",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Aube_Batisseur": {
+      "TwilightRift/Voiles_Mineur@c": {
+        "bone": "spine_03",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1
+      },
+      "TwilightRift/Cigare@c": {
+        "bone": "Head",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1
+      },
+      "TwilightRift/Pioche@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.04,
+          0.12,
+          0
+        ],
+        "rotation": [
+          1.5708,
+          0,
+          0
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Ombre_Necromancien": {
+      "TwilightRift/Baguette_Os@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.03,
+          0.09,
+          0
+        ],
+        "rotation": [
+          2.0,
+          0,
+          0
+        ],
+        "scale": 0.7
+      },
+      "TwilightRift/Grimoire@left": {
+        "bone": "hand_l",
+        "position": [
+          0,
+          0.12,
+          0
+        ],
+        "rotation": [
+          0,
+          -1.5708,
+          -1.5708
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Ombre_Retiaire": {
+      "TwilightRift/Trident@right": {
+        "bone": "hand_r",
+        "position": [
+          -0.03,
+          0.09,
+          0
+        ],
+        "rotation": [
+          2.1,
+          0,
+          0
+        ],
+        "scale": 1
+      }
+    },
+    "custom:Ombre_Mirmillon": {
+      "TwilightRift/Scutum@left": {
+        "bone": "hand_l",
+        "position": [
+          -0.15,
+          0.12,
+          -0.05
+        ],
+        "rotation": [
+          -0.0941,
+          -1.5187,
+          -1.5916
         ],
         "scale": 1
       }

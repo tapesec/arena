@@ -10,6 +10,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { CLASS_ANIMATIONS, type CharacterInstance } from "./characterAssets";
 import { playedAnimations } from "./CharacterAnimator";
 import { DisarmFx } from "./disarmFx";
+import { FxMarks } from "./fxMarks";
 import { OPENINGS, mountUmbrellas, openingAt } from "./heldUmbrellas";
 import { TUNING } from "./tuning";
 
@@ -86,7 +87,7 @@ test("knocked out of the hands, they are left to their fall, then aim again", ()
   const { body, holders, pointing, frames } = bearer();
   frames(60);
   const character = { root: body, weapons: [holders.l, holders.r] } as unknown as CharacterInstance;
-  const disarm = new DisarmFx(() => 0);
+  const disarm = new DisarmFx(body.getScene(), new FxMarks(body.getScene()), () => 0);
   disarm.knockAway(character, { x: 1, z: 0 }, 2, 5);
   disarm.update(0.2);
   const falling = holders.l.rotationQuaternion!.clone();

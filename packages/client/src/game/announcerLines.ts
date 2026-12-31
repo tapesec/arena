@@ -26,10 +26,14 @@ export const KILL_LINES: Readonly<Record<string, readonly [string, string]>> = {
   Cirra: ["K-blows-X-away", "K-takes-X-by-storm"],
   Kasa: ["K-cuts-X-down-to-size", "K-slices-right-through-X"],
   Ambrose: ["K-lays-X-to-rest", "K-sends-X-to-a-better-place"],
+  Zahra: ["K-shatters-X", "K-makes-X-vanish"],
+  Jabal: ["K-drops-the-roof-on-X", "K-digs-a-grave-for-X"],
   Gloam: ["K-buries-X", "K-swallows-X-whole"],
   Vesper: ["K-turns-out-the-lights-on-X", "K-says-goodnight-to-X"],
   Rue: ["K-makes-X-regret-it", "X-will-rue-this-day"],
   Lull: ["K-puts-X-to-sleep-for-good", "K-sings-X-a-last-lullaby"],
+  Knave: ["K-collects-the-bounty-on-X", "K-blasts-X-into-the-night"],
+  Tolla: ["K-rings-the-last-bell-for-X", "The-bell-tolls-for-X"],
 };
 
 // The big moments, said in the place of the line of the kill.
@@ -64,6 +68,7 @@ export function linesOf(dawn: readonly string[], dusk: readonly string[]): strin
 // Every file of both voices (for the publication, see productionAssets.ts).
 export function allVoiceFiles(): string[] {
   const names = Object.values(CHARACTER_NAMES);
-  const lines = linesOf(names.map((pair) => pair![0]), names.map((pair) => pair![1]));
+  const of = (camp: 0 | 1) => names.map((pair) => pair![camp]).filter((name) => name !== undefined);
+  const lines = linesOf(of(0), of(1));
   return [WELCOME, ...VOICES.flatMap((voice) => lines.map((line) => voiceFile(voice, line)))];
 }

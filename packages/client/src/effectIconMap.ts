@@ -18,6 +18,7 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   oblivion: "silence",
   ballad: "ballad",
   bubble: "bubble",
+  toad: "toad",
   taunted: "taunt",
   halted: "taunt",
   magicImmune: "rallyCry",
@@ -25,6 +26,9 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   meleeImmune: "rampart",
   spellReflect: "spellReflect",
   disarmed: "riposte",
+  immuneDisarm: "riposte",
+  entranced: "idol",
+  immuneEntranced: "idol",
   quickened: "smite",
   divineShield: "divineShield",
   nearSight: "nearSight",
@@ -38,9 +42,18 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   bloodMoon: "bloodMoon",
   glint: "sunstroke",
   parasol: "parasol",
+  contract: "contract",
+  pacified: "backlight",
+  immunePacified: "backlight",
   poisoned: "poisonBlade",
   gangrene: "gangrene",
+  openWound: "openWound",
   armorBroken: "armorBreak",
+  // (Until the Builder and the Necromancer have icons of their own.)
+  weaponAway: "riposte",
+  blighted: "gangrene",
+  feared: "backlight",
+  immuneFeared: "backlight",
 };
 
 // Effets à icône propre (et couleur), sans compétence unique.
@@ -51,5 +64,4 @@ export const OWN: Partial<Record<EffectKind, { icon: string; color: string }>> =
   immuneRoot: { icon: "root", color: "#7fd0ff" },
   snare: { icon: "snare", color: "#9fd27a" },
   blinded: { icon: "blinded", color: "#ffe066" },
-  pacified: { icon: "pacified", color: "#ffe066" },
 };

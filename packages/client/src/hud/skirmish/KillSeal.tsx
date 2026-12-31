@@ -38,7 +38,7 @@ export function KillSeal({ kill }: { kill: KillFrame }) {
             </span>
           </span>
         )}
-        <MoveIcon abilityId={kill.abilityId} classId={kill.killerClass} />
+        <MoveIcon abilityId={kill.abilityId} classId={kill.killerClass} camp={kill.killerCamp} />
         <span>{killMove(kill.abilityId)}</span>
       </div>
     </div>

@@ -64,7 +64,7 @@ export interface Fighter {
   maxHp: number;
   x: number;
   z: number;
-  // Fights at range (casters): its reach is that of its spells.
+  // Fights at range (casters, Marksman): its reach is that of its spells.
   ranged: boolean;
   // Spell under way, and its target.
   casting: string;
@@ -90,6 +90,8 @@ export interface TeamReading {
 // casters a little less than their spells.
 const MELEE_REACH = 12;
 const RANGED_REACH = 28;
+// Beyond the reach of its own bolts (the Nightrunner carries 15 m), what a few steps make up for.
+const RANGED_STEPS = 3;
 // An ally whose death is further than this (seconds) is not in danger.
 const DANGER_HORIZON = 10;
 // How strongly the comparison of the two clocks swings the team (seconds for a full swing).
@@ -98,6 +100,9 @@ const OFFENSE_SCALE = 4;
 const FOCUS_KEEP = 0.25;
 // Healers are struck first when they are not much harder to kill: their healing lengthens every other kill.
 const HEALER_PULL = 0.8;
+
+// The blows of a Necromancer's golem (30 every 2 s), when it has caught up with someone.
+const GOLEM_OUTPUT = 10;
 
 // Damage per second a fighter can be expected to deal from its bar alone (weapon of the melee, then each damaging
 // ability over its cooldown or cast, at least a few seconds apart since they share the fighter's time).
@@ -109,15 +114,24 @@ export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ran
     if (!ability) continue;
     let damage = 0;
     for (const effect of ability.effects) {
-      if (effect.type === "damage") damage += effect.amount;
+      if (effect.type === "damage") damage += effect.amount * (ability.bolt?.volley?.count ?? 1);
+      // (One of her mirrors shoots with her most of the time.)
+      else if (effect.type === "mirrorShot" || effect.type === "burstMirrors") damage += effect.amount;
       else if (effect.type === "bleed") damage += effect.amount;
       // (About two bleeds to drink each time.)
       else if (effect.type === "drinkBleeds") damage += effect.amount * 2;
       // (About two Glints to spend each time.)
       else if (effect.type === "spendGlints") damage += effect.amount * 2;
+      // (One of its two ways lands, or both.)
+      else if (effect.type === "boomerang") damage += effect.amount * 1.5;
+      else if (effect.type === "dot" || effect.type === "dynamite") damage += effect.amount;
+      // (One pillar in two lands on someone.)
+      else if (effect.type === "pillar") damage += effect.damage / 2;
       else if (effect.type === "strikes") damage += effect.amount * effect.count;
-      else if (effect.type === "charge") damage += effect.damage;
+      else if (effect.type === "charge" || effect.type === "eruption") damage += effect.damage;
     }
+    // (The golem strikes on its own, for as long as it stands.)
+    if (ability.effects.some((effect) => effect.type === "golem")) abilities += GOLEM_OUTPUT;
     // (A melee technique goes off as often as it is ready; spells are not chained that fast.)
     if (damage > 0) abilities += damage / Math.max(ability.melee ? 2 : 3, ability.cooldown, ability.castTime);
   }
@@ -127,14 +141,14 @@ export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ran
 // The ability heals an ally (worth interrupting while it is cast).
 function isHealing(abilityId: string): boolean {
   const ability = getAbility(abilityId);
-  return !!ability && isMagic(ability) && ability.effects.some((e) => e.type === "heal");
+  return !!ability && isMagic(ability) && ability.effects.some((e) => e.type === "heal" || e.type === "hot");
 }
 
 export function readTeam(team: number, fighters: readonly Fighter[], rates: MeterRates, previousFocus: string | null): TeamReading {
   const allies = fighters.filter((f) => f.team === team);
   const enemies = fighters.filter((f) => f.team !== team);
   const output = (f: Fighter) => Math.max(rates.dealt.get(f.id) ?? 0, barOutput(f));
-  const within = (a: Fighter, b: Fighter) => Math.hypot(a.x - b.x, a.z - b.z) <= (a.ranged ? RANGED_REACH : MELEE_REACH);
+  const within = (a: Fighter, b: Fighter) => Math.hypot(a.x - b.x, a.z - b.z) <= (a.ranged ? Math.min(RANGED_REACH, (a.classDef.autoAttack.range ?? RANGED_REACH) + RANGED_STEPS) : MELEE_REACH);
 
   const killTime = new Map<string, number>();
   for (const enemy of enemies) {

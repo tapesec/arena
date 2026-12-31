@@ -33,6 +33,8 @@ export const LOOK_UPS: Record<string, LookUp> = {
   Nuee_Pretre: { chest: 6, head: 24, chestTurn: 20, headTurn: 16, neckShare: 0.55, always: true },
   // Under a wide hat.
   Aube_Lame: { chest: 10, head: 48, neckShare: 0.45 },
+  // Under a bell, bent over her book.
+  Ombre_Necromancien: { chest: 10, head: 40, neckShare: 0.4, always: true },
   // Low on its guard, under a heavy fringe.
   Ombre_Lame: { chest: 8, head: 30, neckShare: 0.35 },
 };

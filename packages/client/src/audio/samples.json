@@ -267,6 +267,20 @@
         "RPG Voice Starter Pack female/Type 3/curse.wav"
       ]
     },
+    "tollaPain": {
+      "label": "Douleur de Tolla (ElevenLabs)",
+      "category": "Voix femme 3",
+      "files": [
+        "ElevenLabs/tolla_douleur_*.wav"
+      ]
+    },
+    "tollaHealed": {
+      "label": "Tolla soignée (ElevenLabs)",
+      "category": "Voix femme 3",
+      "files": [
+        "ElevenLabs/tolla_soin_*.wav"
+      ]
+    },
     "stepGrass": {
       "label": "Pas sur l'herbe",
       "category": "Pas",
@@ -728,6 +742,260 @@
       "category": "Interface et partie",
       "files": [
         "ElevenLabs/cor_de_guerre.mp3"
+      ]
+    },
+    "ricanementAube": {
+      "label": "Ricanement du Gardien de l'Aube quand il plante son idole (ElevenLabs)",
+      "category": "Voix Gardien",
+      "files": [
+        "ElevenLabs/gardien_ricanement_aube_*.mp3"
+      ]
+    },
+    "ricanementCrepuscule": {
+      "label": "Ricanement du Gardien du Crépuscule quand il plante son idole (ElevenLabs)",
+      "category": "Voix Gardien",
+      "files": [
+        "ElevenLabs/gardien_ricanement_crepuscule_*.mp3"
+      ]
+    },
+    "coassement": {
+      "label": "Coassement d'un personnage changé en crapaud par l'Arcaniste (ElevenLabs)",
+      "category": "Compétences",
+      "maxDuration": 1.3,
+      "files": [
+        "ElevenLabs/crapaud_coassement_4.mp3"
+      ]
+    },
+    "ronchonnement": {
+      "label": "Ronchonnement d'un personnage changé en boule d'ombre par l'Arcaniste du Crépuscule (ElevenLabs)",
+      "category": "Compétences",
+      "maxDuration": 1.5,
+      "files": [
+        "ElevenLabs/ombre_ronchonnement_3.mp3"
+      ]
+    },
+    "arbalete": {
+      "label": "Tir de l'arbalète de poing du Nightrunner, attaque de base (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/arbalete_*.wav"
+      ]
+    },
+    "tromblon": {
+      "label": "Tir du tromblon du Nightrunner, Chevrotine (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/tromblon_*.wav"
+      ]
+    },
+    "grappinLance": {
+      "label": "Grappin du Nightrunner : départ (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/grappin_lance_*.wav"
+      ]
+    },
+    "grappinAccroche": {
+      "label": "Grappin du Nightrunner : il mord sa cible (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/grappin_accroche_*.wav"
+      ]
+    },
+    "fumigeneExplose": {
+      "label": "Fumigène du Nightrunner : la grenade éclate (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/fumigene_explose_*.wav"
+      ]
+    },
+    "fumigenePropage": {
+      "label": "Fumigène du Nightrunner : la fumée se répand (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/fumigene_propage_*.wav"
+      ]
+    },
+    "pilierSurgit": {
+      "label": "Pilier du Bâtisseur : il jaillit du sol (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/pilier_surgit_*.wav"
+      ]
+    },
+    "pilierTombe": {
+      "label": "Pilier du Bâtisseur : il s'écrase (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/pilier_tombe_*.wav"
+      ]
+    },
+    "tunnelCreuse": {
+      "label": "Tunnel du Bâtisseur : cinq coups de pioche en 1 s (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/tunnel_creuse_*.wav"
+      ]
+    },
+    "tunnelSort": {
+      "label": "Tunnel du Bâtisseur : il jaillit du sol (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/tunnel_sort_*.wav"
+      ]
+    },
+    "piocheVole": {
+      "label": "Pioche lancée du Bâtisseur : en vol (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/pioche_vole_*.wav"
+      ]
+    },
+    "piocheFrappe": {
+      "label": "Pioche lancée du Bâtisseur : elle frappe (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/pioche_frappe_*.wav"
+      ]
+    },
+    "dynamiteMeche": {
+      "label": "Dynamite du Bâtisseur : la mèche (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/dynamite_meche_*.wav"
+      ]
+    },
+    "dynamiteExplose": {
+      "label": "Dynamite du Bâtisseur : l'explosion (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/dynamite_explose_*.wav"
+      ]
+    },
+    "clocheFelee": {
+      "label": "Cloche fêlée de la Nécromancienne, à chacun de ses sorts (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/cloche_felee_*.wav"
+      ]
+    },
+    "golemSort": {
+      "label": "Golem d'os : il sort de terre (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/golem_sort_*.wav"
+      ]
+    },
+    "golemPas": {
+      "label": "Golem d'os : son pas, qui ébranle le sol (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/golem_pas_*.wav"
+      ]
+    },
+    "golemTombe": {
+      "label": "Golem d'os : il s'écroule (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/golem_tombe_*.wav"
+      ]
+    },
+    "mouches": {
+      "label": "Flétrissure : le nuage de mouches (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/mouches_*.wav"
+      ]
+    },
+    "rassembleMouches": {
+      "label": "Flétrissure : les mouches se rassemblent pendant l'incantation (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/rassemble_mouches_*.wav"
+      ]
+    },
+    "nueeMouches": {
+      "label": "Flétrissure : la nuée autour de la cible, reprise tant qu'elle pourrit (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/nuee_mouches_*.wav"
+      ]
+    },
+    "filetTisse": {
+      "label": "Filet : les mailles se tissent (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/filet_tisse_*.wav"
+      ]
+    },
+    "effroiSpectres": {
+      "label": "Effroi : les cris des deux spectres (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/effroi_spectres_*.wav"
+      ]
+    },
+    "filetTendu": {
+      "label": "Filet des squelettes : il se tend (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/filet_tendu_*.wav"
+      ]
+    },
+    "carreau": {
+      "label": "Carreau de l'arbalète du Nightrunner qui se plante (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/carreau_*.wav"
+      ]
+    },
+    "fronde": {
+      "label": "Fronde de la Mirage : le fouet du lancer (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/fronde_*.wav"
+      ]
+    },
+    "bille": {
+      "label": "Bille de verre de la Mirage qui frappe sa cible (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/bille_*.wav"
+      ]
+    },
+    "miroirPose": {
+      "label": "Miroir de la Mirage planté au sol (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/miroir_pose_*.wav"
+      ]
+    },
+    "miroirCasse": {
+      "label": "Miroir de la Mirage qui se brise (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/miroir_casse_*.wav"
+      ]
+    },
+    "miroirEclate": {
+      "label": "Plein midi : un miroir éclate (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/miroir_eclate_*.wav"
+      ]
+    },
+    "passage": {
+      "label": "Passage : la Mirage et son miroir échangent leurs places (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/passage_*.wav"
+      ]
+    },
+    "pleinMidi": {
+      "label": "Plein midi : l'appel du soleil (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/plein_midi_*.wav"
       ]
     }
   }

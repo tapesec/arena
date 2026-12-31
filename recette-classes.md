@@ -57,13 +57,16 @@ intouchable). Leur code entier : `git show cf8fbec` et `git show 13141ed`.
 |---|---|
 | `shared/src/abilities.ts` | la compétence (`AbilityDef`) ; un nouveau type dans `AbilityEffect` si aucun ne convient |
 | `shared/src/classes.ts` | son identifiant dans `unlockable` de la classe (sa barre de huit, `abilities`, ne sert plus en jeu) |
-| `shared/src/skirmish.ts` | la barre : `STARTER_ABILITIES` (deux camps) ou `CAMP_ABILITIES[classe][camp]` (0 Aube, 1 Crépuscule) |
+| `shared/src/skirmish.ts` | la barre : `STARTER_ABILITIES` (deux camps) ou `CAMP_ABILITIES[classe][camp]` (0 Aube, 1 Crépuscule) ; les compétences en plus au catalogue : `MORE_ABILITIES` |
+| `client/src/i18n/abilityLines.ts` | une phrase courte par langue, pour le catalogue du salon |
 | `shared/src/effects.ts`, `errors.ts` | état laissé (libellé, bienfait ou méfait) ; raison d'un refus |
 | `shared/src/combat.ts`, `locomotion.ts` | constantes, événement de combat nouveau ; vitesse |
 | `server/src/CombatSystem.ts` | la résolution ; `PlayerRuntime.ts` pour ce qu'un combattant retient, `combat/targeting.ts` pour les cibles permises |
 | `server/src/<kit>.test.ts` | un fichier de tests par jeu de compétences, sur le modèle de `dawnBlade.test.ts` |
 
 - **Mettre la classe dans `SKIRMISH_CLASSES` avant de mesurer ou de filmer** : sinon la salle la remplace par un Gardien, sans rien dire.
+- **Classe codée avant ses visuels** : la laisser dans `UNRELEASED_CLASSES` (`skirmish.ts`) : ni le salon ni les bots ne la proposent, ses tests tournent quand même. En développement
+  (`npm run dev`, `film-ability.mts` : `UNRELEASED=1`), elle se choisit et se filme ; l'en retirer pour la sortir.
 - Un sort qui vole prend `bolt` dans sa fiche : son effet vient à l'arrivée, l'affichage suit seul. Le **bon moment** se déclare avec `timely` (contre une
   incantation ou une Charge) ; le bot le saisit avec `this.seizes(...)`.
 - `release` (moment où le coup part) doit suivre le geste réglé à 0,05 s près (`visualTuning.test.ts`).
@@ -80,7 +83,11 @@ intouchable). Leur code entier : `git show cf8fbec` et `git show 13141ed`.
   Sans elle, une classe inconnue joue comme un Gardien.
 - Toujours des **actions notées** (`this.choose([{ name, score, urgent, act }], urgentOnly)`), jamais de liste « si… sinon ». Une demande
   nouvelle devient une note, un bonus ou une condition d'un choix noté.
-- Chaque action n'existe que si la compétence est sur la barre (`this.has("…")`).
+- Chaque action n'existe que si la compétence est sur la barre (`this.has("…")`). Un bot reprend la barre d'un joueur parti : il doit se battre avec n'importe quelle barre du catalogue.
+- Barres préparées des bots : `PREPARED_BARS` (`shared/src/skirmish.ts`), trois par classe en plus de celle de départ, une tirée au sort par match. Une compétence ajoutée au catalogue doit être sur l'une d'elles
+  (`botBars.test.ts` le vérifie). Mesurer chaque barre **dans les deux camps** : la même donne 57 % au Crépuscule et 73 % à l'Aube.
+- Une note sous 85 passe après l'attaque simple du Gardien quand son équipe domine : la compétence ne partirait jamais.
+- Mesurer une barre : `BARS='{"gardien-1":[…quatre compétences…]}'` devant `scripts/balance-skirmish-teams.mts`. Au moins 400 manches : à 140, on a lu 37 % pour un match miroir.
 - `skirmishReading.ts` : compter ses dégâts et ses soins, sinon l'équipe se trompe de cible.
 - `SkirmishRoom.assignBotClasses` : une équipe de bots joue toutes les classes de `SKIRMISH_CLASSES` sauf une, **trois places** seulement. À
   cinq classes il en restera quatre et la dernière de la liste ne jouerait jamais : revoir le tirage, et son test dans `SkirmishRoom.test.ts`.
@@ -99,7 +106,8 @@ Lire d'abord `direction-artistique-sorts.md`.
 | `game/characterAssets.ts` | le geste de chaque compétence (`CLASS_ANIMATIONS`) ; calage dans `animation-lab.html`, enregistré dans `animationTuning.json` |
 | `game/abilityAnimations.ts` | l'état laissé par un nouveau type d'effet |
 | `game/hudFrames.ts` | le nombre affiché sur l'icône d'un état qui se compte |
-| `icons/<compétence>.svg`, `icons/SOURCES.txt`, `effectIconMap.ts` | icône de game-icons.net, en `currentColor`, source notée |
+| `icons/<compétence>.svg`, `icons/SOURCES.txt`, `effectIconMap.ts` | icône de game-icons.net, en `currentColor`, source notée (icônes d'état, barre d'incantation au-dessus des têtes) |
+| `public/pictures/abilities/<compétence>.webp`, `scripts/pack-interface.mjs` | icône peinte (bouton, salon, annonce d'élimination, récapitulatif de mort) : `illustrations.md`, « Icônes des compétences ». Demandée pour **toute** compétence du catalogue (`pictures.ts`) : sans son fichier, la case est vide |
 | `i18n/content.en.ts`, `fr.ts`, `en.ts` | textes anglais des compétences et des états, refus, mots flottants (le français des compétences est dans `shared`) |
 | `game/GameAudio.ts`, `commonSounds.ts` (`MELEE_ABILITIES`), `codeSounds.ts` | sons ; réglés dans `animation-lab.html`, puis `node scripts/build-sounds.mjs --tuned` |
 | `public/pictures/cards/<classe>-<camp>.webp` et `-buste.webp` | portraits du salon (432×592 et 300×354) |
@@ -107,16 +115,22 @@ Lire d'abord `direction-artistique-sorts.md`.
 **Quand on invente plus qu'une compétence**, d'autres listes sont à compléter :
 
 - un **événement de combat** (comme `parried`) : `INFO_LABELS` et `SWING_EVENTS` (`Game.ts`), `MISSED` ou `LANDED` (`targetVisuals.ts`),
-  `STRIKE_OUTCOMES` (`holyFx.ts`), `BLOW_OUTCOMES` (`meleeFx.ts`), `GameAudio.ts` ; un **contrôle** : `FLOATING_EFFECTS` (`Game.ts`) ;
+  `STRIKE_OUTCOMES` (`holyFx.ts`), `BLOW_OUTCOMES` (`meleeFx.ts`), `GameAudio.ts` ; un **contrôle** : `FLOATING_EFFECTS` (`Game.ts`) ; s'il se répète,
+  `RepeatedControl` et son état d'immunité ; si le serveur mène le personnage, l'exclure de la prédiction (`predictSelf`) ;
+- une **unité invoquée** : `SUMMONS` (`classes.ts`), `combat/Summons.ts`, `SUMMON_NAMES_EN`, son modèle dans `PlayerVisual.ts`, et la façon dont les bots adverses la visent (`elemental()`) ;
 - un **type de cible** (comme `otherAnyone`) : `targeting.ts`, `abilityStatus.ts`, le ciblage automatique de `Game.ts`,
   `canHaveProjectile` (`abilityAnimations.ts`) ;
-- une couleur de trait de base : `BOLT_COLORS` (`spellFx.ts`), une par **classe** et non par camp ; une voix aussi (`VOICES`, `commonSounds.ts`).
+- le **salon** : `CHARACTER_NAMES`, `SALUTES`, `fighters.json` et ses images (`shoot-fighters.mjs`, puis `pack-interface.mjs`), `abilityLines.ts` ; le **signe du crapaud** (`keepsakes.ts`) ; les **répliques** (`KILL_LINES`, à enregistrer) ;
+- une couleur de trait de base : `BOLT_COLORS` (`spellFx.ts`), une par **classe** et non par camp ; une voix aussi (`voiceOf`, `commonSounds.ts`, qui peut dépendre du camp).
 
 **Voir le résultat** dans un vrai match, sans toucher aux serveurs de développement (40 s, une seule prise à la fois) :
 
 ```sh
 npx tsx scripts/film-ability.mts lame 1 lacerate,bite
 npx tsx scripts/film-ability.mts lame 0 parasol foe=pretre answer=smite gap=6
+npx tsx scripts/film-ability.mts pretre 0 divineShield on=self answer=auto   # toute compétence du catalogue ; sur soi
+FILM_SHIFT=1 npx tsx scripts/film-ability.mts gardien 1 batteringRam watch=foe   # suit l'ennemi ; un second film en même temps
+npx tsx scripts/film-ability.mts arcaniste 1 mirrorImage again=1100   # s'écarte puis rappuie (ms) : compétence à deux appuis
 ```
 
 Une planche d'images dans `~/devProject/tripo-out/controles/film.jpg`, une ligne par lancer, et la liste de ce que le serveur a compté.
@@ -144,9 +158,10 @@ npx tsx scripts/balance-skirmish-teams.mts gardien,pretre,arcaniste lame,pretre,
   voix) ; `MELEE_CLASSES` dans `meleeFx.ts` et `BotBrain.ts` si elle se bat au contact, sinon `CASTER_CLASSES` (`BotBrain.ts`),
   `BOLT_COLORS` et `STYLES` (`boltFx.ts`) ; `variants` dans `appearances.json` ;
   `icons/classes/` ; `CLASSES` dans `scripts/check-character.mjs`.
-- **Son nom** (`characters.ts`, un par camp ; `CLASS_TITLES_FR` dans `i18n/content.ts` pour « le Gardien ») et **ses phrases** (`game/announcerLines.ts`), dans les deux
+- **Son nom** (`characters.ts`, un par camp, `undefined` dans le camp qui n'a pas la classe ; `CLASS_TITLES_FR` dans `i18n/content.ts` pour « le Gardien ») et **ses phrases** (`game/announcerLines.ts`), dans les deux
   voix : deux façons d'abattre chacun des adversaires, quatre grands moments, et **les phrases des autres quand ils l'abattent**. Mêmes voix, même traitement (`handoff.md`) ;
   sources dans `assets-source/voices/<voix>/`, puis `node scripts/build-voices.mjs`. Le test `commentary.test.ts` dit ce qui manque.
+  Une phrase s'enregistre d'un trait, deux par paire : les composer de morceaux (début, nom, fin) a été essayé et refusé à l'écoute (2026-12-31).
 - Retrouver tous les endroits : `grep -rn '"lame"\|lame:' packages/*/src scripts`.
 
 ## 7 bis. Le Barde, à trancher d'abord avec le concepteur
@@ -169,3 +184,15 @@ npx tsx scripts/balance-skirmish-teams.mts gardien,pretre,arcaniste lame,pretre,
 - [ ] `gdd-3v3.md` (règles, chiffres, bot, équilibrage), `direction-artistique-sorts.md`, `recette-personnages.md`, cette page, `handoff.md`.
 - [ ] Avec l'accord du concepteur : `npm run deploy-assets` et le commit de `assets-manifest.json` si des sons ou des modèles
       sont nouveaux, **puis** la fusion, qui met en ligne.
+
+**Crapaud et boule d'ombre** : une nouvelle classe jouable a besoin de son signe distinctif dans `keepsakes.ts` (un par camp), sinon rien ne dit qui est transformé.
+
+## Volume des sons (2026-12-30)
+
+Les fichiers sont ramenés à la même crête : un claquement bref y paraît très faible. Viser, pour un tir, environ -17 LUFS (momentané, `ffmpeg ebur128`), -12 pour une détonation, avec de la matière au-dessus de 250 Hz
+(haut-parleurs d'ordinateur et de téléphone ; filtrer une prise toute en graves, comme celles de la Flétrissure). Prise très crêtée, donc faible : la monter puis `alimiter` avant `build-sounds.mjs --only=<groupes>` ; puis vérifier dans une partie avec `film-ability.mts … sound=`.
+
+Un son lié à un objet du décor (pilier, dynamite, filet, golem, cloche) part de l'endroit où l'objet est dessiné (`sounds` de `worksFx.ts` et `graveFx.ts`, branché sur `GameAudio.heard`), pas de la liste des compétences. Un son très grave se perd sur un portable ou un téléphone : mesurer la part sous 60 Hz et lui donner du corps entre 100 et 300 Hz (pas du golem). Les prises : ElevenLabs
+`eleven_text_to_sound_v3`, quatre essais par son pour 2 crédits l'essai environ.
+
+**Classe d'un seul camp** : `null` pour l'autre camp dans `fighters.json` ; `node scripts/shoot-fighters.mjs only=<classe>` ne photographie qu'elle.

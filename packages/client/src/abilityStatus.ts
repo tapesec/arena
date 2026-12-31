@@ -1,4 +1,4 @@
-import { MELEE_RANGE, isIncapacitated, isMagic, spellRange, type AbilityDef, type GameErrorCode } from "@arena/shared";
+import { MELEE_RANGE, isIncapacitated, isMagic, leavesImage, needsFreeFeet, resistsChange, spellRange, type AbilityDef, type GameErrorCode } from "@arena/shared";
 import { abilityName, quote, t, type TextKey } from "./i18n";
 import type { SelfFrame, TargetFrame } from "./store";
 
@@ -6,7 +6,8 @@ import type { SelfFrame, TargetFrame } from "./store";
 // - range : cible hors de portée ou hors de vue
 // - position : pas face à la cible, ou pas dans le dos / sur le flanc qu'exige la technique
 // - noTarget : pas de cible qui convienne
-// - combo : technique qui ne part que juste après une autre (son ouverture n'a pas porté au dernier coup d'arme)
+// - combo : technique qui ne part que juste après une autre (son ouverture n'a pas porté au dernier coup d'arme),
+//   ou qu'après un blocage (Riposte)
 // - disabled : personnage neutralisé, réduit au silence (sorts) ou mort
 type AbilityState = "ready" | "range" | "position" | "noTarget" | "combo" | "disabled";
 
@@ -35,14 +36,19 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
   if (self.charging) return refused("disabled", "charging");
   if (isMagic(ability) && self.effects.some((e) => e.kind === "silenced")) return refused("disabled", "silenced");
   if (self.effects.some((e) => e.kind === "pacified")) return refused("disabled", "pacified");
-  if (ability.effects.some((e) => e.type === "charge" || e.type === "blink") && self.effects.some((e) => e.kind === "root")) {
+  if ((needsFreeFeet(ability) || (self.image && leavesImage(ability))) && self.effects.some((e) => e.kind === "root")) {
     return refused("disabled", "rooted");
   }
   if (ability.after && self.comboAbility !== ability.after) {
     return refused("combo", "combo", ability.after);
   }
 
+  if (ability.reactive === "block" && !self.blockOpen) return refused("combo", "needBlock");
+
   if (ability.needsGlint && !self.effects.some((e) => e.kind === "glint")) return refused("disabled", "needGlint");
+
+  if (ability.needsMirror && !self.mirror) return refused("disabled", "needMirror");
+  if ((ability.weapon || ability.melee) && self.effects.some((e) => e.kind === "weaponAway")) return refused("disabled", "weaponAway");
 
   switch (ability.target) {
     case "self":
@@ -63,6 +69,7 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
       return reach(ability, self, target);
     case "enemy": {
       if (!target || target.isAlly || target.hp <= 0) return refused("noTarget", "needEnemy");
+      if (resistsChange(ability, target.classId)) return refused("noTarget", "summoned");
       const status = reach(ability, self, target);
       if (status !== READY) return status;
       // Pas face à la cible : le personnage se tourne tout seul vers elle en lançant la compétence (voir le serveur).
@@ -88,5 +95,6 @@ function reach(ability: AbilityDef, self: SelfFrame, target: TargetFrame): Abili
   }
   if (ability.minRange && target.distance < ability.minRange) return refused("range", "tooClose");
   if (!target.inLineOfSight) return refused("range", "noLineOfSight");
+  if (target.smoked) return refused("range", "smoke");
   return READY;
 }

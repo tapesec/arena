@@ -22,12 +22,18 @@ import { SpriteLayer } from "./spriteLayer";
 // - Bat Swarm: the Blade gives way to a flock of bats, their wings lit at the edge in her camp's color;
 // - Blood Moon: a red moon rises behind her, then a red ring stays at her feet; her blows send a thin ribbon back.
 //
+// - Stalk (2026-12-30): a pool opens under her, she runs along the ground as blood, and another pool gives her back at
+//   the prey's heels;
+// - Blood Pact: she opens her own chest, and a ribbon of her blood goes and opens the prey's;
+// - Open Wound: one great gaping wound across the others, which drips as long as the heals are halved;
+// - Call of Blood: the prey's blood rushes out to her hand, a taut cord that hauls it in.
+//
 // All but the bats is one mesh (thin instances of a square, the shape chosen per instance): one draw call.
 
 export const BLOOD = new Color3(1, 0.09, 0.13);
 export const BLOOD_PALETTE = "sang";
 // The abilities it draws whole (SpellEffects.play leaves them out).
-export const BLOOD_SPELLS = new Set(["batSwarm", "bloodMoon"]);
+export const BLOOD_SPELLS = new Set(["batSwarm", "bloodMoon", "stalk", "bloodPact", "bloodCall"]);
 
 // What it needs of a character (PlayerVisual).
 export interface BloodActor {
@@ -36,6 +42,7 @@ export interface BloodActor {
   isAlive: boolean;
   camp: number;
   character: CharacterInstance | null;
+  handPosition?(out: Vector3): Vector3;
   state: { effects: Iterable<{ kind: string; value: number }> };
 }
 
@@ -46,6 +53,9 @@ const STAIN = 2;
 const FANG = 3;
 const MOON = 4;
 const RING = 5;
+const POOL = 6;
+const CORD = 7;
+const WOUND = 8;
 
 // look: shape, alpha, heat (0 to 1: how much its heart whitens), seed.
 Effect.ShadersStore.bloodSpriteFragmentShader = `
@@ -107,6 +117,34 @@ void main() {
       tone = color;
       alpha = glow * glow * 0.6;
     }
+  } else if (shape > 7.5) {
+    // The open wound: wide and torn, black inside, its lips bright.
+    float bend = p.y - 0.12 * sin(p.x * 3.0);
+    float open = 0.62 * pow(max(0.0, 1.0 - p.x * p.x), 0.6) * (1.0 + 0.1 * sin(p.x * 17.0 + 1.0) + 0.12 * heat);
+    float d = abs(bend) / max(open, 0.001);
+    tone = d < 0.42 ? deep * 0.35 : (d < 0.72 ? color : pale);
+    alpha = d < 1.0 && abs(p.x) < 0.97 ? 1.0 : 0.0;
+    if (alpha < 0.5) {
+      float glow = max(0.0, 1.0 - length(vec2(p.x * 0.95, bend * 1.05)));
+      tone = color;
+      alpha = glow * glow * 0.7;
+    }
+  } else if (shape > 6.5) {
+    // The cord of blood, along x: white-hot along its heart, knots of blood running to her hand.
+    float beat = 0.5 + 0.5 * sin(p.x * 9.0 * seed - time * 30.0);
+    float w = (0.3 + 0.24 * beat * beat) * (0.75 + 0.25 * abs(p.x));
+    float d = abs(p.y + 0.12 * sin(p.x * 7.0 + time * 14.0)) / w;
+    tone = d < 0.35 ? pale : (d < 0.8 ? color : deep);
+    alpha = d < 1.0 ? 1.0 : 0.45 * max(0.0, 1.0 - (d - 1.0) / 0.9);
+    if (d >= 1.0) tone = color;
+  } else if (shape > 5.5) {
+    // A pool: its edge alive, a bright lip, rings running out from the middle.
+    float r = length(p);
+    float angle = atan(p.y, p.x);
+    float edge = 0.8 + 0.07 * sin(angle * 4.0 + seed + time * 5.0) + 0.05 * sin(angle * 7.0 - seed - time * 7.0);
+    float wave = fract(r * 2.2 - time * 2.6);
+    alpha = r > edge ? 0.0 : 0.95;
+    tone = r > edge - 0.1 ? pale : (wave > 0.82 ? color : deep);
   } else {
     // The ring at her feet: a bright rim, tongues running round it, a transparent centre.
     float r = length(p);
@@ -209,6 +247,27 @@ const RING_SIZE = 2.5;
 // Her blows under the moon: at most one ribbon back every so often (s).
 const LEECH_EVERY = 0.25;
 
+// The Stalk: how big a pool is (m), how long it opens, stays and closes (s); how long she runs between the two.
+const POOL_SIZE = 2.3;
+const POOL_IN = 0.09;
+const POOL_HOLD = 0.2;
+const POOL_FADE = 0.3;
+const STALK_RUN = 0.13;
+// The Blood Pact: the ribbon to the prey; how long her own gash shows (s).
+const PACT = { run: 0.17, width: 0.5, arc: 0.6 };
+const PACT_CUT = 0.45;
+// The open wound: its size (m), its slant (across that of the gashes), how often it drips (s).
+const WOUND_SIZE = 1.2;
+const WOUND_TILT = -0.55;
+const WOUND_DRIP = 0.35;
+// It opens as the blade gets there (s after the server says so), under the gashes (m): they must still be counted.
+const WOUND_WAIT = 0.32;
+const WOUND_LOW = -0.36;
+// The Call of Blood: the blood runs out to her hand, hauls, then falls (s); the cord's thickness (m).
+const CALL = { out: 0.2, haul: 0.42, fade: 0.12, width: 0.75 };
+const POOL_LIGHT = { radius: 3, intensity: 0.35 };
+const CORD_LIGHT = { radius: 3, intensity: 0.4 };
+
 const GASH_LIGHT = { radius: 2, intensity: 0.12 };
 const MOON_LIGHT = { radius: 5, intensity: 0.65 };
 const RING_LIGHT = { radius: 2.6, intensity: 0.3 };
@@ -232,6 +291,11 @@ interface Follow {
   leechAt: number;
   // The flock is out (false: closing in).
   scattered: boolean;
+  // Her Open Wound on it (0 to 1), and its last drip; when a Blade cut herself for the Pact.
+  wound: number;
+  woundedAt: number;
+  dripAt: number;
+  cutAt: number;
 }
 
 interface Flock {
@@ -254,6 +318,19 @@ interface Particle {
   seed: number;
 }
 
+interface Pool {
+  x: number;
+  z: number;
+  age: number;
+  seed: number;
+}
+
+interface Cord {
+  source: BloodActor;
+  target: BloodActor;
+  age: number;
+}
+
 interface Jaw {
   target: TransformNode;
   actor: BloodActor;
@@ -265,12 +342,18 @@ const smooth = (t: number) => {
   return c * c * (3 - 2 * c);
 };
 
+// How open a pool is at this age (0 to 1).
+const poolOpen = (age: number) => (age < POOL_IN + POOL_HOLD ? smooth(age / POOL_IN) : 1 - smooth((age - POOL_IN - POOL_HOLD) / POOL_FADE));
+
 export class BloodFx {
   private follows = new Map<string, Follow>();
   private particles: Particle[] = [];
   private jaws: Jaw[] = [];
+  private pools: Pool[] = [];
+  private cords: Cord[] = [];
   private flocks: Flock[] = [];
-  private delayed: { at: number; run: () => void }[] = [];
+  // opens: whom it wounds, called off if the umbrellas stop it.
+  private delayed: { at: number; run: () => void; opens?: BloodActor }[] = [];
   private sprites: SpriteLayer;
   private time = 0;
   private seen = new Set<string>();
@@ -286,17 +369,84 @@ export class BloodFx {
 
   // --- What happens in the fight ---
 
-  onAbility(abilityId: string, caster: BloodActor | undefined) {
-    if (abilityId !== "bloodMoon" || !caster) return;
+  onAbility(abilityId: string, caster: BloodActor | undefined, target?: BloodActor) {
+    if (!caster) return;
+    if (abilityId === "stalk") return this.stalk(caster);
+    if (abilityId === "bloodPact" && target) return this.pact(caster, target);
+    if (abilityId === "bloodCall" && target) return void this.cords.push({ source: caster, target, age: 0 });
+    if (abilityId !== "bloodMoon") return;
     const follow = this.followOf(caster);
     follow.moonAge = 0;
   }
 
   onCombat(event: CombatEvent, source: BloodActor | undefined, target: BloodActor | undefined) {
-    if (event.kind !== "damage" || !target) return;
+    if (event.kind === "parried" && target) return this.stopped(event.abilityId, source, target);
+    // (The price of the Pact: its blood is already drawn, see pact.)
+    if (event.kind !== "damage" || !target || (source === target && event.abilityId === "bloodPact")) return;
     if (event.dot && getAbility(event.abilityId)?.effects.some((e) => e.type === "bleed" || e.type === "batSwarm")) this.tick(target);
     if (event.abilityId === "bite" && source) this.bite(source, target);
     else if (source && source !== target && this.follows.get(source.sessionId)?.moon) this.leech(source, target);
+  }
+
+  // The umbrellas stopped it (said just after the ability itself): nothing comes out of the target, nothing opens on it.
+  private stopped(abilityId: string, source: BloodActor | undefined, target: BloodActor) {
+    if (abilityId === "bloodCall") this.cords = this.cords.filter((cord) => cord.source !== source || cord.target !== target);
+    if (abilityId === "bloodPact") this.delayed = this.delayed.filter((due) => due.opens !== target);
+  }
+
+  // (Said before she is seen there: her place is still the one she leaves.)
+  private stalk(caster: BloodActor) {
+    const from = caster.root.getAbsolutePosition().clone();
+    this.pool(from);
+    const low = new Vector3(from.x, this.heightAt(from.x, from.z) + 0.25, from.z);
+    const at = new Vector3();
+    const heels = () => {
+      if (caster.root.isDisposed()) return null;
+      const p = caster.root.getAbsolutePosition();
+      return at.set(p.x, this.heightAt(p.x, p.z) + 0.25, p.z);
+    };
+    // (Once she is there: the next state tells it.)
+    this.delayed.push({
+      at: this.time + 0.06,
+      run: () => {
+        const to = heels();
+        if (to) this.bolts.streak(BLOOD_PALETTE, low, to, STALK_RUN, { width: 0.6, tail: 0.9, fade: 0.2, light: false, follow: heels });
+      },
+    });
+    this.delayed.push({
+      at: this.time + 0.06 + STALK_RUN,
+      run: () => {
+        if (caster.root.isDisposed()) return;
+        const p = caster.root.getAbsolutePosition();
+        this.pool(p);
+        this.bolts.burst(BLOOD_PALETTE, new Vector3(p.x, p.y + BODY_CENTER * 0.7, p.z), Vector3.Up(), 0.7);
+      },
+    });
+  }
+
+  private pool(at: Vector3) {
+    this.pools.push({ x: at.x, z: at.z, age: 0, seed: Math.random() * 6.28 });
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2 + Math.random() * 0.5;
+      const out = 0.5 + Math.random() * 0.3;
+      this.spawn(DROP, at.x + Math.sin(angle) * out, at.y + 0.1, at.z + Math.cos(angle) * out, Math.sin(angle) * 1.2, 2.6 + Math.random() * 1.8, Math.cos(angle) * 1.2, DROP_SIZE * (0.8 + Math.random() * 0.7));
+    }
+  }
+
+  private pact(source: BloodActor, target: BloodActor) {
+    const follow = this.followOf(source);
+    follow.cutAt = this.time;
+    this.tick(source);
+    this.delayed.push({ at: this.time + 0.05, run: () => this.ribbonBack(target, source, PACT.width, PACT.arc, PACT.run, false) });
+    this.delayed.push({
+      at: this.time + 0.05 + PACT.run,
+      opens: target,
+      run: () => {
+        if (target.root.isDisposed() || source.root.isDisposed()) return;
+        const p = target.root.getAbsolutePosition();
+        this.bolts.burst(BLOOD_PALETTE, new Vector3(p.x, p.y + BODY_CENTER, p.z), p.subtract(source.root.getAbsolutePosition()).normalize(), 0.5);
+      },
+    });
   }
 
   // A tick of the bleeds: the gashes flare, drops fall.
@@ -336,13 +486,13 @@ export class BloodFx {
     this.ribbonBack(source, target, DRINK.width * 0.55, 0.4);
   }
 
-  // A red ribbon from the prey to the Blade, wherever she goes meanwhile.
-  private ribbonBack(source: BloodActor, target: BloodActor, width: number, arc: number) {
+  // A red ribbon from one (the prey) to the other (the Blade), wherever it goes meanwhile.
+  private ribbonBack(source: BloodActor, target: BloodActor, width: number, arc: number, run = DRINK.run, light = true) {
     if (source.root.isDisposed() || target.root.isDisposed()) return;
     const from = target.root.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
     const at = new Vector3();
     const chest = () => (source.root.isDisposed() ? null : at.copyFrom(source.root.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0));
-    this.bolts.streak(BLOOD_PALETTE, from, chest()!, DRINK.run, { width, tail: 0.8, fade: 0.18, arc, follow: chest });
+    this.bolts.streak(BLOOD_PALETTE, from, chest()!, run, { width, tail: 0.8, fade: 0.18, arc, light, follow: chest });
   }
 
   // --- Each frame ---
@@ -361,20 +511,23 @@ export class BloodFx {
       let bleeds = 0;
       let scattered = false;
       let moon = false;
+      let wounded = false;
       if (actor.isAlive) {
         for (const effect of actor.state.effects) {
           if (effect.kind === "bleeding") bleeds += Math.max(1, effect.value);
           else if (effect.kind === "batSwarm") scattered = true;
           else if (effect.kind === "bloodMoon") moon = true;
+          else if (effect.kind === "openWound") wounded = true;
         }
       }
       let follow = this.follows.get(actor.sessionId);
       if (!follow) {
-        if (!bleeds && !scattered && !moon) continue;
+        if (!bleeds && !scattered && !moon && !wounded) continue;
         follow = this.followOf(actor);
       }
       follow.actor = actor;
       this.updateBleeds(follow, bleeds);
+      this.updateWound(follow, wounded, dt);
       this.updateFlock(follow, scattered, dt);
       this.updateMoon(follow, moon, dt);
     }
@@ -385,6 +538,8 @@ export class BloodFx {
     }
     this.updateParticles(dt);
     this.updateJaws(dt);
+    this.updatePools(dt);
+    this.updateCords(dt);
     this.sprites.flush(this.time);
   }
 
@@ -400,6 +555,12 @@ export class BloodFx {
       else if (follow.ring > 0) out.push({ x: p.x, y: p.y + 0.3, z: p.z, radius: RING_LIGHT.radius, intensity: RING_LIGHT.intensity * follow.ring, color: BLOOD });
       if (follow.flock) out.push({ x: p.x, y: p.y + FLOCK_HEIGHT, z: p.z, radius: FLOCK_LIGHT.radius, intensity: FLOCK_LIGHT.intensity * follow.flock.open, color: this.edges[follow.actor.camp] ?? BLOOD });
     }
+    for (const pool of this.pools) out.push({ x: pool.x, y: this.heightAt(pool.x, pool.z) + 0.4, z: pool.z, radius: POOL_LIGHT.radius, intensity: POOL_LIGHT.intensity * poolOpen(pool.age), color: BLOOD });
+    for (const { source, target } of this.cords) {
+      if (source.root.isDisposed() || target.root.isDisposed()) continue;
+      const p = Vector3.Center(source.root.getAbsolutePosition(), target.root.getAbsolutePosition());
+      out.push({ x: p.x, y: p.y + BODY_CENTER, z: p.z, radius: CORD_LIGHT.radius, intensity: CORD_LIGHT.intensity, color: BLOOD });
+    }
     for (const jaw of this.jaws) {
       if (jaw.age < JAW_SHUT || jaw.target.isDisposed()) continue;
       const p = jaw.target.getAbsolutePosition();
@@ -413,6 +574,8 @@ export class BloodFx {
     this.follows.clear();
     for (const particle of this.particles) particle.alive = false;
     this.jaws = [];
+    this.pools = [];
+    this.cords = [];
     this.delayed = [];
     this.sprites.clear();
   }
@@ -470,6 +633,71 @@ export class BloodFx {
         heat,
         i,
       );
+    }
+  }
+
+  // The great wound, across the gashes and a little before them; under it, her own cut as she pays for the Pact.
+  private updateWound(follow: Follow, wounded: boolean, dt: number) {
+    if (!wounded) follow.woundedAt = -1;
+    else if (follow.woundedAt < 0) follow.woundedAt = this.time;
+    wounded &&= this.time - follow.woundedAt >= WOUND_WAIT;
+    follow.wound = Math.min(1, Math.max(0, follow.wound + (wounded ? dt / 0.12 : -dt / 0.25)));
+    if (follow.hidden) return;
+    const p = follow.actor.root.getAbsolutePosition();
+    const { right, up, back } = this.sprites;
+    const front = GASH_FRONT + 0.1;
+    const chest = this.chestY(follow.actor);
+    const cut = 1 - (this.time - follow.cutAt) / PACT_CUT;
+    if (cut > 0) {
+      this.sprites.facing(GASH, p.x + back.x * front, chest + back.y * front, p.z + back.z * front, GASH_SIZE * 1.3 * smooth((1 - cut) / 0.2), GASH_SIZE * 0.6, GASH_TILT, Math.min(1, cut * 3), cut, 0);
+    }
+    if (follow.wound <= 0) return;
+    const beat = 0.5 + 0.5 * Math.sin(this.time * 7);
+    const size = WOUND_SIZE * smooth(follow.wound);
+    this.sprites.facing(WOUND, p.x + up.x * WOUND_LOW + back.x * front, chest + up.y * WOUND_LOW + back.y * front, p.z + up.z * WOUND_LOW + back.z * front, size, size * 0.42 * (1 + 0.1 * beat), WOUND_TILT, smooth(follow.wound), beat, 0);
+    if (!wounded || this.time - follow.dripAt < WOUND_DRIP) return;
+    follow.dripAt = this.time;
+    const across = (Math.random() - 0.5) * 0.7;
+    this.spawn(DROP, p.x + right.x * across + back.x * front, chest - 0.2, p.z + right.z * across + back.z * front, 0, 0, 0, DROP_SIZE * 1.5);
+  }
+
+  private updatePools(dt: number) {
+    for (let i = this.pools.length - 1; i >= 0; i--) {
+      const pool = this.pools[i];
+      pool.age += dt;
+      const open = poolOpen(pool.age);
+      if (pool.age > POOL_IN && open <= 0) {
+        this.pools.splice(i, 1);
+        continue;
+      }
+      this.sprites.flat(POOL, pool.x, this.heightAt(pool.x, pool.z) + 0.05, pool.z, POOL_SIZE * (0.35 + 0.65 * open), 0, Math.min(1, open * 1.6), 0, pool.seed);
+    }
+  }
+
+  // From the prey's chest to her hand: one square stretched along the line, as the camera sees it.
+  private updateCords(dt: number) {
+    for (let i = this.cords.length - 1; i >= 0; i--) {
+      const cord = this.cords[i];
+      const { source, target } = cord;
+      cord.age += dt;
+      const life = CALL.out + CALL.haul + CALL.fade;
+      if (cord.age >= life || !source.isAlive || !target.isAlive || source.root.isDisposed() || target.root.isDisposed()) {
+        this.cords.splice(i, 1);
+        continue;
+      }
+      const { right, up, back } = this.sprites;
+      const from = target.root.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
+      const hand = source.handPosition?.(new Vector3()) ?? source.root.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
+      // It runs out of the prey first.
+      const to = Vector3.Lerp(from, hand, smooth(cord.age / CALL.out));
+      const line = to.subtract(from);
+      const x = Vector3.Dot(line, right);
+      const y = Vector3.Dot(line, up);
+      const length = Math.hypot(x, y);
+      if (length < 0.05) continue;
+      const alpha = 1 - smooth((cord.age - CALL.out - CALL.haul) / CALL.fade);
+      const middle = Vector3.Center(from, to);
+      this.sprites.facing(CORD, middle.x + back.x * 0.3, middle.y + back.y * 0.3, middle.z + back.z * 0.3, length, CALL.width, Math.atan2(y, x), alpha, 0, Math.max(0.5, length / 3));
     }
   }
 
@@ -645,7 +873,7 @@ export class BloodFx {
   private followOf(actor: BloodActor): Follow {
     let follow = this.follows.get(actor.sessionId);
     if (!follow) {
-      follow = { actor, bleeds: 0, opened: [], flared: -10, had: 0, hadAt: -10, flock: null, hidden: null, moon: false, moonAge: -1, ring: 0, leechAt: -10, scattered: false };
+      follow = { actor, bleeds: 0, opened: [], flared: -10, had: 0, hadAt: -10, flock: null, hidden: null, moon: false, moonAge: -1, ring: 0, leechAt: -10, scattered: false, wound: 0, woundedAt: -1, dripAt: -10, cutAt: -10 };
       this.follows.set(actor.sessionId, follow);
     }
     return follow;

@@ -3,10 +3,16 @@ export type EffectKind =
   | "mez"
   | "stun"
   | "root"
+  // Changed into a toad by an Arcanist: wanders, unable to act, until the first damage.
+  | "toad"
   | "snare"
   | "immuneMez"
   | "immuneStun"
   | "immuneRoot"
+  | "immuneDisarm"
+  | "immuneEntranced"
+  | "immunePacified"
+  | "immuneFeared"
   | "evasion"
   | "rage"
   | "concentration"
@@ -21,6 +27,7 @@ export type EffectKind =
   | "buffDexterity"
   | "oblivion"
   | "ballad"
+  // The Arcanist's Bubble (value: the damage it can still absorb).
   | "bubble"
   // Provoqué par un Gardien : moins de dégâts sur tout autre que lui.
   | "taunted"
@@ -34,6 +41,8 @@ export type EffectKind =
   // Guardian drafts (2026-12-16): spells sent back, melee hits blocked in a cone, no weapon hit.
   | "spellReflect"
   | "disarmed"
+  // Caught by a Guardian's idol: walks to it and strikes it, whatever its player asks.
+  | "entranced"
   // Priest catalogue (2026-12-17): next heal instant, damage absorbed, weapon hits missed, neither attack nor cast.
   | "quickened"
   | "divineShield"
@@ -51,6 +60,8 @@ export type EffectKind =
   | "sprint"
   | "poisoned"
   | "gangrene"
+  // The Dusk Blade's Open Wound: heals less, like Gangrene.
+  | "openWound"
   | "armorBroken"
   // The Dusk Blade (3v3): bleeding (value: how many bleeds, one effect per Blade), scattered into bats (nobody touches
   // her), her damage heals her.
@@ -59,7 +70,14 @@ export type EffectKind =
   | "bloodMoon"
   // The Dawn Blade (3v3): her Glints (value: how many), her umbrellas open.
   | "glint"
-  | "parasol";
+  | "parasol"
+  // Prey of a Nightrunner (value: what it will have to pay at the end).
+  | "contract"
+  // The Builder: his pickaxe is on its way, he does not strike.
+  | "weaponAway"
+  // The Necromancer (3v3): rotting (dot), fleeing whatever its player asks.
+  | "blighted"
+  | "feared";
 
 export type EffectCategory = "control" | "debuff" | "immunity" | "buff";
 
@@ -67,10 +85,15 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   mez: { label: "Mez", category: "control" },
   stun: { label: "Stun", category: "control" },
   root: { label: "Root", category: "control" },
+  toad: { label: "Métamorphose", category: "control" },
   snare: { label: "Ralenti", category: "debuff" },
   immuneMez: { label: "Immunisé mez", category: "immunity" },
   immuneStun: { label: "Immunisé stun", category: "immunity" },
   immuneRoot: { label: "Immunisé root", category: "immunity" },
+  immuneDisarm: { label: "Immunisé désarmement", category: "immunity" },
+  immuneEntranced: { label: "Immunisé fascination", category: "immunity" },
+  immunePacified: { label: "Immunisé éblouissement", category: "immunity" },
+  immuneFeared: { label: "Immunisé effroi", category: "immunity" },
   evasion: { label: "Évasion", category: "buff" },
   rage: { label: "Rage", category: "buff" },
   concentration: { label: "Concentration", category: "buff" },
@@ -94,8 +117,9 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   quickened: { label: "Ferveur", category: "buff" },
   divineShield: { label: "Bouclier divin", category: "buff" },
   blinded: { label: "Aveuglé", category: "debuff" },
-  pacified: { label: "Pacifié", category: "debuff" },
+  pacified: { label: "Ébloui", category: "debuff" },
   disarmed: { label: "Désarmé", category: "control" },
+  entranced: { label: "Fasciné", category: "control" },
   nearSight: { label: "Vision réduite", category: "debuff" },
   burning: { label: "Brûlure", category: "debuff" },
   arcanePower: { label: "Puissance arcanique", category: "buff" },
@@ -104,11 +128,16 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   sprint: { label: "Sprint", category: "buff" },
   poisoned: { label: "Poison", category: "debuff" },
   gangrene: { label: "Gangrène", category: "debuff" },
+  openWound: { label: "Plaie ouverte", category: "debuff" },
   bleeding: { label: "Saignement", category: "debuff" },
   batSwarm: { label: "Nuée", category: "buff" },
   bloodMoon: { label: "Lune de sang", category: "buff" },
   glint: { label: "Éclat", category: "buff" },
   parasol: { label: "Ombrelle", category: "buff" },
+  contract: { label: "Contrat", category: "debuff" },
+  weaponAway: { label: "Pioche lancée", category: "debuff" },
+  blighted: { label: "Flétrissure", category: "debuff" },
+  feared: { label: "Effrayé", category: "control" },
   armorBroken: { label: "Armure brisée", category: "debuff" },
 };
 

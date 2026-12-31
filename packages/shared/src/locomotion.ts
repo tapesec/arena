@@ -10,7 +10,7 @@ import {
 } from "./combat";
 import { ARENA } from "./arenaMap";
 import { MOVE_SPEED, PLAYER_RADIUS } from "./constants";
-import { holdBehindWalls, touchesWall, type WallLine } from "./iceWalls";
+import { holdBehindWalls, holdOffBodies, touchesWall, type WallLine } from "./iceWalls";
 import {
   forwardOf,
   inputSpeedFactor,
@@ -50,6 +50,8 @@ export interface MovementContext {
   confine: ((pos: Position) => Position) | null;
   // Ice walls standing (the Arcanist's Ice Wall): nobody walks through them.
   walls?: readonly WallLine[];
+  // Enemy golems: nobody walks through one.
+  bodies?: readonly Position[];
 }
 
 export interface MovementResult extends MovementBody {
@@ -62,10 +64,10 @@ function findEffect(effects: Iterable<MovementEffect>, kind: string): MovementEf
   return undefined;
 }
 
-// Mez, stun, ou Rempart (le Gardien se fige) : ne peut plus agir du tout. Seule définition de cette règle, pour le
+// Mez, stun, Rempart (le Gardien se fige) ou fasciné par une idole (le serveur le mène), changé en crapaud ou effrayé (de même) : ne peut plus agir du tout. Seule définition de cette règle, pour le
 // serveur, la prédiction et la barre de compétences.
 export function isIncapacitated(effects: Iterable<{ kind: string }>): boolean {
-  for (const effect of effects) if (effect.kind === "mez" || effect.kind === "stun" || effect.kind === "rampart") return true;
+  for (const effect of effects) if (effect.kind === "mez" || effect.kind === "stun" || effect.kind === "rampart" || effect.kind === "entranced" || effect.kind === "toad" || effect.kind === "feared") return true;
   return false;
 }
 
@@ -139,6 +141,14 @@ export function simulateMovement(body: MovementBody, input: MoveInput, dt: numbe
       const inWall = (at: Position) => context.walls!.some((wall) => touchesWall(at, wall, PLAYER_RADIUS - 0.01));
       const ahead = (next.x - body.x) * direction.x + (next.z - body.z) * direction.z;
       if (!inWall(body) && (inWall(next) || ahead <= 0)) next = { x: body.x, z: body.z };
+    }
+  }
+  if (context.bodies?.length && !findEffect(effects, "batSwarm")) {
+    const held = holdOffBodies(body, next, context.bodies);
+    if (held.x !== next.x || held.z !== next.z) {
+      next = ARENA.move(body, held, PLAYER_RADIUS);
+      // (Slid along it into a wall: it stays where it is.)
+      if (context.walls?.some((wall) => touchesWall(next, wall, PLAYER_RADIUS - 0.01) && !touchesWall(body, wall, PLAYER_RADIUS - 0.01))) next = { x: body.x, z: body.z };
     }
   }
   if (context.confine) next = context.confine(next);

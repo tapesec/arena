@@ -75,7 +75,8 @@ export function ringHeight(open: number): number {
 }
 
 // open: 0 closed, 1 open (a little more is allowed, for a canopy that overshoots as it snaps open).
-export function umbrellaShape(open: number): UmbrellaShape {
+// bare: thrown like a saw, without its pole, its struts nor its blade.
+export function umbrellaShape(open: number, bare = false): UmbrellaShape {
   const frame = { positions: [] as number[], colors: [] as number[], indices: [] as number[] };
 
   const triangle = (a: Point, b: Point, c: Point, ta: Tone, tb: Tone, tc: Tone) => {
@@ -110,34 +111,38 @@ export function umbrellaShape(open: number): UmbrellaShape {
     piece([0, from, 0], [0, to, 0], r0, r1, sides, tone, undefined, 1, light, cut);
 
   const { grip, hinge, rib, tip, blade, ribs } = UMBRELLA;
-  // The pole, and the bamboo grip with its knuckles.
-  // (In the shade of the canopy at its far end.)
-  post(grip, hinge * 0.6, 0.014, 0.014, 8, BAMBOO, [0.6, 1]);
-  post(hinge * 0.6, hinge, 0.014, 0.014, 8, BAMBOO, [1, 0.45]);
-  const knuckles = 4;
-  for (let i = 0; i < knuckles; i++) {
-    const from = -grip + (i * 2 * grip) / knuckles;
-    const middle = from + grip / knuckles;
-    post(from, middle, 0.021, 0.027, 8, i % 2 ? DARK_BAMBOO : BAMBOO, [0.5, 1]);
-    post(middle, from + (2 * grip) / knuckles, 0.027, 0.021, 8, i % 2 ? DARK_BAMBOO : BAMBOO, [1, 0.5]);
+  if (!bare) {
+    // The pole, and the bamboo grip with its knuckles.
+    // (In the shade of the canopy at its far end.)
+    post(grip, hinge * 0.6, 0.014, 0.014, 8, BAMBOO, [0.6, 1]);
+    post(hinge * 0.6, hinge, 0.014, 0.014, 8, BAMBOO, [1, 0.45]);
+    const knuckles = 4;
+    for (let i = 0; i < knuckles; i++) {
+      const from = -grip + (i * 2 * grip) / knuckles;
+      const middle = from + grip / knuckles;
+      post(from, middle, 0.021, 0.027, 8, i % 2 ? DARK_BAMBOO : BAMBOO, [0.5, 1]);
+      post(middle, from + (2 * grip) / knuckles, 0.027, 0.021, 8, i % 2 ? DARK_BAMBOO : BAMBOO, [1, 0.5]);
+    }
+    post(-grip - 0.035, -grip, 0.02, 0.034, 8, GOLD, [0.55, 1], 0.25);
+    // Its tassel, short: a long one would go into the hips of its bearer.
+    piece([0.02, -grip - 0.02, 0], [0.034, -grip - 0.05, 0], 0.004, 0.004, 4, TEAL);
+    piece([0.034, -grip - 0.05, 0], [0.036, -grip - 0.066, 0], 0.012, 0.012, 6, GOLD, undefined, 1, [1, 0.7], 0.3);
+    piece([0.036, -grip - 0.066, 0], [0.04, -grip - 0.14, 0], 0.011, 0.022, 6, SAFFRON, undefined, 1, [0.55, 1], 0.25);
   }
-  post(-grip - 0.035, -grip, 0.02, 0.034, 8, GOLD, [0.55, 1], 0.25);
-  // Its tassel, short: a long one would go into the hips of its bearer.
-  piece([0.02, -grip - 0.02, 0], [0.034, -grip - 0.05, 0], 0.004, 0.004, 4, TEAL);
-  piece([0.034, -grip - 0.05, 0], [0.036, -grip - 0.066, 0], 0.012, 0.012, 6, GOLD, undefined, 1, [1, 0.7], 0.3);
-  piece([0.036, -grip - 0.066, 0], [0.04, -grip - 0.14, 0], 0.011, 0.022, 6, SAFFRON, undefined, 1, [0.55, 1], 0.25);
 
   // Beyond the hinge: the gold cap, the porcelain one, and the blade.
   post(hinge - 0.012, hinge + 0.03, 0.034, 0.04, 10, GOLD, [0.55, 1], 0.25);
   post(hinge + 0.03, hinge + 0.075, 0.034, 0.02, 10, PORCELAIN, [0.68, 1], 0.12);
   post(hinge + 0.075, hinge + 0.09, 0.026, 0.026, 10, GOLD, [0.65, 1], 0.25);
-  const neck = hinge + 0.09;
-  piece([0, neck, 0], [0, neck + blade * 0.35, 0], 0.018, 0.048, 4, PORCELAIN, [1, 0, 0], 0.4, [0.55, 0.92], 0.24);
-  piece([0, neck + blade * 0.35, 0], [0, neck + blade * 0.86, 0], 0.048, 0.013, 4, PORCELAIN, [1, 0, 0], 0.4, [0.92, 1], 0.24);
-  piece([0, neck + blade * 0.86, 0], [0, neck + blade, 0], 0.013, 0, 4, GOLD, [1, 0, 0], 0.4, [0.8, 1], 0.3);
+  if (!bare) {
+    const neck = hinge + 0.09;
+    piece([0, neck, 0], [0, neck + blade * 0.35, 0], 0.018, 0.048, 4, PORCELAIN, [1, 0, 0], 0.4, [0.55, 0.92], 0.24);
+    piece([0, neck + blade * 0.35, 0], [0, neck + blade * 0.86, 0], 0.048, 0.013, 4, PORCELAIN, [1, 0, 0], 0.4, [0.92, 1], 0.24);
+    piece([0, neck + blade * 0.86, 0], [0, neck + blade, 0], 0.013, 0, 4, GOLD, [1, 0, 0], 0.4, [0.8, 1], 0.3);
+  }
 
   const ring = ringHeight(open);
-  post(ring - 0.03, ring + 0.012, 0.026, 0.026, 10, GOLD, [0.65, 1], 0.25);
+  if (!bare) post(ring - 0.03, ring + 0.012, 0.026, 0.026, 10, GOLD, [0.65, 1], 0.25);
 
   for (let i = 0; i < ribs; i++) {
     const turn = (i * 2 * Math.PI) / ribs;
@@ -149,7 +154,7 @@ export function umbrellaShape(open: number): UmbrellaShape {
     piece(at(rib - 0.008), at(rib + 0.018), 0.011, 0.012, 6, GOLD, outward, 1, [0.6, 1], 0.25);
     piece(at(rib + 0.018), at(rib + 0.018 + tip * 0.35), 0.008, 0.017, 4, PORCELAIN, outward, 0.7, [0.6, 0.92], 0.24);
     piece(at(rib + 0.018 + tip * 0.35), at(rib + 0.018 + tip), 0.017, 0, 4, PORCELAIN, outward, 0.7, [0.92, 1], 0.24);
-    piece([0.022 * outward[0], ring, 0.022 * outward[2]], at(UMBRELLA.strutAt * rib), 0.004, 0.004, 4, DARK_BAMBOO, outward, 1, [1, 0.6]);
+    if (!bare) piece([0.022 * outward[0], ring, 0.022 * outward[2]], at(UMBRELLA.strutAt * rib), 0.004, 0.004, 4, DARK_BAMBOO, outward, 1, [1, 0.6]);
   }
   return { frame, paper: paperShape(open) };
 }

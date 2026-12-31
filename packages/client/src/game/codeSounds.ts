@@ -39,6 +39,24 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   // Pas encore de son choisi dans le tableur : un son de sort générique, plus grave.
   arcanePower: { cast: [{ sound: "spellGeneric", rate: 0.7 }, { sound: "spellFantasy3", volume: 0.7 }] },
   bubble: { cast: [{ sound: "spellFantasy1", rate: 1.3 }] },
+  // The Mirage's own (ElevenLabs, 2026-12-30). (A mirror that breaks is heard in GameAudio.)
+  glassBead: { cast: [0, 1, 2].map((i) => ({ sound: "fronde", rate: 1 + 0.07 * i, volume: i ? 0.9 : 1.2, delay: 0.36 + 0.1 * i })) },
+  standingMirror: { cast: [{ sound: "miroirPose", volume: 0.8 }] },
+  passage: { cast: [{ sound: "passage", volume: 0.8 }] },
+  highNoon: { cast: [{ sound: "pleinMidi", volume: 0.65 }] },
+  mirrorBurst: { cast: [{ sound: "miroirEclate" }, { sound: "miroirCasse", delay: 0.03, volume: 0.8 }] },
+  // The Nightrunner's own (ElevenLabs, 2026-12-30), on the moments of marksmanFx.ts: the blast, the hook that bites.
+  buckshot: { cast: [{ sound: "tromblon", delay: 0.07, volume: 1.25 }] },
+  contract: { cast: [{ sound: "arbalete", delay: 0.08 }], impact: [{ sound: "carreau", delay: 0.22, volume: 0.9 }, { sound: "spellFantasy2", rate: 0.8 }] },
+  grapple: { cast: [{ sound: "grappinLance", volume: 0.8 }], impact: [{ sound: "grappinAccroche", delay: 0.12, volume: 0.9 }] },
+  smokeBomb: { cast: [{ sound: "fumigeneExplose", volume: 1.2 }, { sound: "fumigenePropage", delay: 0.12, volume: 0.6 }] },
+  // The Builder's pickaxe (the rest of his works, and the bell and the dead of the Necromancer, are heard where they are drawn:
+  // see worksFx.ts, netFx.ts and graveFx.ts).
+  thrownPickaxe: { cast: [{ sound: "piocheVole", delay: 0.3, volume: 0.9 }], impact: [{ sound: "piocheFrappe", delay: 0.3 }, { sound: "piocheVole", delay: 0.4, volume: 0.5, rate: 1.1 }] },
+  blight: { cast: [{ sound: "mouches", delay: 0.05, volume: 1.6 }] },
+  mirrorImage: { cast: [{ sound: "spellFantasy1", rate: 1.2 }] },
+  mirrorReturn: { cast: [{ sound: "spellFantasy1", rate: 1.5 }] },
+  toad: { impact: [{ sound: "spellFantasy2", rate: 1.3 }] },
   silence: { impact: [{ sound: "spellFantasy1" }] },
   heal: { impact: [{ sound: "Healing_Full" }] },
   groupHeal: { cast: [{ sound: "spellHeal" }] },
@@ -50,7 +68,7 @@ export const ABILITY_SOUNDS: Record<string, { cast?: Cue[]; impact?: Cue[] }> = 
   divineIntervention: { cast: [{ sound: "spellHeal" }], impact: [{ sound: "spellFantasy3" }] },
   smite: { impact: [{ sound: "spellFantasy1" }] },
   divineShield: { impact: [{ sound: "spellFantasy0" }] },
-  lightPillar: { cast: [{ sound: "spellFantasy0" }], impact: [{ sound: "spellFantasy3" }] },
+  lightPillar: { cast: [{ sound: "spellFantasy0" }], impact: [{ sound: "spellFantasy3", delay: 1.2, rate: 0.8 }, { sound: "spellFire", delay: 1.2, rate: 0.6, volume: 0.6 }] },
   holyShockwave: { cast: [{ sound: "spellFantasy3", rate: 1.2 }] },
   faithCall: { impact: [{ sound: "spellHeal", rate: 1.2 }] },
   lightStep: { cast: [{ sound: "spellFantasy1", rate: 1.4 }] },

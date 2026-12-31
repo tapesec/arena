@@ -28,6 +28,12 @@ import {
   isSkirmishClass,
   bestPlayer,
   skirmishClass,
+  barKey,
+  cleanBars,
+  drawBotBars,
+  readBar,
+  writeBar,
+  type SkirmishBars,
   skirmishWinner,
   skirmishXp,
   spawnPosition,
@@ -43,14 +49,14 @@ import {
   type XpEvent,
   type CombatEvent,
 } from "@arena/shared";
-import { isCaster } from "./bots/BotBrain";
+import { isRanged } from "./bots/BotBrain";
 import { SKIRMISH_BOT_LEVELS, createSkirmishBrain, skirmishBotLevel, type SkirmishBot } from "./bots/skirmishBots";
 import { CombatMeter, readTeam, type Fighter } from "./bots/skirmishReading";
 import { Pathfinder } from "./bots/Pathfinder";
 import { announcements } from "./announcements";
 import { CombatSystem } from "./CombatSystem";
 import { Summons } from "./combat/Summons";
-import { syncWalls } from "./combat/walls";
+import { syncDynamites, syncShelters, syncSmokes, syncWalls } from "./combat/walls";
 import { reportError } from "./errorReporting";
 import { claimName, nameKey, randomName } from "./names";
 import { addressOf } from "./address";
@@ -83,16 +89,21 @@ const TEAMS = [0, 1] as const;
 // Refusal while a room is being opened: answered over HTTP, so an HTTP status (Colyseus fails on any other).
 const REFUSED = 409;
 
-// Each new room moves on to the next class, from one drawn when the server starts.
-let nextBenched = Math.floor(Math.random() * SKIRMISH_CLASSES.length);
+// The classes a team of bots can go without (it has three places): every way to leave out as many as it takes. Each camp has
+// its own, for the classes it is alone to have. Each new room moves on to the next, from one drawn when the server starts.
+export function benches(classes: readonly ClassId[], out = Math.max(0, classes.length - SKIRMISH_TEAM_SIZE)): ClassId[][] {
+  if (out === 0) return [[]];
+  return classes.flatMap((first, i) => benches(classes.slice(i + 1), out - 1).map((rest) => [first, ...rest]));
+}
+let nextBenched = Math.floor(Math.random() * 1000);
 
 // The 3v3 format (see shared/skirmish.ts): one room, one match. It opens with two teams of bots; each player who
 // arrives takes the place of a bot, picks a camp (team 0: Dawn, team 1: Dusk) and a class, and the match starts when
 // every player there is ready, or at the end of the lobby. Then rounds to the death, until a team is two rounds ahead.
 // No fog of war: it is an arena, everyone sees everyone.
 export class SkirmishRoom extends Room<{ state: ArenaState }> {
-  // The class that a team of bots goes without in this match.
-  private readonly benched = SKIRMISH_CLASSES[nextBenched++ % SKIRMISH_CLASSES.length];
+  // The classes that a team of bots goes without in this match.
+  private readonly bench = nextBenched++;
   maxClients = SKIRMISH_TEAM_SIZE * 2;
   state = new ArenaState();
 
@@ -104,8 +115,15 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.broadcast(type, message);
     },
     sendTo: (playerId, type, message) => this.clients.getById(playerId)?.send(type, message),
-    walls: (walls) => syncWalls(this.state, walls, (id) => this.state.players.get(id)?.team ?? 0),
+    walls: (walls) => syncWalls(this.state, walls),
+    shelters: (shelters) => syncShelters(this.state, shelters),
+    smokes: (smokes) => syncSmokes(this.state, smokes),
+    dynamites: (dynamites) => syncDynamites(this.state, dynamites),
+    golem: (caster, target) => this.summons.raiseGolem(caster, target),
     summon: (caster, target, effect) => this.summons.spawn(caster, target, effect),
+    idol: (caster, effect, abilityId) => this.summons.plant(caster, effect, abilityId),
+    mirror: (caster, effect) => this.summons.mirror(caster, effect),
+    placeMirror: (caster, at, effect) => this.summons.placeMirror(caster, at, effect),
   });
   // The Arcanist's fire elementals (see combat/Summons.ts).
   private summons = new Summons(this.combat, {
@@ -120,6 +138,10 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   // The skill each player's opponents play at (0 to 1, see SKIRMISH_SKILL): sent on joining and from the lobby, kept by
   // the browser for now, so taken on trust (it only changes the bots they face).
   private skills = new Map<string, number>();
+  // The bars each player composed, for all classes: the one of the class they play is in the state (see updateBars).
+  private bars = new Map<string, SkirmishBars>();
+  // The bars its bots play in this match, by class and camp: drawn once, so that the lobby never changes them.
+  private readonly botBars = drawBotBars();
   private botCount = 0;
   private loadProgress = new Map<string, number>();
   // Players replaced by a bot (loading too long, or gone during the match): their character stays, played by the server.
@@ -197,8 +219,16 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const player = this.state.players.get(client.sessionId);
       if (this.phase !== "classSelect" || !player || typeof classId !== "string" || !isSkirmishClass(classId, player.team)) return;
       player.classId = classId;
+      this.updateBars();
       this.touch(client);
       this.assignBotClasses();
+    },
+    // Lobby: the bars this player composed, each time one changes (what is not valid is left out).
+    bars: (client: Client, message: unknown) => {
+      if (this.phase !== "classSelect" || !this.state.players.has(client.sessionId)) return;
+      this.bars.set(client.sessionId, cleanBars((message as { bars?: unknown } | null)?.bars));
+      this.updateBars();
+      this.touch(client);
     },
     // Lobby: change camp, if a bot still holds a place in the other one (that bot leaves, another takes the place left).
     selectTeam: (client: Client, message: unknown) => {
@@ -540,7 +570,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     const waiting = [...this.state.entrants.values()].filter((e) => e.team === member.team).length;
     if (this.botsOf(member.team).length <= waiting) throw new ServerError(4000, "started");
     const entrant = new EntrantState();
-    Object.assign(entrant, { name: member.name, team: member.team, classId: member.classId });
+    Object.assign(entrant, { name: member.name, team: member.team, classId: member.classId, bar: member.bar });
     this.state.entrants.set(client.sessionId, entrant);
     this.tokens.set(client.sessionId, token);
     this.party.enter(token, client.sessionId, this.roomId, this.addresses.get(client.sessionId));
@@ -607,7 +637,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   // A round begins: those who wait, and have loaded the arena, each take the place of a bot of their camp.
   private seatEntrants() {
     let seated = false;
-    for (const [id, { name, team, classId }] of [...this.state.entrants]) {
+    for (const [id, { name, team, classId, bar }] of [...this.state.entrants]) {
       if ((this.loadProgress.get(id) ?? 0) < 100) continue;
       const bots = this.botsOf(team);
       // The bot of the same class; otherwise the team keeps its Priest and its Arcanist if it can.
@@ -620,8 +650,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.state.loading.delete(botId);
       this.state.entrants.delete(id);
       const player = new PlayerState();
-      const classDef = skirmishClass(isSkirmishClass(classId, team) ? classId : SKIRMISH_CLASSES[0], team);
-      Object.assign(player, { name: claimName(name, [...this.state.players.values()]), colorIndex, team, classId: classDef.id });
+      const classDef = skirmishClass(isSkirmishClass(classId, team) ? classId : SKIRMISH_CLASSES[0], team, readBar(bar));
+      Object.assign(player, { name: claimName(name, [...this.state.players.values()]), colorIndex, team, classId: classDef.id, bar });
       initVitals(player, classDef);
       this.state.players.set(id, player);
       this.combat.add(new PlayerRuntime(id, player, classDef));
@@ -670,7 +700,9 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     if (!player) return;
     this.state.players.delete(id);
     this.state.loading.delete(id);
-    this.addLoadingEntry(this.addBot(player.team, player.classId as ClassId));
+    const botId = this.addBot(player.team, player.classId as ClassId);
+    this.giveBotBar(this.state.players.get(botId)!);
+    this.addLoadingEntry(botId);
   }
 
   onLeave(client: Client, code?: number) {
@@ -690,6 +722,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.browsers.delete(id);
     this.addresses.delete(id);
     this.skills.delete(id);
+    this.bars.delete(id);
     // Already played by a bot: the character stays.
     if (this.replacedByBot.delete(id)) return;
     const player = this.state.players.get(id);
@@ -736,19 +769,40 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 
   // Classes of the bots of each team, from what its players picked: the bots first take the Priest and the Arcanist
   // that none of them plays (decided 2026-12-20: each side has its Arcanist), then Guardians for the rest. A team of
-  // bots only plays all the classes but one, another one from match to match (decided 2026-12-25).
+  // bots only plays three of the classes, others from match to match (decided 2026-12-25).
   private assignBotClasses() {
     if (this.phase !== "classSelect") return;
     for (const team of TEAMS) {
       const members = [...this.state.players.values()].filter((p) => p.team === team);
       const missing: ClassId[] = members.every((p) => p.isBot)
-        ? skirmishClasses(team).filter((c) => c !== this.benched)
+        ? skirmishClasses(team).filter((c) => !this.benchedOf(team).includes(c))
         : (["pretre", "arcaniste"] as ClassId[]).filter((c) => !members.some((p) => !p.isBot && p.classId === c));
-      for (const bot of members.filter((p) => p.isBot)) bot.classId = missing.shift() ?? "gardien";
+      for (const bot of members.filter((p) => p.isBot)) {
+        bot.classId = missing.shift() ?? "gardien";
+        this.giveBotBar(bot);
+      }
     }
   }
 
+  private benchedOf(team: number): ClassId[] {
+    const all = benches(skirmishClasses(team));
+    return all[this.bench % all.length];
+  }
+
+  private giveBotBar(bot: PlayerState) {
+    bot.bar = writeBar(this.botBars[barKey(bot.classId, bot.team)]);
+  }
+
+  // The bar of each player follows their class and their camp (those of the bots: see assignBotClasses).
+  private updateBars() {
+    if (this.phase !== "classSelect") return;
+    this.state.players.forEach((player, id) => {
+      if (!player.isBot) player.bar = writeBar(this.bars.get(id)?.[barKey(player.classId, player.team)]);
+    });
+  }
+
   private lobbyChanged() {
+    this.updateBars();
     this.state.humans0 = this.humans(0);
     this.state.humans1 = this.humans(1);
     this.assignBotClasses();
@@ -827,7 +881,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     for (const [id, token] of this.tokens) {
       const player = this.state.players.get(id);
       const member = this.party!.members.get(token);
-      if (player && member) Object.assign(member, { name: player.name, team: player.team, classId: player.classId });
+      if (player && member) Object.assign(member, { name: player.name, team: player.team, classId: player.classId, bar: player.bar });
     }
     this.syncParty();
   }
@@ -892,7 +946,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.matchStartedAt = this.elapsedMs;
     this.pathfinder = new Pathfinder();
     this.state.players.forEach((player, id) => {
-      const classDef = skirmishClass(isSkirmishClass(player.classId, player.team) ? player.classId : SKIRMISH_CLASSES[0], player.team);
+      const classDef = skirmishClass(isSkirmishClass(player.classId, player.team) ? player.classId : SKIRMISH_CLASSES[0], player.team, readBar(player.bar));
       player.classId = classDef.id;
       initVitals(player, classDef);
       const runtime = new PlayerRuntime(id, player, classDef);
@@ -1030,7 +1084,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
         maxHp: p.state.maxHp,
         x: p.state.x,
         z: p.state.z,
-        ranged: isCaster(p),
+        ranged: isRanged(p),
         casting: p.state.castAbility,
         castTarget: p.castTargetId ?? null,
       }));

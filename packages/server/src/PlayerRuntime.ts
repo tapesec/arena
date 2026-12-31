@@ -43,6 +43,20 @@ export interface ForcedMove {
   onEnd?: () => void;
 }
 
+// The Guardian's idol, a unit that counts blows instead of life (see CombatSystem.entrance).
+export const isIdol = (unit: PlayerRuntime) => unit.state.classId === "idol";
+// The image an Arcanist left (Mirror Image).
+export const isImage = (unit: PlayerRuntime) => unit.state.classId === "mirrorImage";
+// A mirror stood by the Mirage.
+export const isMirror = (unit: PlayerRuntime) => unit.state.classId === "mirror";
+// The golem of a Necromancer: unlike the others, it lives and is fought like a character.
+export const isGolem = (unit: PlayerRuntime) => unit.state.classId === "golem";
+// They stay where they are: nothing moves, heals, controls or guards them.
+export const isPlanted = (unit: PlayerRuntime) => isIdol(unit) || isImage(unit) || isMirror(unit);
+
+// The controls that wear off as they are repeated.
+export type RepeatedControl = Exclude<CrowdControl, "toad"> | "disarm" | "entranced" | "pacified" | "feared";
+
 // Starting life of a player, from its class (abilities cost nothing: only cooldowns pace them).
 export function initVitals(state: PlayerState, classDef: ClassDef) {
   state.hp = state.maxHp = classDef.maxHp;
@@ -59,6 +73,8 @@ export class PlayerRuntime {
   swingTimer = 0;
   // Cible verrouillée au début de l'incantation.
   castTargetId: string | null = null;
+  // When the current cast began (game time).
+  castStartedAt = -Infinity;
   // Incantation protégée par Concentration : ni les dégâts ni le Silence ne l'interrompent.
   castProtected = false;
   // Hits taken during the current cast, each setting it back a little less (see castPushback).
@@ -92,7 +108,7 @@ export class PlayerRuntime {
 
   effects: ActiveEffect[] = [];
   // Controls taken lately, by kind: how many, and until when (game time) they count (see CombatSystem.applyControl).
-  controls: Partial<Record<CrowdControl, { count: number; until: number }>> = {};
+  controls: Partial<Record<RepeatedControl, { count: number; until: number }>> = {};
   // Dernier coup de mêlée reçu (temps de la partie) et son auteur : sert aux bots pour fuir ou protéger.
   lastMeleeHitAt = -Infinity;
   lastMeleeAttackerId: string | null = null;
@@ -103,14 +119,23 @@ export class PlayerRuntime {
   // Scattered into bats (the Dusk Blade): the enemies already made to bleed on the way, those who bled for a blow it let
   // through (see CombatSystem.dodge), and how it does.
   swarm: { bled: Set<string>; dodged: Set<string>; effect: Extract<AbilityEffect, { type: "batSwarm" }>; abilityId: string } | null = null;
-  // Charge en cours : cible, début (temps de la partie), temps écoulé, temps passé bloqué, dégâts et stun à l'arrivée.
-  charge: { targetId: string; startedAt: number; elapsed: number; stuck: number; damage: number; stun: number } | null = null;
+  // Charge en cours : cible, début (temps de la partie), temps écoulé, temps passé bloqué, dégâts et stun à l'arrivée ;
+  // lured: its target traded places with a mirror (Passage), it now runs at the mirror.
+  charge: { targetId: string; startedAt: number; elapsed: number; stuck: number; damage: number; stun: number; lured?: boolean } | null = null;
   // Forced movement in progress (see ForcedMove), null: none.
   forced: ForcedMove | null = null;
   // Last time (game time) a hit was blocked by its shield or its guard cone: opens the reactive techniques (Riposte).
   lastBlockAt = -Infinity;
   // Disarmed: where its weapons lie, and how close it has to come to take them back.
   droppedWeapons: (Position & { pickupRadius: number }) | null = null;
+  // When it last left its image (game time, see CombatSystem.returnToImage).
+  lastImageAt = -Infinity;
+  // Changed into a toad: where it was, and where it hops to until when (game time).
+  toad: { home: Position; to: Position; until: number } | null = null;
+  // When it last raised its golem or laid its dynamite (game time, see CombatSystem.command).
+  lastLaidAt = -Infinity;
+  // Frightened: the way it runs (radians, like facing), kept until when (game time).
+  flight: { angle: number; until: number } | null = null;
   // Bilan de la partie (récap de l'écran de fin).
   stats = emptyStats();
 

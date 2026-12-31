@@ -56,8 +56,9 @@ import { SpellEffects } from "./game/SpellEffects";
 import { GUARD_SPELLS, type GuardActor } from "./game/guardFx";
 import { HOLY_SPELLS, type HolyActor } from "./game/holyFx";
 import { FIREBALL_SPELLS, type FireballActor } from "./game/fireballFx";
+import { ARCANE_SPELLS, type ArcaneActor } from "./game/arcaneFx";
 import { MELEE_SPELLS, type MeleeActor } from "./game/meleeFx";
-import { SHOT_CLIP, createShotGesture, liveBonePosition, setShotTimeScale, type ShotGesture } from "./game/shotGesture";
+import { createShots, liveBonePosition, setShotTimeScale, type ShotGesture, type Shots } from "./game/shotGesture";
 import { BODY_CENTER, codeImpact, codeProjectile, codeSoundTracks, codeStatus, codeZone } from "./game/codeVisuals";
 import { ABILITY_SOUNDS, type Cue } from "./game/codeSounds";
 import { COMMON_SOUND_CHOICES, audio, type CommonSoundChoice } from "./audio/AudioManager";
@@ -549,8 +550,8 @@ class Stage {
     const build = ++this.build;
     this.closeRetouch();
     this.classId = classId;
-    this.shot?.dispose();
-    this.shot = null;
+    this.shots?.dispose();
+    this.shots = null;
     this.shotOf = null;
     this.effects.stopAll();
     this.targetFx.stopAll();
@@ -574,6 +575,8 @@ class Stage {
     }
     if (!instance) return null;
     this.instance = instance;
+    // (Its gestures before the arms laid on the blunderbuss, as in the game: each gives back what it found.)
+    if (instance.guns) this.ensureShot(instance);
     this.refreshBench();
     this.restart();
     if (this.retouchPick) this.openRetouch(instance);
@@ -732,7 +735,10 @@ class Stage {
   // target dummy in front or at a point behind (the torso turns towards it).
   private classId = "";
   private behindPoint: TransformNode;
-  private shot: ShotGesture | null = null;
+  private shots: Shots | null = null;
+  private get shot(): ShotGesture | null {
+    return this.shots?.basic ?? null;
+  }
   private shotOf: CharacterInstance | null = null;
   // The caster runs in place meanwhile.
   boltRunning = false;
@@ -749,17 +755,23 @@ class Stage {
     this.ensureShot(instance);
     const target = behind ? this.behindPoint : this.targetHolder;
     const aim = new Vector3();
-    this.shot?.play(() => aim.copyFrom(target.getAbsolutePosition()));
+    const at = () => aim.copyFrom(target.getAbsolutePosition());
+    this.shot?.play(at);
+    if (this.shot) {
+      this.instance?.guns?.point(this.shot.side, at, this.shot.length, this.shot);
+      if (this.shot.side === "r") this.instance?.sling?.throws(this.shot.length, this.shot.whip, this.shot.whirls);
+      if (this.shot.side === "r") this.instance?.wand?.throws(this.shot.length, this.shot.whip);
+    }
     const hand = this.shot?.hand;
     // Without a hand bone, from the caster's chest (as in the game).
     const chest = () => this.holder.getAbsolutePosition().add(new Vector3(0, BODY_CENTER, 0));
-    this.codeFx.basicBolt(this.classId, () => (hand ? liveBonePosition(hand) : chest()), target, this.camp);
+    this.codeFx.basicBolt(this.classId, () => instance.guns?.muzzle("l", new Vector3()) ?? instance.wand?.tip(new Vector3()) ?? (hand ? liveBonePosition(hand) : chest()), target, this.camp, "");
   }
 
   private ensureShot(instance: CharacterInstance) {
     if (this.shotOf === instance) return;
-    this.shot?.dispose();
-    this.shot = createShotGesture(this.scene, this.holder, instance.bones, instance.animations.get(SHOT_CLIP), instance.throwsWith, instance.chestAside);
+    this.shots?.dispose();
+    this.shots = createShots(this.scene, this.holder, instance.bones, instance.animations, instance.model, instance.throwsWith, instance.chestAside);
     this.shotOf = instance;
   }
 
@@ -788,7 +800,8 @@ class Stage {
         const cast = lab.holyCast && (HOLY_SPELLS.has(lab.abilityId) || lab.instance?.moon || lab.instance?.starHorn || FIREBALL_SPELLS.has(lab.abilityId)) ? lab.holyCast : null;
         return { castAbility: cast ? lab.abilityId : "", castElapsed: cast?.elapsed ?? 0, castDuration: cast?.duration ?? 0, castTarget: cast ? CODE_DUMMY : "", castSeq: lab.holySeq, team: 0, forced: "" };
       },
-      hasEffect: () => false,
+      // (Divine Shield is shown on its caster.)
+      hasEffect: (kind) => kind === "divineShield" && lab.abilityId === kind && lab.holyThrownAt !== null && lab.holyClock - lab.holyThrownAt < 6,
       handPosition: (out, which = "free") => {
         if (this.instance && which === "free") this.ensureShot(this.instance);
         const hand = which === "free" ? this.shot?.hand : this.instance?.bones.get(this.instance.throwsWith === "r" ? "hand_l" : "hand_r");
@@ -807,7 +820,10 @@ class Stage {
       get state() {
         const knockback = getAbility(lab.abilityId)?.effects.find((effect) => effect.type === "knockback");
         const flying = knockback?.type === "knockback" && lab.holyThrownAt !== null && lab.holyClock - lab.holyThrownAt < knockback.airTime;
-        return { castAbility: "", castElapsed: 0, castDuration: 0, castTarget: "", castSeq: 0, team: 1, forced: flying ? "knockback" : "" };
+        // (Called over: the hand takes it, but it stays where it stands.)
+        const rescue = getAbility(lab.abilityId)?.effects.find((effect) => effect.type === "rescue");
+        const held = rescue?.type === "rescue" && lab.holyThrownAt !== null && lab.holyClock - lab.holyThrownAt < rescue.airTime;
+        return { castAbility: "", castElapsed: 0, castDuration: 0, castTarget: "", castSeq: 0, team: 1, forced: flying ? "knockback" : held ? "rescue" : "" };
       },
       hasEffect: () => false,
       handPosition: (out) => out.copyFrom(this.targetHolder.getAbsolutePosition()).addInPlaceFromFloats(0, BODY_CENTER, 0),
@@ -994,6 +1010,8 @@ class Stage {
     this.codeFx.melee.onCombat({ kind: "damage", sourceId: caster.sessionId, targetId: target.sessionId, abilityId: this.abilityId, amount: 1, melee: true }, caster, target);
   }
 
+  private arcane: { caster?: ArcaneActor; target?: ArcaneActor } = {};
+
   private tickHoly(dt: number) {
     const melee = this.meleeActors();
     this.codeFx.melee.update(dt, [melee.caster]);
@@ -1008,6 +1026,24 @@ class Stage {
     }
     this.codeFx.holy.update(dt, [caster, target], byId);
     this.codeFx.fireball.update(dt, [caster, target]);
+    // The Arcanist's Bubble, Mirror Image (its puff only) and Toad (the dummy keeps its shape). The same
+    // objects from one image to the next: the Bubble follows its caster.
+    const spell = this.abilityId;
+    const casting = this.holyCast && ARCANE_SPELLS.has(spell) ? this.holyCast : null;
+    const shown = this.holyThrownAt === null ? Infinity : this.holyClock - this.holyThrownAt;
+    this.arcane.caster = Object.assign(this.arcane.caster ?? {}, {
+      ...{ sessionId: caster.sessionId, root: caster.root, isAlive: true, camp: caster.camp, handPosition: caster.handPosition },
+      state: { classId: this.classId, castAbility: casting ? spell : "", castElapsed: casting?.elapsed ?? 0, castDuration: casting?.duration ?? 0 },
+      hasEffect: (kind) => kind === "bubble" && spell === kind && shown < 5,
+      ownSpell: () => false,
+    } satisfies ArcaneActor);
+    this.arcane.target = Object.assign(this.arcane.target ?? {}, {
+      ...{ sessionId: target.sessionId, root: target.root, isAlive: true, camp: target.camp, handPosition: target.handPosition },
+      state: { classId: "", castAbility: "", castElapsed: 0, castDuration: 0 },
+      hasEffect: (kind) => kind === "toad" && spell === kind && shown < 6,
+      ownSpell: () => false,
+    } satisfies ArcaneActor);
+    this.codeFx.arcane.update(dt, [this.arcane.caster, this.arcane.target]);
     this.tickGuard(dt);
   }
 
@@ -1016,7 +1052,7 @@ class Stage {
     const { caster, target } = this.holy();
     const ability = getAbility(this.abilityId);
     // (The hermit throws its heals: to the dummy, to see them fly.)
-    const onTarget = this.abilityId === "smite" || (!!this.instance?.starHorn && !HOLY_SPELLS.has(this.abilityId));
+    const onTarget = this.abilityId === "smite" || this.abilityId === "lightPillar" || this.abilityId === "faithCall" || (!!this.instance?.starHorn && !HOLY_SPELLS.has(this.abilityId));
     this.holyThrownAt = this.holyClock;
     this.codeFx.holy.onAbility(this.abilityId, caster, onTarget ? target : caster, [target]);
     const strikes = strikesOf(ability);
@@ -1532,6 +1568,8 @@ class Stage {
   private tick(dt: number) {
     this.fx.update();
     this.codeFx.update(dt);
+    // (In a match the game drives them.)
+    this.codeFx.marksman.updateShots(dt * this.codeFx.bolts.timeScale);
     this.tickHoly(dt);
     this.codeFx.updateScenery(dt);
     this.tickCodeStatus(dt, this.mode === "play" && !this.workshop && this.sequence ? this.sequence.time : null);
@@ -1541,6 +1579,7 @@ class Stage {
     const entry = this.entry;
     if (!this.targetFrozen) this.targetAnimator?.update(this.idleInput());
     // « Retouche » tab: the clip is played by hand, nothing else moves the character.
+    if (this.instance?.guns) this.instance.guns.oneHanded = !!this.retouch;
     if (this.retouch) {
       this.retouch.update(dt);
       this.onFrame?.({ playhead: null, cast: null });
@@ -1623,12 +1662,15 @@ class Stage {
         const actors = this.holy();
         this.codeFx.fireball.onAbility(this.abilityId, actors.caster, actors.target);
       }
+      if (ARCANE_SPELLS.has(this.abilityId)) {
+        this.holyThrownAt = this.holyClock;
+        this.codeFx.arcane.onAbility(this.abilityId, this.arcane.caster, this.arcane.target);
+      }
       if (MELEE_SPELLS.has(this.abilityId)) this.releaseMelee();
       if (GUARD_SPELLS.has(this.abilityId)) this.releaseGuard();
       // Résurrection de zone : le mannequin fait l'allié relevé (en jeu, à la réception de son événement de combat).
       this.codeFx.revived(this.abilityId, target, tuned.impact);
       if (getAbility(this.abilityId)?.effects.some((effect) => effect.type === "damage")) this.codeFx.magicHit(this.abilityId, target, tuned.impact);
-      if (this.abilityId === "bubble") this.codeFx.statuses.bubbleWasApplied(CODE_DUMMY);
       // Sons du code (comme GameAudio) pour les moments dont les sons ne sont pas réglés.
       const code = ABILITY_SOUNDS[this.abilityId];
       const hasSound = (effects: AnimationEffect[] | undefined) => !!effects?.some((effect) => effect.type === "sound");
@@ -2863,6 +2905,8 @@ function AnimationLab() {
   const playPose = tab === "placement" && placement.kind === "weapon" && placement.slot === PLAY_SLOT;
   useEffect(() => stageRef.current?.setPlayPose(playPose), [playPose, stage]);
   const placementNode = tab === "placement" ? (instance?.attachments?.find((a) => a.key === placementKey(placement))?.node ?? null) : null;
+  // (A gun worn at the belt is placed in the hand, see Holster in marksmanGear.ts.)
+  useEffect(() => (placementNode?.metadata as { keepInHand?: () => void } | null)?.keepInHand?.(), [placementNode]);
 
   const animations = useMemo(() => {
     if (!instance) return [];

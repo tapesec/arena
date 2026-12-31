@@ -2,5 +2,8 @@
   "gardien": { "face": [[485, 392], [525, 245]], "size": [440, 430], "feet": [1000, 1000], "scale": 1 },
   "pretre": { "face": [[583, 325], [540, 430]], "size": [430, 470], "feet": [1040, 1040], "scale": 1 },
   "arcaniste": { "face": [[540, 385], [548, 365]], "size": [380, 380], "feet": [1040, 1040], "scale": 1 },
-  "lame": { "face": [[557, 410], [560, 455]], "size": [330, 360], "feet": [1040, 1040], "scale": 1.24 }
+  "lame": { "face": [[557, 410], [560, 455]], "size": [330, 360], "feet": [1040, 1040], "scale": 1.24 },
+  "tireur": { "face": [[544, 345], [546, 365]], "size": [330, 330], "feet": [1062, 1062], "scale": 1.12 },
+  "batisseur": { "face": [[545, 262], null], "size": [350, null], "feet": [1040, null], "scale": 1 },
+  "necromancien": { "face": [null, [552, 520]], "size": [null, 410], "feet": [null, 1040], "scale": 1 }
 }

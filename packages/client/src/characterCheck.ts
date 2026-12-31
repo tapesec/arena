@@ -6,18 +6,19 @@ import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { Ray } from "@babylonjs/core/Culling/ray";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { getClass } from "@arena/shared";
 import { refreshWorld } from "./game/bones";
-import { CAST_LOOP, playedAnimations, relaxedAnimations } from "./game/CharacterAnimator";
+import { CAST_LOOP, CharacterAnimator, playedAnimations, relaxedAnimations } from "./game/CharacterAnimator";
 import { GAME_CAMERA } from "./game/CameraController";
 import { CLASS_ANIMATIONS, CharacterAssets, INSTRUMENT_ANIMATIONS, type CharacterInstance } from "./game/characterAssets";
 import { gameCharacter } from "./game/gameAppearances";
 import { GAME_LIGHTING, applyLighting } from "./game/gameLighting";
-import { SHOT_CLIP, createShotGesture } from "./game/shotGesture";
+import { MODEL_SHOTS, SHOT_CLIP, createShots, type ShotGesture } from "./game/shotGesture";
 import { shootsBolts } from "./game/spellFx";
 import { TUNING } from "./game/tuning";
 
@@ -29,8 +30,7 @@ import { TUNING } from "./game/tuning";
 // model's scale, as the measures of the recipe.
 const SCALE = 1.2;
 const SAMPLES = 10;
-// As in PlayerVisual: no weapon in hand while pacified, no light (and the mount lies down) once dead.
-const PACIFIED_RUN = "Zombie_Run_Fwd_Loop";
+// As in PlayerVisual: no light (and the mount lies down) once dead.
 const DEATH = "Death01";
 const WEAPON_POINTS = 220;
 const ARM_POINTS = 90;
@@ -330,7 +330,7 @@ function measure(body: Skin[], weapons: Weapon[]): Finding[] {
     }
     add(hand === "l" ? "Avant-bras gauche" : "Avant-bras droit", deepest(torso, points));
   }
-  // Those hidden in the game are left out (pacified, playing the lute).
+  // Those hidden in the game are left out (playing the lute).
   const shown = weapons.filter((weapon) => weapon.node.isEnabled());
   const solids = shown.map(weaponSolid);
   shown.forEach((weapon, w) => {
@@ -517,7 +517,8 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
   const rest = restOf(instance);
   const weapons = weaponsOf(instance);
   const body = skins(instance, new Set(weapons.flatMap((w) => w.meshes)));
-  const shot3 = createShotGesture(scene, parent, instance.bones, shootsBolts(classId) ? instance.animations.get(SHOT_CLIP) : undefined, instance.throwsWith, instance.chestAside);
+  const shots = shootsBolts(classId) ? createShots(scene, parent, instance.bones, instance.animations, instance.model, instance.throwsWith, instance.chestAside) : null;
+  const shot3 = shots?.basic ?? null;
 
   let playing: AnimationGroup | null = null;
   let last = performance.now();
@@ -533,7 +534,6 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
     last = now;
     instance.setStowed(stowed);
     instance.setPlaying(INSTRUMENT_ANIMATIONS.has(clip), true);
-    instance.setArmed(clip !== PACIFIED_RUN);
     instance.setLit(clip !== DEATH);
     // Between the engine's own marks: its clock (arms spread, mount, capes) stands still otherwise.
     engine.beginFrame();
@@ -706,10 +706,12 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
     }
   }
   if (shot3) {
-    for (const [clip, use] of [
-      [set.idle, "attaque de base, immobile"],
-      ["Jog_Fwd_Loop", "attaque de base, en courant"],
-    ]) {
+    const own = MODEL_SHOTS[instance.model];
+    const gestures = [{ name: "attaque de base", gesture: shot3, played: own?.basic.clip ?? SHOT_CLIP }, ...[...shots!.abilities].map(([id, gesture]) => ({ name: id, gesture, played: own.abilities[id].clip }))];
+    for (const { clip, use, gesture, played } of gestures.flatMap(({ name, ...one }) => [
+      { ...one, clip: set.idle, use: `${name}, immobile` },
+      { ...one, clip: "Jog_Fwd_Loop", use: `${name}, en courant` },
+    ])) {
       await pose(clip, false);
       const group = playing! as AnimationGroup;
       const fps = group.targetedAnimations[0]?.animation.framePerSecond ?? 30;
@@ -717,9 +719,13 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
       const strained: Strained = new Map();
       // Thrown at several moments of the stride.
       for (const phase of [0, 0.33, 0.66]) {
-        shot3.play(() => parent.position.add(new Vector3(0, 0, 8)));
+        const ahead = () => parent.position.add(new Vector3(0, 0, 8));
+        gesture.play(ahead);
+        instance.guns?.point(gesture.side, ahead, gesture.length, gesture);
+        if (gesture.side === "r") instance.sling?.throws(gesture.length, gesture.whip, gesture.whirls);
+        if (gesture.side === "r") instance.wand?.throws(gesture.length, gesture.whip);
         const started = performance.now();
-        for (let t = 0; t < 700; t = performance.now() - started) {
+        for (let t = 0; t < Math.max(700, gesture.length * 1000); t = performance.now() - started) {
           frame = group.from + ((phase * (group.to - group.from) + (t / 1000) * fps) % (group.to - group.from));
           step(false, clip);
           kept.add(measure(body, weapons));
@@ -727,9 +733,9 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
           await wait(5);
         }
       }
-      record(SHOT_CLIP, [use], false, kept.worst, kept.pictures());
+      record(played, [use], false, kept.worst, kept.pictures());
       reports[reports.length - 1].strains = [...strained.values()].map((s) => s.what);
-      for (const s of strained.values()) limbs.push({ title: `${SHOT_CLIP} · ${use}`, lines: [{ text: s.what, color: "#ffd36a" }], pictures: s.pictures });
+      for (const s of strained.values()) limbs.push({ title: `${played} · ${use}`, lines: [{ text: s.what, color: "#ffd36a" }], pictures: s.pictures });
     }
   }
   // A hand whose fingers follow no bone of their own cannot be told open from closed.
@@ -737,4 +743,76 @@ async function check(classId: string, camp: number, { look, fix }: Options) {
   return { ungauged, model: character.appearance.model.replace(/^custom:/, ""), turnaround: sheet(turnaround, 4), poses: sheet(tiles, 3), limbs: limbs.length ? sheet(limbs, 3) : null, reports, missing };
 }
 
-Object.assign(window, { checkCharacter: check });
+// ---- A little film of a class that shoots over its run: at rest, off it goes, each of its gestures, then it stops.
+
+const FILM_RATE = 30;
+async function film(classId: string, camp: number) {
+  const character = gameCharacter(classId, camp);
+  const set = CLASS_ANIMATIONS[classId];
+  if (!character || !set) throw new Error(`Aucun personnage « ${classId} », camp ${camp + 1}`);
+  const parent = new TransformNode("filmed", scene);
+  const instance = (await new CharacterAssets(scene).create(classId, parent, undefined, character))!;
+  const shots = createShots(scene, parent, instance.bones, instance.animations, instance.model, instance.throwsWith, instance.chestAside);
+  const animator = new CharacterAnimator(instance.animations, instance.set, TUNING[classId]);
+  scene.render();
+  await scene.whenReadyAsync();
+  // A clock of its own: every image is worth the same time, however long it takes to draw.
+  const real = performance.now.bind(performance);
+  let clock = real();
+  performance.now = () => clock;
+  const frames: string[] = [];
+  const gestures = [shots.basic, ...shots.abilities.values()].filter((gesture) => !!gesture);
+  // Speed ahead and to its right, seconds, and the gesture it starts with.
+  const run = 5.5;
+  const acts: [forward: number, right: number, seconds: number, gesture?: ShotGesture][] = [
+    [0, 0, 0.8],
+    [run, 0, 1.6],
+    [0, 0, 2.2],
+    ...gestures.map((gesture): [number, number, number, ShotGesture] => [run, 0, 1, gesture]),
+    [0, run, 0.8, gestures[0]],
+    [0, 0, 1.6],
+    [0, 0, 1, gestures[0]],
+    [0, 0, 1, gestures[1]],
+  ];
+  const marks: number[] = [];
+  const eyes = [0, 1].map((k) => {
+    const eye = new FreeCamera(`eye-${k}`, Vector3.Zero(), scene);
+    eye.minZ = camera.minZ;
+    eye.viewport = new Viewport(k / 2, 0, 0.5, 1);
+    return eye;
+  });
+  scene.activeCameras = eyes;
+  try {
+    for (const [forward, right, seconds, gesture] of acts) {
+      marks.push(frames.length);
+      if (gesture) {
+        const ahead = () => parent.position.add(new Vector3(0, 0, 8));
+        gesture.play(ahead);
+        instance.guns?.point(gesture.side, ahead, gesture.length, gesture);
+        if (gesture.side === "r") instance.sling?.throws(gesture.length, gesture.whip, gesture.whirls);
+        if (gesture.side === "r") instance.wand?.throws(gesture.length, gesture.whip);
+      }
+      for (let i = 0; i < seconds * FILM_RATE; i++) {
+        clock += 1000 / FILM_RATE;
+        parent.position.addInPlaceFromFloats(right / FILM_RATE, 0, forward / FILM_RATE);
+        animator.update({ alive: true, castAbility: "", castElapsed: 0, castDuration: 0, castSeq: 0, stunned: false, charging: false, rampart: false, rooted: false, pacified: false, forward, right });
+        // From its right, ahead, then as in a match from closer: drawn at once (a second drawing would move what sways twice).
+        [shot(parent.position.add(new Vector3(0, 1.2, 0)), 55, 12, 5.5), shot(parent.position.add(new Vector3(0, 1.1, 0)), 160, 90 - (GAME_CAMERA.beta * 180) / Math.PI, 8)].forEach((view, k) => {
+          eyes[k].position.copyFrom(view.from);
+          eyes[k].setTarget(view.target);
+          eyes[k].fov = view.fov;
+        });
+        engine.beginFrame();
+        scene.render();
+        engine.endFrame();
+        frames.push(canvas.toDataURL("image/jpeg", 0.85));
+      }
+    }
+  } finally {
+    scene.activeCameras = [];
+    performance.now = real;
+  }
+  return { frames, marks, rate: FILM_RATE };
+}
+
+Object.assign(window, { checkCharacter: check, filmCharacter: film });

@@ -1,18 +1,21 @@
 // Checks characters of the game before they are delivered: poses each one in every clip its class plays, measures how
 // deep its weapons and its forearms go into its body, and draws two contact sheets (all round and hands; every pose at
 // its worst moment). It works on the characters as the game loads them: run npm run build-appearances first.
-// Usage: node scripts/check-character.mjs <class> <1|2: camp> [more pairs...] | all  [look=3] [fix=6] [out=<folder>] [url=http://localhost:5173]
+// Usage: node scripts/check-character.mjs <class> <1|2: camp> [more pairs...] | all  [look=3] [fix=6] [out=<folder>] [url=http://localhost:5173] [film=1]
+//   film: instead of the measures, a film of its run, its shots and its stops (film.mp4 and film.jpg; needs ffmpeg).
 //   look, fix: depths (cm) from which a pose is to be looked at, and to be corrected.
 // Needs the client's dev server (npm run dev:client) and Chrome (CHROME: its path, if it is elsewhere).
 // Writes <out>/<class>-<camp>/{tour,poses,membres}.jpg and rapport.md; out: ~/devProject/tripo-out/controles unless told.
 // Exits with 1 when a pose often on screen is to be corrected.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 
-const CLASSES = ["gardien", "pretre", "arcaniste", "lame", "barde"];
-const set = { look: "3", fix: "6", out: path.join(homedir(), "devProject/tripo-out/controles"), url: "http://localhost:5173" };
+// (The last ones exist in one camp only.)
+const ONE_CAMP = { batisseur: "1", necromancien: "2", golem: "2", retiaire: "2", mirmillon: "2" };
+const CLASSES = ["gardien", "pretre", "arcaniste", "lame", "barde", "tireur", ...Object.keys(ONE_CAMP)];
+const set = { look: "3", fix: "6", out: path.join(homedir(), "devProject/tripo-out/controles"), url: "http://localhost:5173", film: "" };
 const names = [];
 for (const arg of process.argv.slice(2)) {
   const at = arg.indexOf("=");
@@ -20,7 +23,7 @@ for (const arg of process.argv.slice(2)) {
   else if (arg.slice(0, at) in set && arg.length > at + 1) set[arg.slice(0, at)] = arg.slice(at + 1);
   else throw new Error(`Unknown option: ${arg}`);
 }
-const jobs = names[0] === "all" ? CLASSES.flatMap((id) => [[id, "1"], [id, "2"]]) : names.flatMap((id, i) => (i % 2 ? [] : [[id, names[i + 1]]]));
+const jobs = names[0] === "all" ? CLASSES.flatMap((id) => (ONE_CAMP[id] ? [[id, ONE_CAMP[id]]] : [[id, "1"], [id, "2"]])) : names.flatMap((id, i) => (i % 2 ? [] : [[id, names[i + 1]]]));
 const [look, fix] = [Number(set.look), Number(set.fix)];
 if (!jobs.length || !jobs.every(([id, camp]) => CLASSES.includes(id) && /^[12]$/.test(camp ?? "")) || !(look >= 0 && fix >= look))
   throw new Error("Usage: node scripts/check-character.mjs <class> <1|2> [more pairs...] | all [look=3] [fix=6] [out=<folder>] [url=<dev server>]");
@@ -91,6 +94,20 @@ try {
     for (const until = Date.now() + 40_000; !(await run("location.pathname.endsWith('character-check.html') && !!window.checkCharacter").catch(() => false)); ) {
       if (Date.now() > until) throw new Error(["The page did not start.", ...errors].join("\n"));
       await wait(100);
+    }
+    if (set.film) {
+      const { frames, marks, rate } = await run(`filmCharacter(${JSON.stringify(classId)}, ${Number(camp) - 1})`);
+      if (errors.length) throw new Error(errors.join("\n"));
+      const folder = path.join(set.out, `${classId}-${camp}`);
+      mkdirSync(folder, { recursive: true });
+      const shots = mkdtempSync(path.join(tmpdir(), "film-character-"));
+      frames.forEach((url, i) => writeFileSync(path.join(shots, `${String(i).padStart(4, "0")}.jpg`), Buffer.from(url.split(",")[1], "base64")));
+      const input = ["-y", "-loglevel", "error", "-framerate", String(rate), "-i", path.join(shots, "%04d.jpg")];
+      execFileSync("ffmpeg", [...input, "-pix_fmt", "yuv420p", "-crf", "20", path.join(folder, "film.mp4")]);
+      execFileSync("ffmpeg", [...input, "-vf", `select='not(mod(n,5))',scale=450:-1,tile=6x${Math.ceil(frames.length / 30)}`, "-frames:v", "1", "-update", "1", path.join(folder, "film.jpg")]);
+      rmSync(shots, { recursive: true });
+      console.log(`${classId} ${camp} : ${frames.length} images, un geste aux images ${marks.join(", ")} -> ${path.join(folder, "film.mp4")}`);
+      continue;
     }
     const { model, turnaround, poses, limbs, reports, missing, ungauged } = await run(`checkCharacter(${JSON.stringify(classId)}, ${Number(camp) - 1}, ${JSON.stringify({ look, fix })})`);
     const folder = path.join(set.out, `${classId}-${camp}`);

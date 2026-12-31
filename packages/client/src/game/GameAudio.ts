@@ -1,5 +1,5 @@
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { getAbility, revivesInArea, type CombatEvent, type MatchPhase } from "@arena/shared";
+import { AUTO_SHOT_RELEASE, getAbility, revivesInArea, type CombatEvent, type MatchPhase } from "@arena/shared";
 import { audio, type SoundName } from "../audio/AudioManager";
 import type { CameraController } from "./CameraController";
 import type { PlayerVisual } from "./PlayerVisual";
@@ -39,7 +39,9 @@ import {
   STEP_VOLUME_SELF,
   SWINGS,
   SWING_VOLUME,
-  VOICES,
+  IDOL_LAUGHS,
+  voiceOf,
+  CROAK_VOLUME,
   VOICE_VOLUME,
   WALK_STRIDE,
 } from "./commonSounds";
@@ -71,6 +73,7 @@ interface Tracked {
   stride: number;
   lastPain: number;
   lastHealed: number;
+  croaks: number;
 }
 
 // Traduit les événements de la partie en sons, spatialisés par rapport à la caméra.
@@ -81,7 +84,17 @@ const BOLT_CAST_OF: Record<string, Cue[]> = {
   arcaniste: [{ sound: "traitLanceur", volume: 0.55 }],
   pretre: [{ sound: "traitLanceur", volume: 0.55 }],
 };
+// The Marksman's two weapons, by camp: what is thrown (its snap, 0.04 s into the sound, as it leaves), and how it lands.
+const MARKSMAN_SHOT: Cue[][] = [[{ sound: "fronde", volume: 1.2, delay: AUTO_SHOT_RELEASE - 0.04 }], [{ sound: "arbalete", delay: AUTO_SHOT_RELEASE - 0.04 }]];
+const MARKSMAN_HIT: Cue[][] = [[{ sound: "bille", volume: 0.85 }], [{ sound: "carreau", volume: 0.9 }]];
+// (Three of them, a tenth of a second apart.)
+const VOLLEY_HIT: Cue[] = [{ sound: "bille", volume: 0.7, rate: 1.05 }];
 const BOLT_HIT: Cue[] = [{ sound: "spellFantasy1", volume: 0.45, rate: 1.5 }];
+
+// Between the sounds of two mirrors that burst together (s).
+const BURST_APART = 0.08;
+
+const isMirror = (player: PlayerVisual) => (player.state.classId as string) === "mirror";
 
 export class GameAudio {
   private tracked = new Map<string, Tracked>();
@@ -105,9 +118,18 @@ export class GameAudio {
 
   onAbility(abilityId: string, caster: PlayerVisual | undefined, target: PlayerVisual | undefined) {
     if (MELEE_ABILITIES.has(abilityId) && caster && !hasSoundTrack(abilityId, "caster")) this.swing(caster);
+    if (abilityId === "idol" && caster) this.playCues([IDOL_LAUGHS[caster.state.team] ?? IDOL_LAUGHS[0]], caster.root.position);
     const sounds = ABILITY_SOUNDS[abilityId];
     if (!sounds) return;
-    if (sounds.cast && caster && !tunedSounds(abilityId, "caster")) this.playCues(sounds.cast, caster.root.position);
+    let delay = 0;
+    if (abilityId === "mirrorBurst" && caster) {
+      this.burst.add(caster.sessionId);
+      // (Two mirrors at once: a moment apart, or the second one would not be heard.)
+      const now = performance.now();
+      if (now - this.lastBurst < BURST_APART * 1000) delay = BURST_APART;
+      this.lastBurst = now;
+    }
+    if (sounds.cast && caster && !tunedSounds(abilityId, "caster")) this.playCues(sounds.cast, caster.root.position, delay);
     // Une résurrection de zone (Intervention divine) résonne sur chaque allié relevé (voir onCombat), pas sur son
     // lanceur.
     const ability = getAbility(abilityId);
@@ -115,13 +137,16 @@ export class GameAudio {
       // Un sort à projectile résonne à son arrivée.
       const gap = caster ? Math.hypot(caster.root.position.x - target.root.position.x, caster.root.position.z - target.root.position.z) : 0;
       const delay = isProjectile(abilityId) ? flightTime(abilityId, gap) : 0;
-      this.playCues(sounds.impact, target.root.position, delay);
+      // (A zone that bursts later is heard where it is, not where its target has gone.)
+      const stays = ability?.effects.some((effect) => effect.type === "eruption");
+      this.playCues(sounds.impact, stays ? target.root.position.clone() : target.root.position, delay);
     }
   }
 
   // A caster throws the bolt of its basic attack: a short whisper of magic from its hand.
   onShot(caster: PlayerVisual) {
-    this.playCues(BOLT_CAST_OF[caster.state.classId] ?? BOLT_CAST, caster.root.position);
+    const { classId, team } = caster.state;
+    this.playCues(classId === "tireur" ? MARKSMAN_SHOT[team] ?? BOLT_CAST : (BOLT_CAST_OF[classId] ?? BOLT_CAST), caster.root.position);
   }
 
   onCombat(event: CombatEvent, source: PlayerVisual | undefined, target: PlayerVisual | undefined) {
@@ -136,16 +161,21 @@ export class GameAudio {
     switch (event.kind) {
       case "damage": {
         // (What the umbrellas send back lands like a bolt.)
-        if ((bolt || event.abilityId === "parasol") && !event.killed) this.playCues(BOLT_HIT, position);
+        // (The Marksman's own are heard even when they kill; the beads of the Mirage's mirrors are glass too.)
+        const shot = event.abilityId === "glassBead" ? VOLLEY_HIT : bolt && source?.state.classId === "tireur" ? MARKSMAN_HIT[source.state.team] : undefined;
+        if (shot) this.playCues(shot, position);
+        else if ((bolt || event.abilityId === "parasol") && !event.killed) this.playCues(BOLT_HIT, position);
         // A killing melee blow has its own sound, in place of the usual hit (a tuned impact track included, silenced by
         // TargetVisuals).
+        // (Glass is not flesh: a mirror is only heard as it breaks, see mirror.)
+        if (melee && isMirror(target)) break;
         if (melee && event.killed) this.playCues([{ track: this.pick("meleeKill") }], position, HIT_DELAY);
         else if (melee && (event.abilityId === "auto" || !hasSoundTrack(event.abilityId, "impact"))) {
           const heavy = event.crit || event.abilityId === "backstab";
           this.playCues([heavy ? HEAVY_HIT : HIT], position, HIT_DELAY);
         }
         if (event.killed) {
-          const voice = VOICES[target.state.classId];
+          const voice = voiceOf(target.state.classId, target.state.team);
           if (voice) this.playCues([{ ...voice.death, volume: (voice.death.volume ?? 1) * VOICE_VOLUME }], position, 0, isSelf);
           if (isSelf) audio.play(ALERTS.death, { priority: true });
         } else this.pain(target, isSelf);
@@ -168,6 +198,9 @@ export class GameAudio {
       case "parried":
         // Paper and bamboo rather than a shield.
         this.playCues([{ sound: "hitWood", rate: 1.35 }], position, outcomeDelay(event.abilityId));
+        break;
+      case "sheltered":
+        this.playCues([{ sound: "hitWood", rate: 1.35 }], position);
         break;
       case "evaded":
         this.playAt(EVADE_SOUND, position);
@@ -223,6 +256,8 @@ export class GameAudio {
     for (const player of players) {
       // (The summoned elementals fly: no steps.)
       if (!player.state.owner) this.footsteps(player, player === self, dt);
+      this.croak(player);
+      if (isMirror(player)) this.mirror(player);
     }
 
     // Battement de cœur quand la vie est basse.
@@ -238,6 +273,29 @@ export class GameAudio {
 
   // Sol sous les pieds (peinture de la carte, voir MapStage.groundKind), donné par le jeu une fois la carte chargée.
   groundAt: (x: number, z: number) => "stone" | "dirt" | "grass" = () => "grass";
+
+  // One of the Mirage's mirrors breaks: struck, one too many, its time up, or fallen with her.
+  private mirror(unit: PlayerVisual) {
+    if (unit.isAlive) this.mirrors.add(unit.sessionId);
+    else if (this.mirrors.delete(unit.sessionId) && !this.burst.delete(unit.sessionId)) this.playCues([{ sound: "miroirCasse", volume: 0.8 }], unit.root.position);
+  }
+  // Those that stand, and those that burst (told a moment before they fall): these have a louder sound of their own.
+  private mirrors = new Set<string>();
+  private burst = new Set<string>();
+  private lastBurst = -Infinity;
+
+  // Changed into a toad or a ball of shadow: heard each time it swells (see ToadModel).
+  private croak(player: PlayerVisual) {
+    if (!player.croaks) {
+      const known = this.tracked.get(player.sessionId);
+      if (known) known.croaks = 0;
+      return;
+    }
+    const tracked = this.track(player);
+    if (player.croaks === tracked.croaks) return;
+    tracked.croaks = player.croaks;
+    if (player.cry) this.playAt(player.cry, player.root.position, CROAK_VOLUME);
+  }
 
   // Un bruit de pas à chaque foulée parcourue, selon le sol : pavés, herbe, ou terre des chemins.
   private footsteps(player: PlayerVisual, isSelf: boolean, dt: number) {
@@ -263,7 +321,7 @@ export class GameAudio {
     let tracked = this.tracked.get(player.sessionId);
     if (!tracked) {
       const { x, z } = player.root.position;
-      tracked = { x, z, stride: 0, lastPain: -Infinity, lastHealed: -Infinity };
+      tracked = { x, z, stride: 0, lastPain: -Infinity, lastHealed: -Infinity, croaks: 0 };
       this.tracked.set(player.sessionId, tracked);
     }
     return tracked;
@@ -277,7 +335,7 @@ export class GameAudio {
 
   // Cri de douleur, pas à chaque coup.
   private pain(target: PlayerVisual, isSelf: boolean) {
-    const voice = VOICES[target.state.classId];
+    const voice = voiceOf(target.state.classId, target.state.team);
     const tracked = this.track(target);
     const now = performance.now() / 1000;
     if (!voice || now - tracked.lastPain < PAIN_INTERVAL || Math.random() > PAIN_CHANCE) return;
@@ -287,7 +345,7 @@ export class GameAudio {
 
   // Soupir de soulagement d'un personnage soigné (seules les voix de femme en ont un).
   private healed(target: PlayerVisual) {
-    const voice = VOICES[target.state.classId];
+    const voice = voiceOf(target.state.classId, target.state.team);
     const tracked = this.track(target);
     const now = performance.now() / 1000;
     if (!voice?.healed || now - tracked.lastHealed < HEALED_INTERVAL) return;
@@ -321,6 +379,13 @@ export class GameAudio {
   }
 
   // Joue une suite de sons à un endroit, après "delay" secondes (la position est relevée au moment de jouer).
+  // A sound of the drawn world (a pillar, a golem), where it is.
+  readonly heard = (cue: Cue, at: Vector3): { stop(): void } | null => {
+    if (cue.track !== undefined) return this.sink.play(cue.track, at, { volume: cue.volume ?? 1, rate: cue.rate ?? 1, loop: false, offset: 0 });
+    this.playCues([cue], at.clone());
+    return null;
+  };
+
   private playCues(cues: Cue[], position: Vector3, delay = 0, priority = false) {
     for (const cue of cues) {
       const wait = delay + (cue.delay ?? 0);

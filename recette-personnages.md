@@ -91,6 +91,9 @@ Hauteurs, coiffe comprise : Arcaniste d'Ombre 2,05 à 2,1 m ; Arcaniste des Nué
 Gardiens 2,25 à 2,3 m ; Prêtre à la lune 1,72 m. `clean-arms` : sans lui, les pans du manteau suivent les mains.
 Regarder ensuite le modèle sous toutes ses faces, de dessus aussi.
 
+**Les pieds** : Tripo les pose à plat, ou presque (talon de la Mirage en l'air : `toes-up=6`, à juger de côté, talon et pointe à la même hauteur) ; c'était notre alignement qui relevait les pointes (jusqu'à 30°) et roulait les pieds. Corrigé dans `align-tripo-skeleton.mjs` le 2026-12-30 : un modèle aligné depuis
+n'a pas besoin de `FOOT_TURNS` (`levelFeet.ts`), qui redresse ceux d'avant en jeu. En réaligner un : retirer son entrée.
+
 ## 4. L'arme
 
 ```sh
@@ -106,6 +109,32 @@ node scripts/prepare-tripo-weapon.mjs tripo.glb sortie.glb <hammer|shield|staff>
 - **Épée** : `staff <taille> grip=0.13 haft noglow`, puis `scripts/flatten-blade.mjs` (Tripo fait la lame aussi épaisse que large).
 - `turning=H` : ce qui est au-dessus de cette part de la hauteur devient une pièce qui **tourne** (`TURNING_HEADS`).
 
+### Une arme faite dans Blender, sans Tripo (les Tireurs, 2026-12-30)
+
+Pour un objet aux formes simples : `scripts/build-marksman-gear.py` et `build-digger-gear.py`, tous deux sur `gear_shapes.py` (Blender sans fenêtre, 10 s, usage en tête du fichier). Chaque forme est tracée **en pixels sur le dessin**, qui est ensuite projeté
+sur elle, devant et derrière : elle garde la peinture. 600 à 1 500 triangles, 40 à 90 Ko, manche et prise justes du premier coup. Demander un dessin bien de face, objets séparés, fond gris uni.
+Les trous de l'objet, où le gris se voit, se notent dans `HOLES`, sinon du gris bave sur les bords.
+Ce qui se porte sur le corps (voiles, fioles) : `scripts/assemble-marksman-gear.mjs` réunit les pièces dans le repère de l'os (placement à zéro dans `mounts`), chacune un nœud qui bouge seul.
+Dans le catalogue, une arme va dans `weapons`, le reste dans `accessories`.
+
+### Une arme à deux mains, bras de Tripo trop gros (Jabal, 2026-12-30)
+
+Tenue d'une seule main, la pioche traversait la tête et les cuisses. `mountPickaxe` (`marksmanGear.ts`) tient l'arme devant le buste, l'autre main posée sur le manche, au repos et à la course ; pendant les coups, l'animation reprend la main.
+Régler `PICK_CARRY` (place du poignet depuis le milieu des épaules, en mètres, et direction de l'arme) puis relancer `check-character.mjs` : 10 cm plus haut et 6 cm plus en avant, et les défauts sont passés de 12 à 6.
+
+### Un tireur : il tire par-dessus sa course (2026-12-30)
+
+- `MODEL_SHOTS` (`shotGesture.ts`) : pour l'attaque de base et chaque compétence, l'animation, le bras qui tire et l'instant du tir. Seuls le bras et le buste jouent, les jambes courent toujours. Dans `CLASS_ANIMATIONS`, ces compétences valent `""`.
+- `ringerGear.ts` : le livre de Tolla posé sur la main gauche ouverte, paume vers le haut (`mountGrimoire` : le bras est placé par code, les doigts reprennent leur pose de repos, droits), et sa baguette (`mountWand`), dont le bout sert de départ à ses sorts.
+- `marksmanGear.ts` : les armes à feu pointent vers la cible (`mountGuns`) ; la fronde tourne en course puis se balance à l'arrêt (`mountSling`, réglages `WHIRL`, `LET_GO`, `DAMPING`) ; voiles et fioles suivent la course (`mountSway`). Le Nightrunner porte son tromblon à deux mains, en travers du torse, à l'arrêt comme en course (`CARRY`, `CARRIES`) ; il ne le lâche de la main gauche que pour l'arbalète, le grappin et le fumigène, projeté en l'air, en roulade ou mort. Une pose posée par code sur une allure se juge dans **toutes** les directions (`poses.jpg`) : le buste y tourne de plus d'un quart de tour.
+- **Voir le mouvement** : `node scripts/check-character.mjs <classe> <1|2> film=1` filme course, tirs et arrêts (`film.mp4`, `film.jpg`). Les planches ne montrent que le pire instant de chaque pose.
+
+## 4 bis. Un objet posé au sol (les idoles du Gardien, 2026-12-30)
+
+Une image de concept de trois quarts, un objet par image, suffit : `image_to_model` directement (HD v3.1, 8 000 faces, `delight`), export GLB en texture 1024. Puis
+`decode-meshopt.mjs`, `paint-light.mjs`, et `node scripts/prepare-prop.mjs <peint>.glb <sortie>.glb glow=0.3` : tourne la face vers +z (Tripo la met vers +x) et donne un peu de lumière propre pour la
+nuit. En jeu : `CharacterAssets.prop` (contour et ombre comme un personnage), **et ajouter le fichier à `productionModels()`** (`productionAssets.ts`), sinon il n'est jamais publié et l'objet est invisible en ligne. Environ 400 Ko. Penser à la vue de dessus : un visage sous une coiffure doit se pencher en arrière. Si la face regarde un peu de côté, `turn=<degrés>` (22 pour la boule d'ombre).
+
 ## 5. La lumière peinte dans la texture
 
 Dans cet ordre, toujours depuis l'original **non peint** (gardé dans `tripo-out/avant-peinture/`, armes dans `armes/`) :
@@ -114,13 +143,17 @@ Dans cet ordre, toujours depuis l'original **non peint** (gardé dans `tripo-out
    Ce qui est sous un bord de chapeau ou dans une capuche ne se voit pas : `brim=`, `band=`, `tip=` la mettent dessus.
 2. Contraste : `node scripts/paint-light.mjs out.glb final.glb` (armes : `size=512 feet=0.85 head=1.15`). Creux sombres
    et froids, arêtes claires, tête plus claire que les pieds. Ne coûte rien à l'affichage.
+3. Une peau d'une autre teinte (Tolla au vert jade de Knave) : `recolor-model-hues.mjs peint.glb out.glb "72-168=#589168" glow` ; `glow` recolore aussi la lumière propre, sauf les yeux. Le vert des Nightrunners et de Tolla : teinte 136°, médiane 98, 160, 115.
+4. Peau fluo (essayée sur Tolla et Knave le 2026-12-30, puis **retirée** : « encore trop fluo » pour le concepteur ; à ne reprendre qu'à sa demande) : `node scripts/paint-fluo-skin.mjs peint.glb fluo.glb <teinte min> <teinte max>`, en dernier. La peau est reconnue à sa teinte, recolorée
+   du vert profond au vert-jaune selon sa lumière, et éclaire par elle-même : la lumière orange de l'arène ne la ternit plus. `gain=` règle l'éclat (0,5 : au-dessus, « un poil trop fluo »), `curve=` garde le relief,
+   `eye=x:y:z:rayon` peint un œil jaune pâle dans une orbite sombre (un œil vert s'y perd). Tolla : `75 160 eye=-0.057:1.225:0.177:0.02 eye=0.061:1.2245:0.177:0.02`, depuis `sonneuse-peint-2.glb` ; Knave : `85 175`, depuis `nightrunner-peint.glb`.
 
 **Ne pas repeindre un fichier déjà peint** : le contraste s'ajoute à lui-même. Garder une copie à chaque étape. Ordre complet :
 
 1. `decode-meshopt.mjs` ;
 2. au besoin `gauntlet-fists.mjs` (mains, § 6 ter) ou `seat-rider.mjs` (cavalier, § 6 bis) ;
 3. `align-tripo-skeleton.mjs`, avec `clean-arms` et `level-hands` s'il le faut ;
-4. lumière propre, puis contraste ;
+4. lumière propre, puis contraste, puis peau fluo s'il y a lieu ;
 5. `cloud-hair-bones.mjs` en dernier.
 
 `level-hand.mjs` ne sert qu'à rattraper un modèle déjà fini.
@@ -252,8 +285,7 @@ les met en défaut. On **adapte la pose au modèle**, dans cet ordre :
 - [ ] Repos, course, pas de côté, recul, chaque sort, attaque de base, garde, mort : rien ne traverse, rien ne s'étire.
 - [ ] Les deux mains en gros plan, arme en main, de deux côtés.
 - [ ] Le visage visible d'en haut.
-- [ ] **Les semelles à plat** : les modèles sortent avec les pieds qui versent vers l'extérieur (7 à 22° sur les sept debout, 2026-12-27).
-      Mesurer l'inclinaison des faces du dessous au repos et l'inscrire dans `FOOT_ROLLS` (`game/levelFeet.ts`).
+- [ ] **Les semelles à plat**, de face et de côté (voir § 3, « Les pieds »).
 - [ ] La salle d'attente du 3v3 : son geste (`hud/lobby/salutes.ts`), puis ses images : `node scripts/shoot-fighters.mjs`, vérifier
       le cadre du visage dans `fighters.json`, `node scripts/pack-interface.mjs`.
 - [ ] De jour et de nuit, sur le sable et dans l'ombre des murs.

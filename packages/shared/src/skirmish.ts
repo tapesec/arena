@@ -4,22 +4,38 @@
 // A match: lobby (each player picks a camp and a class, bots hold the other places), loading, then rounds. A round:
 // everyone back in the pen of their camp behind its gate, the gates rise, a countdown, the fight; the team that
 // eliminates the other wins the round. The match goes to the first team two rounds ahead.
+import { getAbility, givesGlints, opensBleeds } from "./abilities";
+import { MARKSMAN_SHOT_SPEED } from "./combat";
 import { CLASSES, type ClassDef, type ClassId } from "./classes";
 import type { StartZone } from "./match";
 import type { Position } from "./movement";
 
 export const SKIRMISH_TEAM_SIZE = 3;
 
+// Classes whose rules are written but that nobody can pick yet, not ready to go online: neither the lobby
+// nor the bots propose them. Take a class out of this list to release it. On the development servers (UNRELEASED=1: see the
+// server's package.json and the client's vite.config.ts), they can be picked to try them.
+declare const process: { env: Record<string, string | undefined> };
+export const UNRELEASED_CLASSES: readonly ClassId[] = process.env.UNRELEASED === "1" ? [] : ["batisseur", "necromancien"];
+
 // Classes one can play for now, in the order of the lobby.
-export const SKIRMISH_CLASSES: ClassId[] = ["gardien", "pretre", "arcaniste", "lame"];
+export const SKIRMISH_CLASSES: ClassId[] = (["gardien", "pretre", "arcaniste", "lame", "tireur", "batisseur", "necromancien"] as ClassId[]).filter((id) => !UNRELEASED_CLASSES.includes(id));
 
 // Abilities of a class that differ from one camp to the other (0: Dawn, 1: Dusk). A class listed here is only played
 // in the camps that have a bar.
 export const CAMP_ABILITIES: Partial<Record<ClassId, Partial<Record<number, string[]>>>> = {
   lame: { 0: ["thrust", "parasol", "sunstroke", "soar"], 1: ["lacerate", "bite", "batSwarm", "bloodMoon"] },
+  tireur: { 0: ["glassBead", "standingMirror", "passage", "highNoon"], 1: ["buckshot", "contract", "grapple", "smokeBomb"] },
+  batisseur: { 0: ["pillar", "tunnel", "thrownPickaxe", "dynamite"] },
+  necromancien: { 1: ["net", "golem", "blight", "dread"] },
 };
 
-// The bar of a player who has unlocked nothing yet (choices provisional; three per class since 2026-12-19; Charge back in
+// What a character has of its own next to its class: the Nightrunner, sturdier than the Mirage, shoots less far.
+const CAMP_STATS: Partial<Record<ClassId, Partial<Record<number, Partial<Pick<ClassDef, "maxHp" | "autoAttack">>>>>> = {
+  tireur: { 1: { maxHp: 1150, autoAttack: { damage: 40, interval: 2, range: 15, speed: MARKSMAN_SHOT_SPEED } } },
+};
+
+// The bar of a player who has not composed theirs (choices provisional; three per class since 2026-12-19; Charge back in
 // the place of Protective Leap for the Guardian on 2026-12-20, Light Step for the Priest; a fourth on 2026-12-20: Guard
 // for the Guardian, Holy Shockwave for the Priest; the Arcanist on 2026-12-20: Fireball, Ice Wall, Fire Elementals,
 // and Frost Nova made instant).
@@ -28,6 +44,18 @@ export const STARTER_ABILITIES: Partial<Record<ClassId, string[]>> = {
   pretre: ["heal", "smite", "lightStep", "holyShockwave"],
   arcaniste: ["firebolt", "iceWall", "fireElementals", "frostNova"],
 };
+
+// The other abilities a player may put on this bar, on top of the starter ones (decided on 2026-12-29: four free picks,
+// everything open). By class, or by class and camp ("lame-0").
+const MORE_ABILITIES: Record<string, string[]> = {
+  gardien: ["riposte", "batteringRam", "rift", "idol"],
+  pretre: ["divineShield", "lightPillar", "faithCall", "renew"],
+  arcaniste: ["frostbolt", "mirrorImage", "bubble", "toad"],
+  "lame-0": ["thrownParasol", "backlight", "plantedParasol", "daybreak"],
+  "lame-1": ["stalk", "bloodPact", "openWound", "bloodCall"],
+};
+
+export const BAR_SIZE = 4;
 
 // The class can be played in this camp.
 export function isSkirmishClass(id: string, team: number): id is ClassId {
@@ -45,11 +73,103 @@ export function starterAbilities(classId: ClassId, team: number): string[] {
   return CAMP_ABILITIES[classId]?.[team] ?? STARTER_ABILITIES[classId] ?? CLASSES[classId].abilities;
 }
 
-// The class as it is played in the 3v3 format: its bar reduced to the abilities the player has (the starter ones, until
-// the catalogue to unlock exists). The server only lets a player use what is on this bar.
-export function skirmishClass(classId: ClassId, team: number): ClassDef {
-  return { ...CLASSES[classId], abilities: starterAbilities(classId, team), unlockable: [] };
+// Everything the player can choose from, the starter bar first.
+export function skirmishCatalogue(classId: ClassId, team: number): string[] {
+  return [...starterAbilities(classId, team), ...(MORE_ABILITIES[classId] ?? []), ...(MORE_ABILITIES[`${classId}-${team}`] ?? [])];
 }
+
+// A bar as asked by a player: four different abilities of the catalogue, or null.
+export function validBar(bar: unknown, classId: ClassId, team: number): string[] | null {
+  if (!Array.isArray(bar) || bar.length !== BAR_SIZE || new Set(bar).size !== BAR_SIZE) return null;
+  const catalogue = skirmishCatalogue(classId, team);
+  return bar.every((id) => catalogue.includes(id)) ? (bar as string[]) : null;
+}
+
+// The abilities of this bar that would never go off: they ask for a bleed or for a Glint, and nothing on it gives one.
+// The lobby says so, without forbidding it (decided on 2026-12-29).
+export function idleAbilities(bar: readonly string[]): { bleed: string[]; glint: string[] } {
+  const abilities = bar.map((id) => getAbility(id));
+  return {
+    bleed: abilities.some(opensBleeds) ? [] : bar.filter((id) => getAbility(id)?.needsBleed),
+    glint: abilities.some(givesGlints) ? [] : bar.filter((id) => getAbility(id)?.needsGlint),
+  };
+}
+
+// The bars a player composed, one per class and camp (the starter bar where there is none).
+export type SkirmishBars = Record<string, string[]>;
+export const barKey = (classId: string, team: number) => `${classId}-${team}`;
+
+// Sent by a client, or read from its storage: only what is valid today is kept.
+export function cleanBars(raw: unknown): SkirmishBars {
+  const bars: SkirmishBars = {};
+  if (!raw || typeof raw !== "object") return bars;
+  for (const team of [0, 1]) {
+    for (const classId of skirmishClasses(team)) {
+      const key = barKey(classId, team);
+      const bar = validBar((raw as Record<string, unknown>)[key], classId, team);
+      if (bar) bars[key] = [...bar];
+    }
+  }
+  return bars;
+}
+
+// The bars prepared for the bots, by class and camp, on top of the starter one: between them, they bring out every
+// ability of the catalogue. Each was measured between bots (gdd-3v3.md, "Choisir ses compétences"): none too weak nor too
+// strong next to the starter bar. Measure again before changing one.
+const PREPARED_BARS: Record<string, string[][]> = {
+  gardien: [
+    ["powerStrike", "charge", "shieldBash", "rift"],
+    ["powerStrike", "charge", "shieldBash", "batteringRam"],
+    ["charge", "riposte", "idol", "guard"],
+  ],
+  pretre: [
+    ["heal", "smite", "renew", "faithCall"],
+    ["heal", "lightPillar", "divineShield", "lightStep"],
+    ["heal", "smite", "faithCall", "divineShield"],
+  ],
+  arcaniste: [
+    ["firebolt", "iceWall", "frostNova", "toad"],
+    ["firebolt", "frostbolt", "iceWall", "mirrorImage"],
+    ["firebolt", "iceWall", "fireElementals", "bubble"],
+  ],
+  "lame-0": [
+    ["thrust", "parasol", "sunstroke", "plantedParasol"],
+    ["thrust", "thrownParasol", "sunstroke", "soar"],
+    ["thrust", "backlight", "sunstroke", "daybreak"],
+  ],
+  "lame-1": [
+    ["lacerate", "bite", "batSwarm", "stalk"],
+    ["lacerate", "bite", "batSwarm", "bloodPact"],
+    ["lacerate", "openWound", "batSwarm", "bloodCall"],
+  ],
+};
+
+// Every bar a bot may play, the starter one first.
+export function botBars(classId: ClassId, team: number): string[][] {
+  return [starterAbilities(classId, team), ...(PREPARED_BARS[classId] ?? []), ...(PREPARED_BARS[barKey(classId, team)] ?? [])];
+}
+
+// The bars of the bots for one match: one drawn for each class and camp.
+export function drawBotBars(random: () => number = Math.random): SkirmishBars {
+  const drawn: SkirmishBars = {};
+  for (const team of [0, 1]) {
+    for (const classId of skirmishClasses(team)) {
+      const bars = botBars(classId, team);
+      drawn[barKey(classId, team)] = bars[Math.floor(random() * bars.length)];
+    }
+  }
+  return drawn;
+}
+
+// The class as it is played in the 3v3 format: its bar is the one the player composed, or the starter one. The server
+// only lets a player use what is on this bar.
+export function skirmishClass(classId: ClassId, team: number, bar?: readonly string[] | null): ClassDef {
+  return { ...CLASSES[classId], ...CAMP_STATS[classId]?.[team], abilities: validBar(bar, classId, team) ?? starterAbilities(classId, team), unlockable: [] };
+}
+
+// The bar in the synchronised state: its abilities in one text ("": the starter bar).
+export const writeBar = (bar: readonly string[] | undefined) => bar?.join(",") ?? "";
+export const readBar = (text: string | undefined) => (text ? text.split(",") : null);
 
 export const SKIRMISH = {
   // Lobby: it lasts at most this long (seconds); a newcomer always gets at least lobbyJoin to choose; the match starts

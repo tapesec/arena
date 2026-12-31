@@ -1,15 +1,18 @@
-import {
+import { readBar,
   EFFECTS,
   PERMANENT,
   SPELL_RANGE,
   distance,
-  hasLineOfSight,
+  canSee,
   isInMeleeRange,
   positionRelativeTo,
+  smokeBetween,
   ROUND_DRAW,
   ROUND_RUNNING,
   type EffectCategory,
   type EffectKind,
+  type SmokeCloud,
+  type WallLine,
 } from "@arena/shared";
 import { abilityName } from "../i18n";
 import type { CastFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, PartyFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
@@ -21,7 +24,9 @@ import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
 type NameOf = (id: string) => string;
 
-export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf): SelfFrame {
+export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf, players: Iterable<PlayerVisual> = []): SelfFrame {
+  const units = [...players];
+  const image = units.find((p) => p.isAlive && p.state.owner === self.sessionId && (p.state.classId as string) === "mirrorImage");
   return {
     ...unitFrame(self.state, nameOf),
     classId: self.state.classId,
@@ -31,11 +36,20 @@ export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefi
     queuedAbility: self.state.queuedAbility,
     // Le combo ne part que sur la cible de son ouverture.
     comboAbility: target && self.state.comboTarget === target.sessionId ? self.state.comboAbility : "",
+    blockOpen: self.state.blockOpen ?? 0,
+    image: image ? image.bornAt : 0,
     charging: self.state.charging,
+    mirror: units.some((p) => p.isAlive && p.state.owner === self.sessionId && (p.state.classId as string) === "mirror"),
   };
 }
 
-export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameOf: NameOf): TargetFrame {
+// Smoke hides the target from us. (Not our allies; and his prey, the Nightrunner always sees.)
+export function hiddenBySmoke(self: PlayerVisual, target: PlayerVisual, clouds: Iterable<SmokeCloud> | undefined): boolean {
+  if (!clouds || target.state.team === self.state.team || !smokeBetween(self.state, target.state, clouds)) return false;
+  return ![...target.state.effects].some((e) => e.kind === "contract" && e.source === self.sessionId);
+}
+
+export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameOf: NameOf, clouds?: Iterable<SmokeCloud>, pillars: readonly WallLine[] = []): TargetFrame {
   return {
     ...unitFrame(target.state, nameOf),
     classId: target.state.classId,
@@ -44,7 +58,8 @@ export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameO
     distance: Math.round(distance(self.state, target.state)),
     distanceUp: Math.ceil(distance(self.state, target.state)),
     inMeleeRange: isInMeleeRange(self.state, target.state),
-    inLineOfSight: hasLineOfSight(self.state, target.state),
+    inLineOfSight: canSee(self.state, target.state, pillars),
+    smoked: hiddenBySmoke(self, target, clouds),
     position: positionRelativeTo(target.state, self.state),
   };
 }
@@ -52,13 +67,13 @@ export function buildTargetFrame(self: PlayerVisual, target: PlayerVisual, nameO
 type PlayerOf = (id: string) => { name: string; isBot: boolean; classId: string; team: number } | undefined;
 
 // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
-export function buildGroup(self: PlayerVisual, members: PlayerVisual[], target: PlayerVisual | undefined, nameOf: NameOf): GroupMemberFrame[] {
-  return [self, ...members].map((p) => memberFrame(self, p, target, nameOf));
+export function buildGroup(self: PlayerVisual, members: PlayerVisual[], target: PlayerVisual | undefined, nameOf: NameOf, pillars: readonly WallLine[] = []): GroupMemberFrame[] {
+  return [self, ...members].map((p) => memberFrame(self, p, target, nameOf, pillars));
 }
 
 // 3v3 format: the opposing team, in an order that does not move during the match.
-export function buildFoes(self: PlayerVisual, players: Iterable<PlayerVisual>, target: PlayerVisual | undefined, nameOf: NameOf): GroupMemberFrame[] {
-  return [...players].filter((p) => p.state.team !== self.state.team && !p.state.owner).map((p) => memberFrame(self, p, target, nameOf));
+export function buildFoes(self: PlayerVisual, players: Iterable<PlayerVisual>, target: PlayerVisual | undefined, nameOf: NameOf, pillars: readonly WallLine[] = []): GroupMemberFrame[] {
+  return [...players].filter((p) => p.state.team !== self.state.team && !p.state.owner).map((p) => memberFrame(self, p, target, nameOf, pillars));
 }
 
 // From the stands: one camp, everyone alike.
@@ -66,7 +81,7 @@ export function buildWatched(players: Iterable<PlayerVisual>, team: number, name
   return [...players].filter((p) => p.state.team === team && !p.state.owner).map((p) => memberFrame(undefined, p, undefined, nameOf));
 }
 
-function memberFrame(self: PlayerVisual | undefined, p: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf): GroupMemberFrame {
+function memberFrame(self: PlayerVisual | undefined, p: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf, pillars: readonly WallLine[] = []): GroupMemberFrame {
   return {
     id: p.sessionId,
     isSelf: p === self,
@@ -77,7 +92,7 @@ function memberFrame(self: PlayerVisual | undefined, p: PlayerVisual, target: Pl
     maxHp: p.state.maxHp,
     casting: castFrame(p.state)?.abilityName ?? null,
     effects: sortAfflictionsFirst(effectFrames(p.state, nameOf, true)),
-    inRange: !self || p === self || (distance(self.state, p.state) <= SPELL_RANGE && hasLineOfSight(self.state, p.state)),
+    inRange: !self || p === self || (distance(self.state, p.state) <= SPELL_RANGE && canSee(self.state, p.state, pillars)),
     isTarget: p === target,
   };
 }
@@ -160,6 +175,7 @@ export function buildTeammates(self: PlayerVisual, players: Iterable<PlayerVisua
         isSelf: p === self,
         isBot: p.state.isBot,
         ready: !!p.state.ready,
+        bar: readBar(p.state.bar),
       }))
       // Soi-même, puis les autres joueurs, puis les bots.
       .sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || Number(a.isBot) - Number(b.isBot))

@@ -47,7 +47,7 @@ export const PartyMemberState = schema(
 );
 export type PartyMemberState = SchemaType<typeof PartyMemberState>;
 
-// An ice wall standing (the Arcanist's Ice Wall, see shared/iceWalls.ts): its middle line on the ground, half its
+// An ice wall standing, or a Guardian's rift open (kind; see shared/iceWalls.ts): its middle line on the ground, half its
 // thickness, and its life in seconds. Known to everyone: one's own character is held behind it.
 export const IceWallState = schema(
   {
@@ -56,12 +56,55 @@ export const IceWallState = schema(
     x2: t.float32().default(0),
     z2: t.float32().default(0),
     half: t.float32().default(0),
+    kind: t.string().default("ice"),
     duration: t.float32().default(0),
     team: t.uint8().default(0),
+    owner: t.string().default(""),
+    // The pillar whose shadow this is, or which lies here: its number when it stood (0: none).
+    pillar: t.uint32().default(0),
   },
   "IceWallState",
 );
 export type IceWallState = SchemaType<typeof IceWallState>;
+
+// An umbrella planted by a Dawn Blade: its place, the radius it shelters (m), its life (s), its team.
+export const ShelterState = schema(
+  {
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    radius: t.float32().default(0),
+    duration: t.float32().default(0),
+    team: t.uint8().default(0),
+  },
+  "ShelterState",
+);
+export type ShelterState = SchemaType<typeof ShelterState>;
+
+// A cloud of smoke of a Nightrunner: its place, its radius (m), its life (s), his team.
+export const SmokeState = schema(
+  {
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    radius: t.float32().default(0),
+    duration: t.float32().default(0),
+    team: t.uint8().default(0),
+  },
+  "SmokeState",
+);
+export type SmokeState = SchemaType<typeof SmokeState>;
+
+// A stick of dynamite laid by a Builder: its place, its life (s), his team, who he is. Everyone sees it.
+export const DynamiteState = schema(
+  {
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    duration: t.float32().default(0),
+    team: t.uint8().default(0),
+    owner: t.string().default(""),
+  },
+  "DynamiteState",
+);
+export type DynamiteState = SchemaType<typeof DynamiteState>;
 
 // L'état synchronisé automatiquement vers tous les clients.
 // Colyseus n'envoie que les champs modifiés à chaque patch.
@@ -73,6 +116,8 @@ export const PlayerState = schema(
     // 3v3 lobby: ready to start (the match starts when every player there is).
     ready: t.boolean().default(false),
     classId: t.string().default(""),
+    // 3v3: the bar this player composed (see shared, writeBar; "": the starter one), or the one drawn for a bot. In the lobby, only its team sees it.
+    bar: t.string().default(""),
     // A summoned unit (classId a SummonId, the Arcanist's fire elementals): who summoned it.
     owner: t.string().default(""),
     team: t.uint8().default(0),
@@ -97,6 +142,8 @@ export const PlayerState = schema(
     comboAbility: t.string().default(""),
     // Sa cible : le combo ne part que sur elle.
     comboTarget: t.string().default(""),
+    // A reactive technique (Riposte) can be used: number of the block that opened it, 0 when closed.
+    blockOpen: t.uint8().default(0),
     // Le Gardien fonce sur sa cible (Charge).
     charging: t.boolean().default(false),
     // Movement imposed by the server ("knockback", "pull", "leap"; "" none): the client stops predicting, and draws
@@ -131,6 +178,7 @@ export const EntrantState = schema(
     name: t.string().default(""),
     team: t.uint8().default(0),
     classId: t.string().default(""),
+    bar: t.string().default(""),
   },
   "EntrantState",
 );
@@ -191,6 +239,12 @@ export const ArenaState = schema(
     entrants: t.map(EntrantState),
     // During the match, by session: those who only watch.
     watchers: t.map(WatcherState),
+    // Umbrellas planted, by number (the Dawn Blade's Planted Parasol).
+    shelters: t.map(ShelterState),
+    // Clouds of smoke, by number (the Nightrunner's Smoke Bomb).
+    smokes: t.map(SmokeState),
+    // Sticks of dynamite, by number (the Builder).
+    dynamites: t.map(DynamiteState),
   },
   "ArenaState",
 );

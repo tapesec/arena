@@ -29,9 +29,20 @@ export type GameErrorCode =
   | "needSide"
   // The Dusk Blade: her target does not bleed (Bite); an enemy scattered into bats.
   | "needBleed"
+  // Metamorphosis: a summoned creature cannot be changed.
+  | "summoned"
   | "scattered"
   // The Dawn Blade: no Glint to spend (Sunstroke).
   | "needGlint"
+  // The Mirage: no mirror standing (Passage, High Noon).
+  | "needMirror"
+  // The Builder: his pickaxe is not back.
+  | "weaponAway"
+  // The Necromancer: her net could not walk from there.
+  | "noRoom"
+  | "noExit"
+  // A cloud of smoke hides the target.
+  | "smoke"
   // Combo : ne part que juste après une autre technique (son identifiant est envoyé avec le code).
   | "combo"
   // Disarmed: no melee technique, no ability that needs the weapon.

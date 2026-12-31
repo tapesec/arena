@@ -26,10 +26,12 @@ const MOST = 1.08;
 type Drawn = { positions: Float32Array; normals: Float32Array };
 const drawn = new Map<number, { frame: Drawn; paper: Drawn; colors: Float32Array }>();
 
-function drawnAt(step: number) {
-  let found = drawn.get(step);
+// (The bare ones are kept apart: they have fewer vertices.)
+function drawnAt(step: number, bare: boolean) {
+  const key = bare ? -1 - step : step;
+  let found = drawn.get(key);
   if (!found) {
-    const shape = umbrellaShape(step / STEPS);
+    const shape = umbrellaShape(step / STEPS, bare);
     const withNormals = (part: UmbrellaPart): Drawn => {
       const positions = new Float32Array(part.positions);
       const normals = new Float32Array(positions.length);
@@ -37,7 +39,7 @@ function drawnAt(step: number) {
       return { positions, normals };
     };
     found = { frame: withNormals(shape.frame), paper: withNormals(shape.paper), colors: linear(shape.paper.colors) };
-    drawn.set(step, found);
+    drawn.set(key, found);
   }
   return found;
 }
@@ -210,10 +212,11 @@ export class Umbrella {
   private shown = NaN;
   private disposed = false;
 
-  constructor(private readonly scene: Scene, name = "umbrella") {
+  // bare: see umbrellaShape.
+  constructor(private readonly scene: Scene, name = "umbrella", private readonly bare = false) {
     this.root = new TransformNode(name, scene);
     const { frame, paper } = borrow(scene);
-    const shape = umbrellaShape(0);
+    const shape = umbrellaShape(0, bare);
     this.frame = this.mesh(`${name}-frame`, shape.frame, scene, { colors: linear(shape.frame.colors) });
     this.frame.material = frame;
     this.paper = this.mesh(`${name}-paper`, shape.paper, scene, { uvs: shape.paper.uvs, colors: linear(shape.paper.colors) });
@@ -267,7 +270,7 @@ export class Umbrella {
     const step = Math.round(Math.min(open, MOST) * STEPS);
     if (step === this.shown) return;
     this.shown = step;
-    const { frame, paper, colors } = drawnAt(step);
+    const { frame, paper, colors } = drawnAt(step, this.bare);
     for (const [mesh, part] of [[this.frame, frame], [this.paper, paper]] as const) {
       mesh.updateVerticesData(VertexBuffer.PositionKind, part.positions, true);
       mesh.updateVerticesData(VertexBuffer.NormalKind, part.normals);

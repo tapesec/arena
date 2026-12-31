@@ -44,7 +44,7 @@ export function DeathBand({ camp }: { camp: number }) {
               {blows.map((blow, index) => (
                 <div key={index} className={`ec-blow${blow === last ? " ec-blow-last" : ""}`}>
                   <div className="ec-blow-amount">
-                    <MoveIcon abilityId={blow.abilityId} classId={blow.classId} />
+                    <MoveIcon abilityId={blow.abilityId} classId={blow.classId} camp={blow.ally ? camp : 1 - camp} />
                     <b>{formatNumber(blow.amount)}</b>
                   </div>
                   <div className="ec-share">

@@ -1,6 +1,6 @@
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { CLASSES, classCatalogue, getAbility, haloOf, strikesOf, type AbilityDef, type CombatEvent, type EffectKind } from "@arena/shared";
+import { boomerangOf, CLASSES, classCatalogue, getAbility, haloOf, strikesOf, type AbilityDef, type CombatEvent, type EffectKind } from "@arena/shared";
 import { momentLength, statusKindsOf, tuningOf, zoneCenterIsTarget, type AbilityAnimation, type AnimationTuning } from "./abilityAnimations";
 import { AbilityEffectPlayer, effectPosition, type Scenery } from "./abilityEffects";
 import { projectileDirection, projectilePosition } from "./projectilePaths";
@@ -15,7 +15,8 @@ import { isMeleeBlow } from "./commonSounds";
 // - sur une zone d'effet, des effets posés une seule fois en son centre.
 
 // What it does on its target shows as each of its blows lands, not at the cast: several strikes, a spell that flies.
-const landsLater = (ability: AbilityDef | undefined) => !!strikesOf(ability) || !!ability?.bolt;
+// (Or a blow with a run-up, that may be lost too.)
+const landsLater = (ability: AbilityDef | undefined) => !!strikesOf(ability) || !!ability?.bolt || !!boomerangOf(ability) || (!!ability?.release && !!ability.meleeStrike);
 // Événements qui montrent qu'une compétence de zone a atteint un joueur.
 const LANDED = new Set<CombatEvent["kind"]>(["damage", "heal", "cc", "buff", "debuff", "cleanse", "resurrect", "taunt", "absorbed", "blocked"]);
 // Événements qui montrent qu'une compétence à cible unique a manqué sa cible : l'impact annoncé n'a pas lieu (une
@@ -205,9 +206,9 @@ export class TargetVisuals {
         if (impact.targetId === event.targetId && sameAbility(impact.abilityId, event.abilityId) && !impact.reacted) impact.silent = true;
       }
     }
-    // One strike of several landed (damage, or taken by a Divine Shield): its own impact, on whoever takes it (the
+    // One strike of several landed (damage, or taken by a Divine Shield or a Bubble): its own impact, on whoever takes it (the
     // caster, for a reflected strike).
-    const shielded = event.kind === "absorbed" && !!event.detail?.startsWith("shield");
+    const shielded = event.kind === "absorbed" && !!event.detail;
     if ((event.kind === "damage" || shielded) && !event.dot && landsLater(getAbility(event.abilityId))) {
       const camp = this.strikeCamps.get(`${event.sourceId}:${event.abilityId}`) ?? this.strikeCamps.get(`${event.targetId}:${event.abilityId}`);
       // A strike that breaks a shield sends two outcomes (absorbed, then the damage left): one impact only.
@@ -220,11 +221,11 @@ export class TargetVisuals {
       const before = this.impacts.length;
       this.reached(event.targetId, event.sourceId, event.abilityId, tuningOf(this.tuning, event.abilityId), 0, camp);
       // The impact just started, if the ability has one.
-      if (this.impacts.length > before) this.impacts[before].strike = { sourceId: event.sourceId, brokeShield: event.detail === "shieldBroken" };
+      if (this.impacts.length > before) this.impacts[before].strike = { sourceId: event.sourceId, brokeShield: !!event.detail?.endsWith("Broken") };
       return;
     }
-    // A Divine Shield taking damage is not a miss: the ability's other effects still land.
-    if (event.kind === "absorbed" && event.detail?.startsWith("shield")) return;
+    // A shield taking damage is not a miss: the ability's other effects still land.
+    if (event.kind === "absorbed" && event.detail) return;
     if (MISSED.has(event.kind)) {
       this.missed(event.targetId, event.sourceId, event.abilityId);
       return;

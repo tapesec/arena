@@ -2,10 +2,13 @@
 import { type CSSProperties, type HTMLAttributes, useEffect, useState } from "react";
 import {
   COMBO_WINDOW,
+  REACTIVE_WINDOW,
   barAbilities,
   chainStep,
   chainSteps,
+  chargesLeft,
   getAbility,
+  leavesImage,
 } from "@arena/shared";
 import { abilityColor, abilityIcon } from "../abilityBar";
 import { abilityStatus } from "../abilityStatus";
@@ -75,7 +78,8 @@ function AbilityIcon({ abilityId, svg, className }: { abilityId: string; svg: st
 }
 
 export function AttackIcon({ classId, className }: { classId: string; className: string }) {
-  return <AbilityIcon abilityId={attackPictureId(classId)} svg={ATTACK_SWORDS_SVG} className={className} />;
+  const camp = useHudStore((s) => s.match?.camp ?? 0);
+  return <AbilityIcon abilityId={attackPictureId(classId, camp)} svg={ATTACK_SWORDS_SVG} className={className} />;
 }
 
 // Case d'une compétence : icône (couleur de son école), touche, recharge en cadran, état. Reprise par les boutons
@@ -101,6 +105,7 @@ export function AbilitySlot({
   const cooldownEnds = useHudStore((s) => s.cooldownEnds);
   const cooldownDurations = useHudStore((s) => s.cooldownDurations);
   const shared = useHudStore((s) => s.cooldownShared[abilityId]);
+  const chargesReady = useHudStore((s) => s.chargesReady[abilityId]);
   const camp = useHudStore((s) => s.match?.camp ?? 0);
   const wellTimed = useHudStore((s) => s.wellTimed);
   useKeyBindings();
@@ -113,6 +118,7 @@ export function AbilitySlot({
   if (!ability) return null;
   const chain = chainSteps(classAbilities, abilityId);
   const remaining = Math.max(0, ((cooldownEnds[abilityId] ?? 0) - now) / 1000);
+  const charges = ability.charges ? chargesLeft(ability, (chargesReady ?? 0) / 1000, now / 1000) : 0;
   const total = cooldownDurations[abilityId] ?? ability.cooldown;
   const status = abilityStatus(ability, self, target);
   const active = abilityId === self.song;
@@ -126,16 +132,29 @@ export function AbilitySlot({
   // Used at the right moment: it lights up; so do the spells made instant, when that is what it gives.
   const quickens = !!wellTimed && !!getAbility(wellTimed.abilityId)?.timely?.quicken;
   const timely = !!wellTimed && (wellTimed.abilityId === abilityId || (quickens && ability.castTime > 0));
-  const classes = ["slot", `slot-${status.state}`, active && "slot-active", queued && "slot-queued", comboReady && "slot-combo-ready", className];
+  // A block has just opened it (Riposte): lit until it is used or the time is up, with what is left of it.
+  // Its image stands (Mirror Image): the slot, though it recharges, is lit for as long as one can go back to it.
+  const image = self.image > 0 && leavesImage(ability);
+  const window = image ? ability.effects.reduce((time, e) => (e.type === "mirror" ? e.duration : time), 0) : REACTIVE_WINDOW;
+  const openedBy = image ? self.image : ability.reactive === "block" ? self.blockOpen : 0;
+  const opened = image ? status.state !== "disabled" : ability.reactive === "block" && self.blockOpen > 0 && remaining <= 0 && !queued && status.state !== "disabled";
+  const classes = ["slot", `slot-${status.state}`, active && "slot-active", queued && "slot-queued", comboReady && "slot-combo-ready", opened && "slot-opened", className];
   return (
     <div className={classes.filter(Boolean).join(" ")} data-ability={abilityId} style={{ color: abilityColor(shownId), ...style }} {...handlers}>
       {/* Remontée à chaque étape de l'enchaînement pour rejouer son apparition. */}
       <AbilityIcon key={shownId} abilityId={shownId} svg={abilityIcon(shownId) ?? ""} className="slot-icon" />
       {comboReady && <span key={`timer-${shownId}`} className="slot-combo-timer" style={{ animationDuration: `${COMBO_WINDOW}s` }} />}
+      {/* (Hidden rather than taken away while it cannot be used, during a cooldown or a stun: its time goes on.) */}
+      {openedBy > 0 && (
+        <svg key={`opened-${openedBy}`} className="slot-opened-timer" style={{ visibility: opened ? "visible" : "hidden" }} viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="47" pathLength={1} style={{ animationDuration: `${window}s` }} />
+        </svg>
+      )}
       <span className="slot-key">{slotLabel(index)}</span>
       {chain.length > 1 && <span className="slot-chain">{chain.indexOf(shownId) + 1}/{chain.length}</span>}
+      {charges > 0 && <span className="slot-charges">{charges}</span>}
       {ability.position && <PositionBadge position={ability.position} wrong={status.state === "position"} />}
-      {remaining > 0 && (
+      {remaining > 0 && !image && (
         <>
           <span className="ec-eclipse">
             <span className="ec-moon" style={{ transform: `translateX(${(camp === 0 ? 1 : -1) * (elapsed / 360) * 100}%)` }} />
@@ -168,16 +187,24 @@ export function PositionBadge({ position, wrong }: { position: "back" | "side"; 
 // Heure courante pour les cadrans de recharge : rafraîchie tant qu'une recharge court.
 export function useCooldownClock(): number {
   const cooldownEnds = useHudStore((s) => s.cooldownEnds);
-  return useNow(Object.values(cooldownEnds).some((end) => end > performance.now()));
+  const chargesReady = useHudStore((s) => s.chargesReady);
+  const now = performance.now();
+  // (Until the last charge is back: its number must change.)
+  const charging = Object.entries(chargesReady).some(([id, ready]) => {
+    const ability = getAbility(id);
+    return !!ability && chargesLeft(ability, ready / 1000, now / 1000) < (ability.charges ?? 1);
+  });
+  return useNow(charging || Object.values(cooldownEnds).some((end) => end > now));
 }
 
 // Rafraîchit l'heure courante 10 fois par seconde, uniquement quand c'est utile.
 function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => performance.now());
+  const [, setTick] = useState(0);
   useEffect(() => {
     if (!active) return;
-    const interval = setInterval(() => setNow(performance.now()), 100);
+    const interval = setInterval(() => setTick((tick) => tick + 1), 100);
     return () => clearInterval(interval);
   }, [active]);
-  return active ? now : performance.now();
+  // (Not the time of the last tick: after a pause, it would be long past.)
+  return performance.now();
 }

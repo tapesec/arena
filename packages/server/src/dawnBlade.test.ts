@@ -112,9 +112,9 @@ describe("Thrust", () => {
     assert.equal(glints(), 1);
   });
 
-  it("gives none when it is evaded", () => {
+  it("gives none when it does not land", () => {
     foe.state.castAbility = "heal";
-    addEffect(foe, "bubble", 5, foe.id);
+    addEffect(foe, "meleeImmune", 5, foe.id);
     world.use(blade, "thrust", foe);
     assert.equal(lost(foe), 0);
     assert.equal(glints(), 0);
@@ -197,6 +197,56 @@ describe("Parasol", () => {
     assert.ok(!foe.has("stun"));
     const [hit] = world.events.filter((e) => e.kind === "damage");
     assert.deepEqual([hit.sourceId, hit.targetId, hit.abilityId], [blade.id, foe.id, "parasol"]);
+  });
+
+  it("sends a Metamorphosis back to its caster, not to a side", () => {
+    const mage = world.spawn("m", "arcaniste", 1, 0, 12, Math.PI);
+    mage.classDef.abilities = [...mage.classDef.abilities, "toad"];
+    world.combat.setTarget(blade.id, mage.id);
+    blade.state.attacking = true;
+    blade.swingTimer = 1e9;
+    world.use(mage, "toad", blade);
+    world.run(1.3);
+    world.use(blade, "parasol", mage);
+    world.run(0.3);
+    assert.ok(!blade.has("toad") && !mage.has("toad"));
+    assert.equal(glints(), 1);
+    world.run(0.3);
+    assert.ok(!blade.has("toad"));
+    const toad = mage.getEffect("toad")!;
+    assert.deepEqual([toad.duration, toad.sourceId, toad.value], [6, blade.id, 1]);
+    assert.ok(!blade.state.attacking);
+    // From her flank, it changes her.
+    world.run(15);
+    Object.assign(mage.state, { x: X + 8, z: Z, facing: -Math.PI / 2 });
+    Object.assign(blade.state, { x: X, z: Z, facing: 0 });
+    blade.targetId = "";
+    world.use(mage, "toad", blade);
+    world.run(1.3);
+    addEffect(blade, "parasol", 1.5, blade.id);
+    world.run(0.3);
+    assert.ok(blade.has("toad"));
+    assert.equal(blade.getEffect("toad")!.value, 0);
+  });
+
+  it("an Arcanist changed by its own Metamorphosis is not freed by its own bolts", () => {
+    // (12 m, then the whole range: a bolt left before the cast may still be in the air.)
+    for (const [i, far] of [12, 24].entries()) {
+      for (const wait of [0, 0.4, 0.8, 1.2, 1.6]) {
+        const mage = world.spawn(`m${i}-${wait}`, "arcaniste", 1, 0, far, Math.PI);
+        mage.classDef.abilities = [...mage.classDef.abilities, "toad"];
+        world.combat.setTarget(mage.id, blade.id);
+        mage.state.attacking = true;
+        world.run(2 + wait);
+        world.combat.useAbility(mage.id, "toad");
+        world.run(1.3);
+        addEffect(blade, "parasol", 1.5, blade.id);
+        world.run(4);
+        assert.ok(mage.has("toad"), `${far} m, ${wait} s`);
+        world.combat.remove(mage.id);
+        world.run(12);
+      }
+    }
   });
 
   it("sends back a plain weapon hit, and a Charge", () => {
@@ -373,9 +423,9 @@ describe("Sunstroke", () => {
     assert.ok(!foe.has("blinded"));
   });
 
-  it("keeps them when the blow is absorbed", () => {
+  it("keeps them when the blow does not land", () => {
     give(3);
-    addEffect(foe, "bubble", 5, foe.id);
+    addEffect(foe, "meleeImmune", 5, foe.id);
     world.use(blade, "sunstroke", foe);
     assert.equal(lost(foe), 0);
     assert.equal(glints(), 3);

@@ -68,6 +68,8 @@ function umbrellaAim(clip: string, side: Side): Aim | null {
 export interface HeldUmbrellas extends FollowsClips {
   // null: as the clip has them.
   setPose(pose: UmbrellaPose | null): void;
+  // Thrown (see umbrellasAway.ts): this hand is empty until it is back.
+  setAway(side: Side, away: boolean): void;
   readonly meshes: AbstractMesh[];
 }
 
@@ -111,6 +113,7 @@ export function mountUmbrellas(scene: Scene, holders: Record<Side, TransformNode
     setPose: (pose) => {
       posed = pose && POSES[pose];
     },
+    setAway: (side, away) => pair.find((one) => one.side === side)?.umbrella.root.setEnabled(!away),
     // (Dead: they close.)
     setLit: (lit) => {
       alive = lit;
