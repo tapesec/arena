@@ -11,15 +11,18 @@ import {
   directionToInput,
   distance,
   getAbility,
+  hasClearPath,
   isInsideObstacle,
   isOffensive,
+  outOfNet,
+  quickenable,
   type ClassId,
   type MatchPhase,
   type MoveInput,
   type Position,
   type WallLine,
 } from "@arena/shared";
-import type { CombatSystem } from "../CombatSystem";
+import type { CombatSystem, IceWall } from "../CombatSystem";
 import type { PlayerRuntime } from "../PlayerRuntime";
 import type { Pathfinder } from "./Pathfinder";
 import { onTheRun, pursuitPoint } from "./pursuit";
@@ -107,6 +110,9 @@ export interface Choice {
   act: () => boolean | void;
 }
 
+// How far ahead of an enemy net a bot starts to go round it (m).
+const NET_MINDED = 7;
+
 // Base commune des bots : perception, utilisation des compétences et déplacements.
 // Chaque classe définit son comportement dans think() (voir skirmishBots.ts).
 // Un bot joue avec les mêmes commandes qu'un joueur : il ne fait que choisir quoi envoyer.
@@ -150,6 +156,8 @@ export abstract class BotBrain {
       this.stop();
       return;
     }
+    const rounding = !!this.netWay;
+    this.lookForNets();
     this.thinkTimer -= dt;
     if (this.thinkTimer <= 0) {
       this.thinkTimer += THINK_INTERVAL * this.pace;
@@ -169,6 +177,7 @@ export abstract class BotBrain {
     // Every tick, not every decision: a teammate's fresh mez (or Ballad) must not be broken by the next bolt.
     if (this.world?.phase === "fighting") this.keepShooting();
     this.steer(dt);
+    this.roundNets(rounding);
   }
 
   // Temps de réaction : un ennemi qui apparaît n'est pris en compte qu'après un court délai.
@@ -275,6 +284,8 @@ export abstract class BotBrain {
     if (!ability || !this.player.classDef.abilities.includes(abilityId)) return false;
     // Global cooldown running: nothing would go off, and the target is kept.
     if (this.combat.now < this.player.globalReadyAt) return false;
+    // On its way round a net: no cast, it would be cut at once.
+    if (this.netWay && ability.castTime > 0 && !(quickenable(ability) && this.player.has("quickened"))) return false;
     if (target) this.combat.setTarget(this.player.id, target.id === this.player.id ? null : target.id);
     // Une compétence offensive exige de faire face à la cible.
     if (isOffensive(ability)) this.combat.faceTarget(this.player.id);
@@ -525,6 +536,45 @@ export abstract class BotBrain {
     const length = Math.hypot(dx, dz);
     this.setInput(length > 1e-3 ? directionToInput(this.roundGolems({ x: dx / length, z: dz / length })) : NO_INPUT);
     this.detectStuck(dt);
+  }
+
+  // An enemy net coming: round its nearest end, whatever it was doing (it would be pushed away, and its cast cut). The way
+  // is found before it decides anything, so that it does not start a cast only to cut it.
+  private netWay: Position | null = null;
+  private lookForNets() {
+    const pos = this.player.state;
+    const rounding = !!this.netWay;
+    this.netWay = null;
+    if (this.world?.phase !== "fighting" || this.player.immobilized) return;
+    const clear = (to: Position, length: number) => {
+      const at = { x: pos.x + to.x * length, z: pos.z + to.z * length };
+      return this.safeAt(at) && this.pathfinder.pastWalls(pos, at, this.combat.walls) && hasClearPath(pos, at, PLAYER_RADIUS);
+    };
+    for (const net of this.combat.netsAgainst(this.player)) {
+      if (!this.dodgesNet(net)) continue;
+      // (Not one that falls before it gets there.)
+      const { angle, speed } = net.walk!;
+      const near = Math.min(NET_MINDED, speed * (net.until - this.combat.now) + net.line.half + PLAYER_RADIUS);
+      this.netWay = outOfNet(pos, net.line, angle, near, rounding, clear);
+      if (this.netWay) return;
+    }
+  }
+
+  private roundNets(was: boolean) {
+    // (Controlled or rooted since: nothing to round.)
+    if (this.netWay && !this.player.immobilized) this.setInput(directionToInput(this.netWay));
+    // (Standing until then: it stands again.)
+    else if (was && !this.destination) this.setInput(NO_INPUT);
+  }
+
+  // Whether it may go there (3v3 format: inside the shrinking zone).
+  protected safeAt(_at: Position): boolean {
+    return true;
+  }
+
+  // Whether it sees this net coming in time.
+  protected dodgesNet(_net: IceWall): boolean {
+    return true;
   }
 
   // An enemy golem right ahead: along its side rather than against it.

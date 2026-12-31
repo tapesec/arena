@@ -31,6 +31,7 @@ import {
   netOf,
   NET_FOOT,
   netPlace,
+  netTapped,
   hasClearPath,
   wallBlocks,
   pillarOf,
@@ -1677,6 +1678,8 @@ export class Game {
       }
     } else {
       aiming.angle = self.root.rotation.y;
+      // (As the server places it.)
+      if (net) distance = netTapped(from, aiming.angle, net, this.netPrey());
     }
     const kept = Math.min(reach.max, Math.max(reach.min, distance));
     aiming.at = { x: from.x + Math.sin(aiming.angle) * kept, z: from.z + Math.cos(aiming.angle) * kept };
@@ -1727,6 +1730,12 @@ export class Game {
       trace.length = trace.thickness = MIRROR_MARK;
     }
     this.iceWalls.showAim(trace);
+  }
+
+  // The enemies a net would take, where they stand (see CombatSystem.netTakes).
+  private netPrey(): { x: number; z: number }[] {
+    const team = this.self?.state.team;
+    return [...this.players.values()].filter((p) => p.isAlive && p.state.team !== team && !p.state.forced && (!p.state.owner || (p.state.classId as string) === "golem") && !p.hasEffect("batSwarm")).map((p) => p.root.position);
   }
 
   private mirrorsOf(ownerId: string): PlayerVisual[] {

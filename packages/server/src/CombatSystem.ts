@@ -115,6 +115,7 @@ import {
   netOf,
   netPart,
   netPlace,
+  netTapped,
   type NetWay,
   pushedByNet,
   toppleOf,
@@ -354,6 +355,11 @@ export class CombatSystem {
 
   get walls(): readonly WallLine[] {
     return this.wallLines;
+  }
+
+  // The nets that walk against this fighter.
+  netsAgainst(player: PlayerRuntime): IceWall[] {
+    return this.iceWalls.filter((w) => w.kind === "net" && w.walk && this.netTakes(player, w.team));
   }
 
   // Everything raised, shadows and nets too.
@@ -2697,6 +2703,13 @@ export class CombatSystem {
   // now (what the player was shown), not when the effect comes.
   private settleAim(caster: PlayerRuntime, ability: AbilityDef, aim: GroundAim | null): GroundAim {
     const settled = aim ?? { angle: caster.state.facing, at: null };
+    const net = netOf(ability);
+    if (net && !settled.at) {
+      const taken = [...this.players.values()].filter((p) => this.netTakes(p, caster.state.team)).map((p) => p.state);
+      const way = forwardOf(settled.angle);
+      const far = netTapped(caster.state, settled.angle, net, taken);
+      return { angle: settled.angle, at: { x: caster.state.x + way.x * far, z: caster.state.z + way.z * far } };
+    }
     const reach = aimReachOf(ability);
     return reach ? { angle: settled.angle, at: wallCenter(caster.state, settled, reach, AIM_SLACK) } : settled;
   }

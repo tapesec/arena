@@ -3,6 +3,7 @@ import { beforeEach, describe, it } from "node:test";
 import { CLASSES, NO_INPUT, getAbility, isSkirmishClass, skirmishClass, testArenaMap, useArena, type AbilityUsedEvent, type ClassId, type CombatEvent, type CooldownEvent, type GroundAim } from "@arena/shared";
 import { CombatSystem } from "./CombatSystem";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
+import { HUMAN_ERRORS } from "./bots/BotBrain";
 import { Pathfinder } from "./bots/Pathfinder";
 import { NET_BARRIER, createSkirmishBrain, wallAgainstCharge } from "./bots/skirmishBots";
 import { Summons } from "./combat/Summons";
@@ -410,6 +411,73 @@ describe("the Necromancer", () => {
     world.use(necromancer, "dread", foe);
     world.run(1.7);
     assert.ok(!foe.has("feared"));
+  });
+
+  it("without a point, raises her net at its usual distance, or right in front of her when someone is closer", () => {
+    for (const [z, side, middle] of [[10, 0, 4], [2, 0, 1.5], [3.5, 2, 1.5], [-2, 0, 4], [2, 7, 4]] as const) {
+      world = new World();
+      const her = world.spawn("n", "necromancien", 1, 0, 0);
+      const enemy = world.spawn("f", "arcaniste", 0, side, z);
+      world.use(her, "net", undefined, { angle: 0, at: null });
+      const { line } = world.combat.raised[0];
+      near((line.z1 + line.z2) / 2 - Z, middle, `${side}, ${z}`);
+      world.run(1);
+      if (middle === 1.5) assert.ok(enemy.state.z > Z + 5, "pushed");
+    }
+  });
+
+  it("a bot goes round her net instead of being pushed all the way", () => {
+    const ends: number[] = [];
+    HUMAN_ERRORS.enabled = false;
+    try {
+      for (const x of [0.5, -2, 3]) {
+        world = new World();
+        const her = world.spawn("n", "necromancien", 1, 0, 0);
+        const knight = world.spawn("k", "gardien", 0, x, 8, Math.PI, ["powerStrike"]);
+        const brain = createSkirmishBrain(knight, world.combat, new Pathfinder());
+        world.use(her, "net", undefined, { angle: 0, at: { x: X, z: Z + 1.5 } });
+        for (let t = 0; t < 3; t += DT) {
+          brain.update(DT, { phase: "fighting", players: world.combat.players });
+          world.run(DT);
+        }
+        ends.push(knight.state.z - Z);
+      }
+    } finally {
+      HUMAN_ERRORS.enabled = true;
+    }
+    for (const z of ends) assert.ok(z < 4, `past the net, on her: ${ends.map((e) => e.toFixed(1))}`);
+  });
+
+  it("a bot leaves alone a net that will not reach it, and starts no cast on its way round one", () => {
+    const cuts = (x: number, z: number, seconds: number) => {
+      world = new World();
+      const her = world.spawn("n", "necromancien", 1, 0, 0);
+      const mage = world.spawn("m", "arcaniste", 0, x, z, Math.PI, ["firebolt"]);
+      const brain = createSkirmishBrain(mage, world.combat, new Pathfinder());
+      const update = () => brain.update(DT, { phase: "fighting", players: world.combat.players });
+      update();
+      world.use(her, "net", undefined, { angle: 0, at: { x: X, z: Z + 1.5 } });
+      let [casting, cut] = [false, 0];
+      for (let t = 0; t < seconds; t += DT) {
+        update();
+        const started = !!mage.state.castAbility;
+        world.run(DT);
+        if (started && !casting && !mage.state.castAbility) cut++;
+        casting = !!mage.state.castAbility;
+      }
+      return { cut, moved: Math.hypot(mage.state.x - X - x, mage.state.z - Z - z) };
+    };
+    HUMAN_ERRORS.enabled = false;
+    try {
+      // Beside it; where it falls before it comes.
+      near(cuts(5.2, 10, 3).moved, 0, "beside");
+      near(cuts(0, 24.5, 4).moved, 0, "too far");
+      const round = cuts(1, 10, 3);
+      assert.ok(round.moved > 2);
+      assert.equal(round.cut, 0);
+    } finally {
+      HUMAN_ERRORS.enabled = true;
+    }
   });
 
   it("fights on her own as a bot, with all four of her abilities", () => {

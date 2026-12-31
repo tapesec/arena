@@ -533,7 +533,7 @@ pendue au bout du manche.
 
 | Compétence | Effet | Règles | Recharge |
 |---|---|---|---|
-| **Filet** | Visé et posé comme le Mur de glace (de 1,5 à 10 m, 4 m au toucher), puis les deux squelettes marchent **tout droit**, le filet tendu entre eux : il pousse les ennemis (demande du concepteur, 2026-12-30) | 8 m de large, 4 s, 5 m/s. On ne peut pas frapper les squelettes : on contourne, on passe par-dessus (bond, téléportation), ou un Mur de glace ou un pilier l'arrête | 12 s |
+| **Filet** | Visé et posé comme le Mur de glace (de 1,5 à 10 m ; au toucher, 4 m, ou 1,5 m si un ennemi est plus près que 4 m devant elle, depuis le 2026-12-31), puis les deux squelettes marchent **tout droit**, le filet tendu entre eux : il pousse les ennemis (demande du concepteur, 2026-12-30) | 8 m de large, 4 s, 5 m/s. On ne peut pas frapper les squelettes : on contourne, on passe par-dessus (bond, téléportation), ou un Mur de glace ou un pilier l'arrête | 12 s |
 | **Golem** | Fonce sur la cible, bloque le passage aux ennemis (pas aux alliés), 30 dégâts et ralentissement bref | 450 PV, un seul à la fois, jusqu'à sa mort ; peut être soigné. Cible morte : celle du Nécromancien, sinon l'ennemi le plus proche du Golem. Rappuyer l'envoie sur une autre cible, sans recharge | 15 s après sa mort |
 | **Flétrissure** | 320 dégâts magiques en 8 s (240 jusqu'au passage à 1 s d'incantation) | 1 s d'incantation (concepteur, 2026-12-30 : trois compétences sur quatre étaient instantanées), 25 m, une par cible ; relancée, elle repart de zéro | 2 s |
 | **Effroi** | La cible fuit 3 s sans contrôle | 1,5 s d'incantation, 20 m. Les dégâts ne le brisent pas. Suit la règle des contrôles répétés | 15 s |

@@ -6,7 +6,7 @@
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
 import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, dynamiteOf, facingTowards, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, healGlintsOf, iceWallLine, pillarOf, riftLine, riftOf, idolOf, iceWallOf, netOf, placeMirrorOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, toppleOf, wallBlocks, type GroundAim, type Position } from "@arena/shared";
-import { CHARGE_STOP_DISTANCE, type CombatSystem } from "../CombatSystem";
+import { CHARGE_STOP_DISTANCE, type CombatSystem, type IceWall } from "../CombatSystem";
 import { isGolem, isImage, isMirror, type PlayerRuntime } from "../PlayerRuntime";
 import { idolSpot } from "../combat/Summons";
 import { BotBrain, HUMAN_ERRORS, WRONG_TARGET_MAX, isMelee } from "./BotBrain";
@@ -165,6 +165,8 @@ const ELEMENTAL_WALK = 9;
 // The right moment (gdd-3v3.md, "Le bon moment"): chance that a bot at its best seizes one it could; a clumsy one hardly
 // ever does.
 const SEIZE = 0.6;
+// Going round an enemy net: the chance of a bot at its best, and how long before it does (s, more for a clumsy one).
+const ROUND_NET = { chance: 0.8, delay: 0.3 };
 // How soon (s) a spell or a Charge must fall on the Dusk Blade for her to scatter (the swarm lasts 1.5 s).
 const DODGE_WITHIN = 1.1;
 // Against a Charge: seconds before the Nova and the wall come, and how far ahead of its target the wall rises (m).
@@ -320,6 +322,7 @@ export abstract class SkirmishBot extends BotBrain {
     this.strayId = null;
     this.distanceBias.clear();
     this.seized.clear();
+    this.nets.clear();
     // Each round, the enemies are noticed afresh when the gates rise (reaction delay of its level).
     this.forgetNoticed();
   }
@@ -334,6 +337,19 @@ export abstract class SkirmishBot extends BotBrain {
       this.seized.set(key, drawn);
     }
     return drawn;
+  }
+
+  // Drawn once for each net: a clumsy bot lets itself be pushed more often.
+  private nets = new Map<number, boolean>();
+  protected override dodgesNet(net: IceWall): boolean {
+    if (!HUMAN_ERRORS.enabled) return true;
+    let drawn = this.nets.get(net.id);
+    if (drawn === undefined) this.nets.set(net.id, (drawn = Math.random() < ROUND_NET.chance * (1 - 0.8 * this.level.misjudge)));
+    return drawn && this.combat.now - net.raisedAt >= ROUND_NET.delay * (1 + this.level.misjudge);
+  }
+
+  protected override safeAt({ x, z }: Position): boolean {
+    return this.shrinkRadius <= 0 || Math.hypot(x, z) <= this.shrinkRadius - 1;
   }
 
   // The enemies charging one of its team (itself included), and at whom.

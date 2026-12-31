@@ -254,6 +254,8 @@ export function netLine(center: Position, angle: number, width: number, clear: (
 export const NET_FOOT = 0.3;
 // Narrower than this (m), there is no net: the skeletons would walk on each other's feet.
 export const NET_LEAST = 2;
+// How far from its end someone goes round it (m).
+const NET_ROUND = 0.3;
 // It is stretched only where it can walk this far (m).
 const NET_FIRST_STEPS = 1;
 
@@ -289,6 +291,42 @@ export interface NetPlace {
   least: number;
   // It has room to stand, and to take its first steps: else it is not cast at all.
   walks: boolean;
+}
+
+// How far a net goes up without a distance drawn (m): its usual one, but right in front of her when it would rise behind an
+// enemy (at the usual distance, it would miss whoever is up against her). enemies: those it could take.
+export function netTapped(from: Position, angle: number, net: { reach: WallReach; width: number }, enemies: Iterable<Position>): number {
+  const f = forwardOf(angle);
+  for (const { x, z } of enemies) {
+    const [ahead, aside] = [(x - from.x) * f.x + (z - from.z) * f.z, (x - from.x) * f.z - (z - from.z) * f.x];
+    if (ahead >= 0 && ahead < net.reach.usual && Math.abs(aside) < net.width / 2 + PLAYER_RADIUS) return net.reach.min;
+  }
+  return net.reach.usual;
+}
+
+// The way out of a net that comes at someone (a unit vector), or null: it does not come at them, or is not near enough
+// yet. Along it to its nearest end that can be reached (else the other), then past it. near: how far ahead of it one minds it
+// (m). rounding: already on the way round it (else, beside it, one is left alone). clear: whether one can go straight that
+// far that way.
+export function outOfNet(pos: Position, net: WallLine, angle: number, near: number, rounding: boolean, clear: (way: Position, length: number) => boolean, radius = PLAYER_RADIUS): Position | null {
+  const f = forwardOf(angle);
+  const middle = { x: (net.x1 + net.x2) / 2, z: (net.z1 + net.z2) / 2 };
+  const ahead = (pos.x - middle.x) * f.x + (pos.z - middle.z) * f.z;
+  if (ahead > near || ahead < -net.half - radius) return null;
+  const side = { x: f.z, z: -f.x };
+  const aside = (pos.x - middle.x) * side.x + (pos.z - middle.z) * side.z;
+  const edge = widthOf(net) / 2 + radius + NET_ROUND;
+  // Clear of its end, but beside it still: past it before going back in.
+  const back = { x: -f.x, z: -f.z };
+  if (Math.abs(aside) >= edge) return rounding && Math.abs(aside) < edge + 1 && clear(back, 1) ? back : null;
+  // (Beside its very end, it does not touch.)
+  if (!rounding && Math.abs(aside) >= widthOf(net) / 2 + radius) return null;
+  const nearest = aside >= 0 ? 1 : -1;
+  for (const way of [nearest, -nearest]) {
+    const to = { x: side.x * way, z: side.z * way };
+    if (clear(to, edge - aside * way)) return to;
+  }
+  return null;
 }
 
 // Where a net aimed from there is stretched: never on the other side of what is in the way. The server and the preview of
