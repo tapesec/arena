@@ -87,10 +87,35 @@ describe("the Necromancer", () => {
     foe = world.spawn("f", "arcaniste", 0, 0, 10, Math.PI);
   });
   const golem = () => world.combat.golemOf(necromancer)!;
+  const timed = () => world.events.filter((e) => e.kind === "wellTimed").map((e) => [e.sourceId, e.targetId, e.abilityId, e.detail]);
   const raise = (target = foe) => {
     world.use(necromancer, "golem", target);
     return golem();
   };
+
+  it("stops with her net a Charge under way, and slows the charger", () => {
+    const knight = world.spawn("k", "gardien", 0, 0, 14, Math.PI);
+    place(foe, 12, 0);
+    world.use(knight, "charge", necromancer);
+    world.run(0.2);
+    world.use(necromancer, "net", undefined, { angle: 0, at: null });
+    world.run(1);
+    assert.ok(!knight.charge && !necromancer.has("stun"));
+    assert.deepEqual(timed(), [["n", "k", "net", "charge"]]);
+    assert.ok(knight.has("snare"));
+  });
+
+  it("gets nothing more for a net that already stood when the Charge began", () => {
+    const knight = world.spawn("k", "gardien", 0, 0, 14, Math.PI);
+    place(foe, 12, 0);
+    world.use(necromancer, "net", undefined, { angle: 0, at: null });
+    world.run(0.2);
+    world.use(knight, "charge", necromancer);
+    world.run(1);
+    assert.ok(!knight.charge && !necromancer.has("stun"));
+    assert.deepEqual(timed(), []);
+    assert.ok(!knight.has("snare"));
+  });
 
   it("belongs to Dusk alone, and nobody can pick her yet", () => {
     const def = skirmishClass("necromancien", 1);

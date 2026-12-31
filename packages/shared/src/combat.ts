@@ -176,7 +176,7 @@ export type CombatEventKind =
   | "reflected" // a spell sent back to its caster (source = the Guardian who reflects, target = the caster)
   | "cc" // contrôle appliqué (detail = type)
   | "immune" // cible immunisée (detail = type de contrôle, "magic" ou "melee")
-  | "wellTimed" // the source used its ability at the right moment, against the target (see AbilityDef.timely)
+  | "wellTimed" // the source used its ability at the right moment, against the target (see AbilityDef.timely; detail = what it broke, "cast" or "charge"; none: it dodged)
   | "taunt" // provocation d'un Gardien
   | "cleanse"
   | "resurrect"

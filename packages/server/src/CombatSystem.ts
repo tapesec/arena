@@ -1324,7 +1324,7 @@ export class CombatSystem {
     }
     if (quicken) addEffect(caster, "quickened", quicken, caster.id);
     if (snare && !this.resistsMagic(caster, caught, ability.id)) this.applySnare(caster, caught, SNARE_SLOW, snare, ability.id, true);
-    this.emit({ kind: "wellTimed", sourceId: caster.id, targetId: caught.id, abilityId: ability.id });
+    this.emit({ kind: "wellTimed", sourceId: caster.id, targetId: caught.id, abilityId: ability.id, detail: ability.timely!.against });
   }
 
   // A bolt, a spell or a Charge went through the Dusk Blade scattered into bats: its author bleeds, once a swarm.
@@ -2819,11 +2819,16 @@ export class CombatSystem {
     if (!target || !hasLineOfSight(caster.state, target.state)) return;
     const cover = this.iceWalls.find((w) => w.kind === "pillar" && w.team !== caster.state.team && w.raisedAt >= caster.castStartedAt && wallBlocks(caster.state, target.state, w.line, 0));
     const builder = this.players.get(cover?.casterId ?? "");
-    if (!builder?.alive) return;
+    if (builder) this.rewardPillar(builder, caster, "cast");
+  }
+
+  // His pillar broke a cast or a Charge at the right moment: Topple is ready again.
+  private rewardPillar(builder: PlayerRuntime, caught: PlayerRuntime, broken: "cast" | "charge") {
+    if (!builder.alive) return;
     builder.cooldowns.delete("topple");
     const event: CooldownEvent = { abilityId: "topple", duration: Math.max(0, builder.globalReadyAt - this.time), resync: true };
     this.out.sendTo(builder.id, "cooldown", event);
-    this.emit({ kind: "wellTimed", sourceId: builder.id, targetId: caster.id, abilityId: "pillar" });
+    this.emit({ kind: "wellTimed", sourceId: builder.id, targetId: caught.id, abilityId: "pillar", detail: broken });
   }
 
   private keepDynamites(dynamites: Dynamite[]) {
@@ -3150,7 +3155,7 @@ export class CombatSystem {
     const room = Math.max(0, Math.hypot(direction.x, direction.z) - CHARGE_STOP_DISTANCE);
     const stride = (chargeRun(charge.elapsed) - chargeRun(charge.elapsed - dt)) * (snare ? 1 - snare.value : 1);
     let next = stepMovement(state, direction, dt, Math.min(stride, room) / (MOVE_SPEED * dt));
-    // An ice wall across its way stops the Charge there; one raised meanwhile, at the right moment.
+    // An ice wall, a net or a pillar across its way stops the Charge there; one raised meanwhile, at the right moment.
     let wall: IceWall | undefined;
     for (const standing of this.iceWalls) {
       if (!wallHolds(standing, state.team)) continue;
@@ -3171,7 +3176,10 @@ export class CombatSystem {
     if (wall || barred) {
       this.stopCharge(player);
       const raiser = this.players.get(wall?.casterId ?? "");
-      if (wall && raiser && wall.kind === "ice" && wall.raisedAt >= charge.startedAt && this.areEnemies(raiser, player)) this.rewardTiming(raiser, getAbility("iceWall")!, player);
+      if (wall && raiser && wall.raisedAt >= charge.startedAt && this.areEnemies(raiser, player)) {
+        if (wall.kind === "ice" || wall.kind === "net") this.rewardTiming(raiser, getAbility(wall.kind === "ice" ? "iceWall" : "net")!, player);
+        else if (wall.kind === "pillar") this.rewardPillar(raiser, player, "charge");
+      }
       return this.sendError(player, "chargeInterrupted");
     }
     charge.stuck = moved < 1e-3 && charge.elapsed > CHARGE_PAW + dt ? charge.stuck + dt : 0;

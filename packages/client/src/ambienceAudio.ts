@@ -20,6 +20,8 @@ const CHEER_GAP = 1.5;
 // The short "whoa!" for an ability used at the right moment: under the roar of a death, just after the announcer starts.
 const GASP = 0.6;
 const GASP_DELAY = 0.3;
+// For whoever succeeded and hears the announcer say their word: once it is said.
+const GASP_AFTER_WORD = 1.1;
 // Shortest time between two of them (s), and after a roar: the crowd is busy with the death (its applause included).
 const GASP_GAP = 4;
 const GASP_AFTER_CHEER = 6;
@@ -142,7 +144,7 @@ export class AmbienceAudio {
   }
 
   // An ability used at the right moment: a short "whoa!", never the same take twice in a row.
-  gasp() {
+  gasp(afterWord: boolean) {
     if (this.stopped) return;
     const now = this.context.currentTime;
     if (now - this.lastGasp < GASP_GAP || now - this.lastCheer < GASP_AFTER_CHEER) return;
@@ -152,7 +154,7 @@ export class AmbienceAudio {
     this.lastTake = take;
     void this.load(GASP_FILES[take]).then((buffer) => {
       // (A death in the meantime: its roar covers everything.)
-      if (this.lastCheer < now) this.gasping = this.shout(buffer, GASP, now + GASP_DELAY);
+      if (this.lastCheer < now) this.gasping = this.shout(buffer, GASP, now + (afterWord ? GASP_AFTER_WORD : GASP_DELAY));
     });
   }
 

@@ -1,5 +1,6 @@
 import type { Client } from "@colyseus/sdk";
 import { create } from "zustand";
+import type { Word } from "./game/commentary";
 import type { Wounds } from "./game/wounds";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
 import { CHAT_KEPT, type ChatMessage, type ChatPhrase, barKey, clampSkill, cleanBars, cleanName, defaultPlayerName, getAbility, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, starterAbilities, type SkirmishBars, validBar, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
@@ -339,8 +340,8 @@ interface HudState {
   // Abilities with charges: when one was, or will be, there to use (performance.now(), see chargesLeft in shared).
   chargesReady: Record<string, number>;
   // The last ability used at the right moment (gdd-3v3.md, "Le bon moment"), for the time it shows. seq: replays it.
-  wellTimed: { abilityId: string; seq: number } | null;
-  showWellTimed: (abilityId: string) => void;
+  wellTimed: { abilityId: string; word: Word; seq: number } | null;
+  showWellTimed: (abilityId: string, word: Word) => void;
   // Message bref affiché au centre de l'écran ("Cible hors de portée"...).
   flashMessage: string | null;
   actions: GameActions | null;
@@ -589,9 +590,9 @@ export const useHudStore = create<HudState>((set) => ({
   setPing: (ping) => set({ ping }),
   setFrames: (self, target, group, foes) => set({ self, target, group, foes }),
   setActions: (actions) => set({ actions }),
-  showWellTimed: (abilityId) => {
+  showWellTimed: (abilityId, word) => {
     const seq = ++wellTimedCount;
-    set({ wellTimed: { abilityId, seq } });
+    set({ wellTimed: { abilityId, word, seq } });
     // (Unless another one shows meanwhile.)
     setTimeout(() => set((s) => (s.wellTimed?.seq === seq ? { wellTimed: null } : {})), WELL_TIMED_MS);
   },

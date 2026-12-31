@@ -109,7 +109,7 @@ import { HOLY_CASTS } from "./holyFx";
 import { FIREBALL_SPELLS } from "./fireballFx";
 import { SandDust } from "./sandDust";
 import { SpellLighting } from "./spellLighting";
-import { Announcer } from "./announcer";
+import { Announcer, wordFor } from "./announcer";
 import { ARENA_SOUND_RECIPES, ArenaAudio, WAR_HORN } from "./arenaAudio";
 import { UI_SOUNDS } from "./commonSounds";
 import { callBack } from "./departure";
@@ -1107,11 +1107,13 @@ export class Game {
       // An ability used at the right moment. By oneself: its slot lights up, with a word on the portrait that the announcer
       // says. By anyone: the whole arena saw it, the crowd reacts.
       if (event.kind === "wellTimed") {
+        let said = false;
         if (event.sourceId === this.room.sessionId) {
-          useHudStore.getState().showWellTimed(event.abilityId);
-          this.announcer.wellTimed(event.abilityId);
+          const word = wordFor(event);
+          useHudStore.getState().showWellTimed(event.abilityId, word);
+          said = this.announcer.wellTimed(word);
         }
-        this.mapStage?.crowdGasp();
+        this.mapStage?.crowdGasp(said);
       }
       if (event.kind === "resurrect") {
         const target = this.players.get(event.targetId);

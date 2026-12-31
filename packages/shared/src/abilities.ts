@@ -243,7 +243,7 @@ export interface AbilityDef {
   bolt?: { release: number; speed?: number; volley?: { count: number; every: number } };
   // The right moment (gdd-3v3.md, "Le bon moment"): when it really stops its target's cast, or its Charge, the ability
   // gives more. cooldown: its cooldown is multiplied by this; quicken: the caster's next spell with a cast is instant for that
-  // long (s); snare: the one stopped is slowed that long (s). (Thrust and Bat Swarm have rules of their own.)
+  // long (s); snare: the one stopped is slowed that long (s). (Thrust, Bat Swarm and Pillar have rules of their own.)
   timely?: { against: "cast" | "charge"; cooldown?: number; quicken?: number; snare?: number };
   // Aimed by the player (the Ice Wall, the Rift, the Thrown Parasol): a point on the ground chosen before casting (held thumb on mobile, a click on
   // desktop), sent with the ability; without one, straight ahead at its usual distance.
@@ -1427,7 +1427,7 @@ const list: AbilityDef[] = [
     id: "pillar",
     name: "Pilier",
     description:
-      "Dresse un pilier de 2 m de large où vous visez, à 10 m au plus, pendant 12 s. Il arrête le passage et la vue, pour tout le monde. Deux à la fois. S'il cache sa cible à un ennemi qui incante, le sort échoue et Abattre est rechargé.",
+      "Dresse un pilier de 2 m de large où vous visez, à 10 m au plus, pendant 12 s. Il arrête le passage et la vue, pour tout le monde. Deux à la fois. S'il cache sa cible à un ennemi qui incante, le sort échoue et Abattre est rechargé. De même s'il est dressé pendant une Charge et l'arrête.",
     castTime: 0,
     nature: "physical",
     range: 0,
@@ -1488,7 +1488,8 @@ const list: AbilityDef[] = [
     id: "net",
     name: "Filet",
     description:
-      "Deux squelettes se dressent là où l'on vise (à 10 m au plus), un filet de 8 m tendu entre eux, puis marchent tout droit pendant 4 s : il pousse les ennemis devant lui. Il se resserre pour passer un obstacle, et tombe si plus de la moitié est arrêtée. On ne peut pas frapper les squelettes ; on contourne le filet, ou on passe par-dessus.",
+      "Deux squelettes se dressent là où l'on vise (à 10 m au plus), un filet de 8 m tendu entre eux, puis marchent tout droit pendant 4 s : il pousse les ennemis devant lui. Il se resserre pour passer un obstacle, et tombe si plus de la moitié est arrêtée. On ne peut pas frapper les squelettes ; on contourne le filet, ou on passe par-dessus. Dressé pendant une Charge qu'il arrête, il ralentit aussi le chargeur de 40 % pendant 2 s.",
+    timely: { against: "charge", snare: 2 },
     castTime: 0,
     nature: "magic",
     range: 0,

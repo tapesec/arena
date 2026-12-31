@@ -188,6 +188,27 @@ describe("the Builder", () => {
     assert.equal(world.events.filter((e) => e.kind === "wellTimed").length, 1);
   });
 
+  it("stops a Charge with a pillar raised meanwhile, and has Topple ready again; not with one that stood before", () => {
+    for (const before of [false, true]) {
+      const knight = world.spawn(`k${before}`, "gardien", 1, 0, 14, Math.PI);
+      place(builder, 0, 0);
+      place(foe, 12, 0);
+      world.events = [];
+      builder.cooldowns.clear();
+      builder.cooldowns.set("topple", 1e9);
+      if (before) pillar(0, 4);
+      world.use(knight, "charge", builder);
+      world.run(0.2);
+      if (!before) pillar(0, 4);
+      world.run(1);
+      assert.ok(!knight.charge && !builder.has("stun"));
+      assert.deepEqual(world.events.filter((e) => e.kind === "wellTimed").map((e) => [e.abilityId, e.detail]), before ? [] : [["pillar", "charge"]]);
+      assert.equal(builder.cooldowns.has("topple"), before);
+      knight.state.hp = 0;
+      world.run(13);
+    }
+  });
+
   it("gets nothing for a pillar that already stood when the cast began", () => {
     place(foe, 0, 6);
     pillar(4, 3);

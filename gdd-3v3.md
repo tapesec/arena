@@ -349,6 +349,9 @@ classes) : section 2, « Le bon moment ». Règle dans la fiche de la compétenc
 | Arcaniste | Mur de glace | Dressé pendant une Charge, il l'arrête (un mur déjà là aussi, sans récompense) | Chargeur ralenti de 40 % pendant 2 s |
 | Arcaniste | Nova de givre | Son root arrête une Charge, piétinement compris | Recharge 15 → 7,5 s |
 | Lame du Crépuscule | Nuée | Un projectile ou une Charge arrive sur elle, ou une incantation qui la vise se termine | L'auteur saigne une fois (une fois par auteur et par Nuée) |
+| Nécromancien | Effroi | Il coupe une incantation | Recharge 15 → 10 s |
+| Nécromancien | Filet | Dressé pendant une Charge, il l'arrête (concepteur, 2026-12-31 ; un filet déjà là aussi, sans récompense) | Chargeur ralenti de 40 % pendant 2 s |
+| Bâtisseur | Pilier | Dressé à temps, il fait échouer un sort en cachant sa cible, ou arrête une Charge (concepteur, 2026-12-31) | Abattre est rechargé |
 | Lame de l'Aube | Estoc | La cible incante, ou vient de frapper ou de lancer un sort | Un Éclat (depuis le 2026-12-25) |
 
 - **On le sent** (refait le 2026-12-29 : une étoile sur le personnage passait inaperçue) : pour celui qui réussit seulement, la case de la compétence s'illumine
@@ -357,6 +360,8 @@ classes) : section 2, « Le bon moment ». Règle dans la fiche de la compétenc
 - **Les mots et la foule** (2026-12-29) : une voix d'annonceuse (Cora ou Tyler, au hasard, voir « Les deux commentateurs ») dit
   le mot, toujours en anglais, à la place des deux notes du début ; seul celui qui réussit l'entend. Toute l'arène entend un « whoa ! » bref du public (trois prises, au
   plus un toutes les 4 s, jamais dans les 6 s qui suivent la clameur d'une mort, qui le coupe). La foule ne baisse pas quand la voix parle (essayé, retiré). Code : `game/announcer.ts`, `ambienceAudio.ts`.
+- **Le mot s'entend mieux** (2026-12-31 ; le concepteur ne l'entendait jamais) : il est plus fort (`WORD_VOLUME`, avec un limiteur), le « whoa ! » attend qu'il soit dit pour celui qui réussit, et il passe avant une mort pas encore
+  annoncée. Il se tait encore si un commentateur parle déjà. Il reste rare : entre bots, de 0,02 à 0,9 coup au bon moment par manche et par compétence.
 - **Les deux commentateurs** (en ligne depuis le 2026-12-29) : Cora et Tyler, à égalité, toujours en anglais, jamais ensemble ; la voix est tirée au hasard. Tout le monde entend les morts :
   chaque personnage a sa façon d'abattre, en deux phrases (« Bront flattens Gloam! »), jamais deux fois de suite la même pour une même paire. Si plusieurs morts arrivent ensemble,
   seule la plus importante est dite ; pendant une phrase, la suivante attend 3,5 s au plus. Les grands moments remplacent la phrase, du plus fort au moins fort : dernier debout (la manche est gagnée par
@@ -693,8 +698,9 @@ et Arcaniste gardent pour l'instant le même catalogue dans les deux camps ; la 
 | Lame du Crépuscule | Nuée | Un coup ou un sort tombe sur elle pendant la Nuée et ne la touche pas | Son auteur saigne une fois (une fois par auteur et par Nuée) |
 | Mirage | Passage | Un projectile vole vers elle, ou une Charge la vise | Le projectile se perd ; le miroir venu à sa place éclate (150 dégâts à 4 m), ou à l'arrivée de la Charge |
 | Nightrunner | Décharge | Sa proie sous Contrat incante | Contrat prolongé d'1 s (3 s en plus au total) |
-| Bâtisseur | Pilier | Il coupe la vue entre un ennemi qui incante et sa cible : le sort échoue | Abattre est rechargé |
+| Bâtisseur | Pilier | Il coupe la vue entre un ennemi qui incante et sa cible : le sort échoue ; ou, dressé pendant une Charge, il l'arrête | Abattre est rechargé |
 | Nécromancien | Effroi | La cible incante quand il part (l'Effroi coupe l'incantation) | Recharge 15 → 10 s |
+| Nécromancien | Filet | Dressé pendant une Charge, il l'arrête | Le chargeur est ralenti de 40 % pendant 2 s |
 
 Décidés par le concepteur : le principe, les compétences et le type de récompense. **Les durées, les seuils et les cas précis de ce tableau sont proposés**, à régler
 à l'essai. La règle suit la compétence : qui ne la prend pas sur sa barre n'a pas ce bonus. Plus tard, Riposte, Bulle, Contre-jour et Appel de la foi

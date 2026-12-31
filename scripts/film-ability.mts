@@ -8,6 +8,7 @@
 //
 //   foe=<class>       the enemy in front (gardien)
 //   answer=<ability>  what the enemy does to the player 0.3 s later, at once whatever its cast time ("auto": a caster's bolt)
+//   before=<ability>  what the enemy starts for real 0.3 s before the use, to break it at the right moment (a cast, a Charge)
 //   gap=<m>           how far it stands (2)
 //   at=<ms,ms…>       the moments shown after the use (by default two during the cast, then 100 to 1700 ms after it)
 //   ally=<m>          how far aside the ally stands (2)
@@ -58,6 +59,7 @@ const barOf = (id: string, team: number, wanted: string[]) => {
   return writeBar([...new Set([...wanted, ...skirmishClass(id, team).abilities])].slice(0, BAR_SIZE));
 };
 const bar = barOf(classId, Number(camp), abilities);
+if (options.before && !getAbility(options.before)) throw new Error(`no ability ${options.before}`);
 if (options.answer && options.answer !== "auto" && !getAbility(options.answer)) throw new Error(`no ability ${options.answer}`);
 // Between two uses (seconds).
 const every = 2.6 + Math.max(...abilities.map((id) => getAbility(id)!.castTime));
@@ -112,6 +114,8 @@ async function serve() {
   let turn = 0;
   let answerAt = Infinity;
   let againAt = Infinity;
+  let useAt = Infinity;
+  let use = () => {};
   room.updateFight = function (dt: number) {
     const { combat } = this;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -147,6 +151,10 @@ async function serve() {
       againAt = Infinity;
       combat.useAbility(me.id, abilities[(turn - 1) % abilities.length]);
     }
+    if (clock >= useAt) {
+      useAt = Infinity;
+      use();
+    }
     if (clock >= next) {
       next = clock + every;
       const ally = all.find((p) => p !== me && p.state.team === me.state.team && !p.owner);
@@ -164,11 +172,18 @@ async function serve() {
       }
       const ability = getAbility(abilities[turn++ % abilities.length])!;
       me.targetId = (/ally/i.test(ability.target) ? (options.on === "self" ? me : ally) : foe).id;
-      if (options.answer) answerAt = clock + 0.3;
-      if (options.again) againAt = clock + Number(options.again) / 1000;
-      if (ability.reactive === "block") combat.noteBlock(me);
-      console.log("USE", ability.id, Date.now());
-      combat.useAbility(me.id, ability.id, false, { angle: Math.PI, at: null });
+      use = () => {
+        if (options.answer) answerAt = clock + 0.3;
+        if (options.again) againAt = clock + Number(options.again) / 1000;
+        if (ability.reactive === "block") combat.noteBlock(me);
+        console.log("USE", ability.id, Date.now());
+        combat.useAbility(me.id, ability.id, false, { angle: Math.PI, at: null });
+      };
+      if (options.before) {
+        combat.setTarget(foe.id, me.id);
+        combat.useAbility(foe.id, options.before);
+        useAt = clock + 0.3;
+      } else use();
     }
     // (A melee technique also starts the weapon's own blows: not filmed.)
     me.state.attacking = false;

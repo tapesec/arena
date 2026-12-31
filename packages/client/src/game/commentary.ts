@@ -27,6 +27,10 @@ interface Pending {
 
 export class Commentary {
   private pending: Pending | null = null;
+  // A death that a word went before, while another one came: said first.
+  private held: Pending | null = null;
+  // The line being said is a word.
+  private wording = false;
   private busyUntil = -Infinity;
   private said = 0;
   // The end of the match, to be told once the last death has been: the winning camp, and what follows the words.
@@ -34,9 +38,10 @@ export class Commentary {
   // The take last said by each killer on each victim.
   private takes = new Map<string, 0 | 1>();
 
-  // say: plays a file, and gives how long its words last (s), or null when it could not play.
+  // say: plays a file (word: that of an ability well timed), and gives how long its words last (s), or null when it could
+  // not play.
   constructor(
-    private readonly say: (file: string) => Promise<number | null>,
+    private readonly say: (file: string, word: boolean) => Promise<number | null>,
     private readonly random: () => number = Math.random,
   ) {}
 
@@ -45,16 +50,24 @@ export class Commentary {
   }
 
   // Heard at once or not at all: a word that comes late says nothing any more (it is on the portrait anyway).
-  word(word: Word, now: number) {
-    if (now < this.busyUntil || this.pending || this.finale) return;
-    this.start(this.voiced(WORDS[word]), now);
+  // It goes before a death not announced yet, which waits for it. Gives whether it is said.
+  word(word: Word, now: number): boolean {
+    if (now < this.busyUntil || this.held || this.finale) return false;
+    this.start(this.voiced(WORDS[word]), now, true);
+    return true;
   }
 
   kill(event: KillEvent, now: number) {
     const victim = nameOf(event.victimClass, event.victimTeam);
     // The last one standing falls too, at the same moment: there is none.
     if (victim && this.pending?.standing === victim) this.pending = null;
+    if (victim && this.held?.standing === victim) this.held = null;
     const next = this.lineOf(event, victim, now);
+    // (Without the word, the one before would have been said already.)
+    if (next && this.pending && !this.held && this.wording && now < this.busyUntil && now - this.pending.at > GATHER) {
+      this.held = this.pending;
+      this.pending = null;
+    }
     if (next && (!this.pending || next.rank >= this.pending.rank || now - this.pending.at > STALE)) this.pending = next;
   }
 
@@ -68,6 +81,7 @@ export class Commentary {
   hush() {
     this.finale = null;
     this.pending = null;
+    this.held = null;
   }
 
   // At every frame.
@@ -75,7 +89,7 @@ export class Commentary {
     this.sayPending(now);
     const finale = this.finale;
     // (The last death may still be on its way.)
-    if (!finale || this.pending || now < finale.at + GATHER || now < this.busyUntil + (finale.told ? 0 : BREATH)) return;
+    if (!finale || this.held || this.pending || now < finale.at + GATHER || now < this.busyUntil + (finale.told ? 0 : BREATH)) return;
     const line = VICTORY_LINES[finale.winner];
     if (!finale.told && line) {
       finale.told = true;
@@ -87,9 +101,10 @@ export class Commentary {
   }
 
   private sayPending(now: number) {
-    const next = this.pending;
+    const next = this.held ?? this.pending;
     if (!next || now < next.at + GATHER || now < this.busyUntil) return;
-    this.pending = null;
+    if (next === this.held) this.held = null;
+    else this.pending = null;
     if (now - next.at <= STALE) this.start(this.voiced(next.line), now);
   }
 
@@ -111,10 +126,11 @@ export class Commentary {
 
   private voiced = (line: string) => voiceFile(VOICES[Math.min(VOICES.length - 1, Math.floor(this.random() * VOICES.length))], line);
 
-  private start(file: string, now: number) {
+  private start(file: string, now: number, word = false) {
     const turn = ++this.said;
+    this.wording = word;
     this.busyUntil = now + STARTING;
-    void this.say(file).then((seconds) => {
+    void this.say(file, word).then((seconds) => {
       if (turn === this.said) this.busyUntil = now + (seconds ?? 0);
     });
   }
