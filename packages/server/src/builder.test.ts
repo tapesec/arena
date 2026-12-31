@@ -195,25 +195,38 @@ describe("the Builder", () => {
     }
   });
 
-  it("makes the spell of an enemy fail behind a pillar raised in time, and has Tunnel ready again", () => {
-    builder.cooldowns.set("tunnel", 1e9);
+  it("makes the spell of an enemy fail behind a pillar raised in time, which lets him have three at once", () => {
     world.use(foe, "firebolt", builder);
     world.run(0.3);
     pillar(0, 5);
+    const [timely] = world.combat.raised;
     world.run(getAbility("firebolt")!.castTime + 1);
     assert.equal(lost(builder), 0);
-    assert.ok(!builder.cooldowns.has("tunnel"));
     assert.equal(world.events.filter((e) => e.kind === "wellTimed").length, 1);
+    for (const x of [6, -6]) pillar(x, 0);
+    assert.equal(kinds(), 3);
+    assert.ok(world.combat.raised.includes(timely));
+    // Never a fourth; lying, it still does not count.
+    pillar(6, -6);
+    assert.equal(kinds(), 3);
+    assert.ok(world.combat.raised.includes(timely));
+    world.run(1.6);
+    assert.equal(world.combat.raised.filter((w) => w.kind === "fallen" && w.extra).length, 1);
+    pillar(-6, -6);
+    assert.equal(world.combat.raised.filter((w) => w.kind === "pillar" || w.kind === "fallen").length, 3);
+    // Once it is gone, two again.
+    world.run(5);
+    for (const x of [6, -6, 0]) pillar(x, -6);
+    assert.equal(world.combat.raised.filter((w) => w.kind === "pillar" || w.kind === "fallen").length, 2);
   });
 
-  it("stops a Charge with a pillar raised meanwhile, and has Tunnel ready again; not with one that stood before", () => {
+  it("stops a Charge with a pillar raised meanwhile, which lets him have three at once; not with one that stood before", () => {
     for (const before of [false, true]) {
       const knight = world.spawn(`k${before}`, "gardien", 1, 0, 14, Math.PI);
       place(builder, 0, 0);
       place(foe, 12, 0);
       world.events = [];
       builder.cooldowns.clear();
-      builder.cooldowns.set("tunnel", 1e9);
       if (before) pillar(0, 4);
       world.use(knight, "charge", builder);
       world.run(0.2);
@@ -221,7 +234,8 @@ describe("the Builder", () => {
       world.run(1);
       assert.ok(!knight.charge && !builder.has("stun"));
       assert.deepEqual(world.events.filter((e) => e.kind === "wellTimed").map((e) => [e.abilityId, e.detail]), before ? [] : [["pillar", "charge"]]);
-      assert.equal(builder.cooldowns.has("tunnel"), before);
+      for (const x of [6, -6]) pillar(x, 0);
+      assert.equal(world.combat.raised.filter((w) => w.kind === "pillar" || w.kind === "fallen").length, before ? 2 : 3);
       knight.state.hp = 0;
       world.run(13);
     }
@@ -244,13 +258,12 @@ describe("the Builder", () => {
     place(foe, 0, 6);
     pillar(4, 3);
     world.run(0.1);
-    builder.cooldowns.set("tunnel", 1e9);
     world.use(foe, "firebolt", builder);
     assert.ok(foe.state.castAbility);
     place(builder, 8, 0);
     world.run(getAbility("firebolt")!.castTime + 1);
     assert.equal(lost(builder), 0);
-    assert.ok(builder.cooldowns.has("tunnel"));
+    assert.ok(!world.events.some((e) => e.kind === "wellTimed") && !world.combat.raised.some((w) => w.extra));
   });
 
   it("stands 2 s, then a second of shadow the way he chose, 100 damage, a stun, and stone in the way but not in the sight", () => {

@@ -75,7 +75,7 @@ export type AbilityEffect =
   | { type: "smoke"; radius: number; duration: number }
   // --- The Builder's kit (Dawn, 2026-12-30): he builds, then he brings it all down ---
   // Raises a square stone pillar, width meters wide, where he aims, count at once at most, standing, falling or lying (one
-  // more takes away one lying, else the oldest): nobody walks through it nor sees through it. It
+  // more takes away one lying, else the oldest; one raised at the right moment does not count): nobody walks through it nor sees through it. It
   // stands for stands seconds, then falls the way he chose as he set it down, over length meters, delay seconds later (its
   // shadow shows where meanwhile): damage and a stun to the enemies under it. It then lies there for lies seconds: nobody
   // walks through it, everyone sees over it.
@@ -1427,7 +1427,7 @@ const list: AbilityDef[] = [
     id: "pillar",
     name: "Pilier",
     description:
-      "Dresse un pilier de 2 m de large où vous visez, à 15 m au plus, puis choisissez de quel côté il tombera. Il arrête le passage et la vue pendant 2 s, puis s'abat sur 6 m : 1 s d'ombre au sol, 100 dégâts et stun 3 s. Il reste couché 5 s. Deux à la fois. S'il cache sa cible à un ennemi qui incante, ou arrête une Charge, Tunnel est rechargé.",
+      "Dresse un pilier de 2 m de large où vous visez, à 15 m au plus, puis choisissez de quel côté il tombera. Il arrête le passage et la vue pendant 2 s, puis s'abat sur 6 m : 1 s d'ombre au sol, 100 dégâts et stun 3 s. Il reste couché 5 s. Deux à la fois. S'il cache sa cible à un ennemi qui incante, ou arrête une Charge, ce pilier ne compte pas : vous pouvez en avoir trois.",
     castTime: 0,
     nature: "physical",
     range: 0,

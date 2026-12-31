@@ -220,6 +220,8 @@ export interface IceWall {
   walk?: { angle: number; speed: number; least: number };
   // A pillar standing: when it starts to fall, and which way (radians).
   falls?: { at: number; angle: number };
+  // A pillar raised at the right moment, standing or lying: it does not count among his two.
+  extra?: boolean;
 }
 
 // Immunité associée à chaque type de contrôle.
@@ -2733,7 +2735,7 @@ export class CombatSystem {
     this.addWall("rift", line, effect.duration, caster);
   }
 
-  private addWall(kind: WallKind, line: WallLine, duration: number, caster: PlayerRuntime, more: Pick<IceWall, "pillarId" | "walk" | "falls"> = {}) {
+  private addWall(kind: WallKind, line: WallLine, duration: number, caster: PlayerRuntime, more: Pick<IceWall, "pillarId" | "walk" | "falls" | "extra"> = {}) {
     const wall: IceWall = { kind, id: ++this.wallSeq, line, raisedAt: this.time, until: this.time + duration, casterId: caster.id, team: caster.state.team, ...more };
     this.iceWalls = [...this.iceWalls, wall];
     this.keepLines();
@@ -2796,7 +2798,8 @@ export class CombatSystem {
     const { at, angle } = this.spotAimed(caster, effect.reach);
     // One too many, standing, falling or lying: one lying goes first, else the oldest, its fall with it.
     const his = (kind: WallKind) => this.iceWalls.filter((w) => w.kind === kind && w.casterId === caster.id);
-    const raised = [...his("fallen"), ...his("pillar")];
+    // (Not the one raised at the right moment: thanks to it, three at once.)
+    const raised = [...his("fallen"), ...his("pillar")].filter((w) => !w.extra);
     const gone = new Set(raised.slice(0, Math.max(0, raised.length - effect.count + 1)).map((w) => w.id));
     if (gone.size) this.iceWalls = this.iceWalls.filter((w) => !gone.has(w.id) && !(w.kind === "shadow" && gone.has(w.pillarId!)));
     // (Away from him, when he did not say which way.)
@@ -2829,7 +2832,7 @@ export class CombatSystem {
     if (!pillar || !caster?.alive) return;
     this.iceWalls = this.iceWalls.filter((w) => w !== pillar && w !== shadow);
     const under = [...this.players.values()].filter((p) => p.alive && this.areEnemies(caster, p) && !untouchable(caster, p) && touchesWall(p.state, shadow.line, PLAYER_RADIUS));
-    this.addWall("fallen", shadow.line, PILLAR.lies, this.players.get(pillar.casterId) ?? caster, { pillarId: pillar.id });
+    this.addWall("fallen", shadow.line, PILLAR.lies, this.players.get(pillar.casterId) ?? caster, { pillarId: pillar.id, extra: pillar.extra });
     for (const enemy of under) {
       enemy.lastEngagedAt = this.time;
       this.dealDamage(caster, enemy, PILLAR.damage, "pillar");
@@ -2837,21 +2840,21 @@ export class CombatSystem {
     }
   }
 
-  // The spell of an enemy failed, its target out of sight: thanks to a pillar raised during its cast? Tunnel is ready again.
+  // The spell of an enemy failed, its target out of sight: thanks to a pillar raised during its cast?
   private rewardCover(caster: PlayerRuntime, targetId: string) {
     const target = this.players.get(targetId);
     if (!target || !hasLineOfSight(caster.state, target.state)) return;
     const cover = this.iceWalls.find((w) => w.kind === "pillar" && w.team !== caster.state.team && w.raisedAt >= caster.castStartedAt && wallBlocks(caster.state, target.state, w.line, 0));
     const builder = this.players.get(cover?.casterId ?? "");
-    if (builder) this.rewardPillar(builder, caster, "cast");
+    if (builder && cover) this.rewardPillar(builder, cover, caster, "cast");
   }
 
-  // His pillar broke a cast or a Charge at the right moment: Tunnel is ready again.
-  private rewardPillar(builder: PlayerRuntime, caught: PlayerRuntime, broken: "cast" | "charge") {
+  // His pillar broke a cast or a Charge at the right moment: it no longer counts among his two, so he can have three at
+  // once, never more (one at a time is spared).
+  private rewardPillar(builder: PlayerRuntime, pillar: IceWall, caught: PlayerRuntime, broken: "cast" | "charge") {
     if (!builder.alive) return;
-    builder.cooldowns.delete("tunnel");
-    const event: CooldownEvent = { abilityId: "tunnel", duration: Math.max(0, builder.globalReadyAt - this.time), resync: true };
-    this.out.sendTo(builder.id, "cooldown", event);
+    for (const w of this.iceWalls) if (w.casterId === builder.id && w.extra) w.extra = false;
+    pillar.extra = true;
     this.emit({ kind: "wellTimed", sourceId: builder.id, targetId: caught.id, abilityId: "pillar", detail: broken });
   }
 
@@ -3222,7 +3225,7 @@ export class CombatSystem {
       const raiser = this.players.get(wall?.casterId ?? "");
       if (wall && raiser && wall.raisedAt >= charge.startedAt && this.areEnemies(raiser, player)) {
         if (wall.kind === "ice" || wall.kind === "net") this.rewardTiming(raiser, getAbility(wall.kind === "ice" ? "iceWall" : "net")!, player);
-        else if (wall.kind === "pillar") this.rewardPillar(raiser, player, "charge");
+        else if (wall.kind === "pillar") this.rewardPillar(raiser, wall, player, "charge");
       }
       return this.sendError(player, "chargeInterrupted");
     }
