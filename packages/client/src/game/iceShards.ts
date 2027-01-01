@@ -78,12 +78,15 @@ export class IceShards {
   }
 
   // (The splinters: no instance has a size yet, nothing shows.)
+  private rehearsing = false;
   rehearse(): Rehearsal {
+    this.rehearsing = true;
     const lance = this.takeLance();
     const splinters = this.mesh!;
     return {
       meshes: [lance, splinters],
       done: () => {
+        this.rehearsing = false;
         this.giveLance(lance);
         splinters.isVisible = this.splinters.length > 0;
       },
@@ -168,7 +171,7 @@ export class IceShards {
       Matrix.ComposeToRef(this.scale, this.turn, s.position, this.matrix);
       this.matrix.copyToArray(this.matrices, i * 16);
     }
-    mesh.isVisible = this.splinters.length > 0;
+    mesh.isVisible = this.splinters.length > 0 || this.rehearsing;
     if (!this.splinters.length) return;
     mesh.thinInstanceCount = this.splinters.length;
     mesh.thinInstanceBufferUpdated("matrix");

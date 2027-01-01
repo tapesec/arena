@@ -38,6 +38,10 @@ export class WarmUp {
   private left = 4;
   private last = -1;
 
+  // fragment: name of its fragment shader (varyings vUV, -1 to 1, and vLook: shape, alpha, heat, seed; uniforms color
+  // and time). picture: a texture of its own, by the name of its sampler; round: its shapes all
+  // stay within a circle, so the empty corners are not drawn (a sixth of what big sprites cost). blend: how it is laid
+  // over the picture; on a transparent canvas (the lobby), ALPHA_PREMULTIPLIED_PORTERDUFF, its fragment giving rgb * alpha.
   constructor(private scene: Scene) {}
 
   // True while it has to be drawn.
@@ -62,10 +66,6 @@ export class SpriteLayer {
   private readonly looks: Float32Array;
   private count = 0;
 
-  // fragment: name of its fragment shader (varyings vUV, -1 to 1, and vLook: shape, alpha, heat, seed; uniforms color
-  // and time). picture: a texture of its own, by the name of its sampler; round: its shapes all
-  // stay within a circle, so the empty corners are not drawn (a sixth of what big sprites cost). blend: how it is laid
-  // over the picture; on a transparent canvas (the lobby), ALPHA_PREMULTIPLIED_PORTERDUFF, its fragment giving rgb * alpha.
   private static readonly made = new WeakMap<Scene, SpriteLayer[]>();
   private rehearsing = false;
 

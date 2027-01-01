@@ -29,21 +29,25 @@ export function rehearseMaterial(scene: Scene, material: Material): Rehearsal {
   };
 }
 
-// Pictures it has to be drawn in, and the longest wait for them (ms).
+// Pictures it has to be drawn in, and the longest it may all take (ms): the whole room waits for the slowest to load.
 const PICTURES = 2;
-const PATIENCE = 5000;
+const PATIENCE = 8000;
+// In a hidden tab nothing is drawn and the timers run once a second: no wait there.
+const hidden = () => typeof document !== "undefined" && document.hidden;
 
 // Plays them one at a time, leaving the page alone in between (pause), and ends once the scene has drawn them. stopped: the
 // game is gone.
 export async function rehearse(scene: Scene, rehearsals: Iterable<() => Rehearsal>, stopped: () => boolean, pause = () => new Promise<void>((resolve) => setTimeout(resolve, 16))): Promise<void> {
   const shown: Rehearsal[] = [];
   const began = performance.now();
+  const late = Date.now() + PATIENCE;
   const end = () => {
     for (const { done } of shown.splice(0)) done();
   };
   for (const start of rehearsals) {
-    await pause();
+    if (!hidden()) await pause();
     if (stopped()) return;
+    if (Date.now() > late) break;
     try {
       const rehearsal = start();
       shown.push(rehearsal);
@@ -58,10 +62,10 @@ export async function rehearse(scene: Scene, rehearsals: Iterable<() => Rehearsa
       console.warn("Rehearsal of a spell", error);
     }
   }
-  const late = Date.now() + PATIENCE;
-  while (!stopped() && Date.now() < late && !shown.every(({ meshes }) => meshes.every((mesh) => mesh.isDisposed() || mesh.isReady(true)))) await pause();
+  const waits = () => !stopped() && !hidden() && Date.now() < late;
+  while (waits() && !shown.every(({ meshes }) => meshes.every((mesh) => mesh.isDisposed() || mesh.isReady(true)))) await pause();
   const first = scene.getFrameId();
-  while (!stopped() && Date.now() < late && scene.getFrameId() < first + PICTURES) await pause();
+  while (waits() && scene.getFrameId() < first + PICTURES) await pause();
   if (stopped()) return;
   end();
   // (Read by scripts/perf-fight.mts.)

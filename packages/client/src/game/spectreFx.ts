@@ -235,7 +235,7 @@ export class SpectreLayer {
     this.faces.flush(this.time);
     if (!this.count && !this.shrouds) return;
     const mesh = (this.shrouds ??= this.build());
-    mesh.setEnabled(this.count > 0);
+    mesh.setEnabled(this.count > 0 || this.rehearsing);
     if (!this.count) return;
     this.life.fill(0, this.count * POINTS * 4);
     // (Those not used lie on the last one: its bounds stay right.)
@@ -246,9 +246,17 @@ export class SpectreLayer {
     this.material!.setFloat("time", this.time);
   }
 
+  private rehearsing = false;
   rehearse(): Rehearsal {
+    this.rehearsing = true;
     const mesh = (this.shrouds ??= this.build());
-    return { meshes: [mesh], done: () => mesh.setEnabled(this.count > 0) };
+    return {
+      meshes: [mesh],
+      done: () => {
+        this.rehearsing = false;
+        mesh.setEnabled(this.count > 0);
+      },
+    };
   }
 
   private build(): Mesh {

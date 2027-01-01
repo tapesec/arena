@@ -197,7 +197,7 @@ Elementals). On a low-end phone those are what will cost frames, not the number 
 
 **Freezes in a match (2027-01-01).** They came from the first time each thing showed: 51 shaders compiled during the first
 22 s of a fight, a font looked up, a character created. Now `rehearsal.ts` draws every spell once behind the waiting screens,
-compiled shaders are kept for the whole visit, and the resolution settled on is kept from one match to the next. To measure it again (a
+compiled shaders are kept until the match is left, and the resolution settled on is kept from one match to the next. To measure it again (a
 real 3v3 between bots, phone screen, CPU slowed 4 times, about a minute):
 
 ```

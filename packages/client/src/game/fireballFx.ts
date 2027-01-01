@@ -860,9 +860,7 @@ class HurledFx {
     else this.bolts.givePiece(mesh);
   }
 
-  // The meshes of the impact: the first of each is made, and its shader compiled, as soon as a Fireball is cast (see
-  // prepare), so the first impact shows whole; the others are clones of it.
-  // The same for a match about to begin (see rehearsal.ts).
+  // Before the match (see rehearsal.ts).
   rehearse(): Rehearsal {
     if (this.ice) return this.ice.rehearse();
     const meshes = [this.newShell(), this.newFlake()];
@@ -876,6 +874,8 @@ class HurledFx {
     };
   }
 
+  // The meshes of the impact: the first of each is made, and its shader compiled, as soon as a Fireball is cast,
+  // so the first impact shows whole; the others are twins of it.
   private prepare() {
     if (this.disposed) return;
     // (The ice has its own.)

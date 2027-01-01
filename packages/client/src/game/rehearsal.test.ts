@@ -4,13 +4,18 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { rehearse, rehearseMaterial } from "./rehearsal";
 
 function stage() {
   const scene = new Scene(new NullEngine());
   new FreeCamera("eye", new Vector3(0, 1, -5), scene);
-  return { scene, pause: async () => scene.render() };
+  return { scene, pause: async () => {
+    // (The shaders are fetched aside: a moment for them.)
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    scene.render();
+  } };
 }
 
 test("every spell is drawn then put away, even after one that fails", async (t) => {
@@ -19,7 +24,7 @@ test("every spell is drawn then put away, even after one that fails", async (t) 
   let drawn = 0;
   const spell = () => {
     const rehearsal = rehearseMaterial(scene, new StandardMaterial("spell", scene));
-    rehearsal.meshes[0].onBeforeBindObservable.add(() => void drawn++);
+    (rehearsal.meshes[0] as Mesh).onBeforeDrawObservable.add(() => void drawn++);
     return rehearsal;
   };
   const broken = () => {

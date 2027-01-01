@@ -348,7 +348,14 @@ export class FrostNovaFx {
       () => {
         this.shardMeshReady();
         const mesh = this.shardMesh!;
-        return { meshes: [mesh], done: () => (mesh.isVisible = this.shards.length > 0) };
+        this.rehearsing = true;
+        return {
+          meshes: [mesh],
+          done: () => {
+            this.rehearsing = false;
+            mesh.isVisible = this.shards.length > 0;
+          },
+        };
       },
       () => rehearseMaterial(this.scene, this.blizzardMaterial()),
       () => rehearseMaterial(this.scene, iceCrystalMaterial(this.scene, "frost-nova-blades", true)),
@@ -431,6 +438,8 @@ export class FrostNovaFx {
     this.updateShards(dt);
   }
 
+  private rehearsing = false;
+
   // The shard mesh, made (and its shader compiled) at the first nova.
   private shardMeshReady() {
     if (this.shardMesh) return;
@@ -502,7 +511,7 @@ export class FrostNovaFx {
       Matrix.ComposeToRef(this.shardScale, this.shardTurn, shard.position, this.shardMatrix);
       this.shardMatrix.copyToArray(this.shardMatrices, i * 16);
     }
-    mesh.isVisible = this.shards.length > 0;
+    mesh.isVisible = this.shards.length > 0 || this.rehearsing;
     if (this.shards.length) mesh.thinInstanceCount = this.shards.length;
     if (this.shards.length) mesh.thinInstanceBufferUpdated("matrix");
     (mesh.material as ShaderMaterial).setFloat("time", this.time);

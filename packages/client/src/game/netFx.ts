@@ -293,7 +293,7 @@ export class NetFx {
       bearer.body = body;
       for (const one of body.meshes) one.isPickable = false;
       if (bearer.node.parent) body.animations.get(WALK)?.start(true, 1);
-      else bearer.fresh = FRESH;
+      else bearer.fresh = this.scene.getFrameId() + FRESH;
     }, (error: unknown) => console.error("Net bearer not loaded", error));
     return bearer;
   }
@@ -310,7 +310,8 @@ export class NetFx {
     bearer.node.parent = null;
     bearer.node.position.set(0, -60, 0);
     bearer.body?.animations.get(WALK)?.stop();
-    if (bearer.body) bearer.node.setEnabled(false);
+    // (Still loading: shown until it has been drawn once, see update.)
+    bearer.node.setEnabled(!bearer.body);
     this.spares.set(bearer.name, [...(this.spares.get(bearer.name) ?? []), bearer]);
   }
 
@@ -318,7 +319,8 @@ export class NetFx {
     this.time += dt;
     if (!this.waiting) for (const { state } of actors) if (!this.waiting && state.classId === "necromancien") this.await();
     for (const bearer of [...this.spares.values()].flat()) {
-      if (!bearer.fresh || --bearer.fresh) continue;
+      if (!bearer.fresh || this.scene.getFrameId() < bearer.fresh) continue;
+      bearer.fresh = 0;
       for (const mesh of bearer.body!.meshes) mesh.isReady(true);
       bearer.node.setEnabled(false);
     }
@@ -517,8 +519,10 @@ export class NetFx {
     net.leftFor = 0;
     const [a, b] = net.ends;
     for (let i = 0; i < 26; i++) this.sparks(Vector3.Lerp(a, b, Math.random()).add(new Vector3(0, 0.3 + 1.2 * Math.random(), 0)), 1, 1.7);
-    for (const [i, { body }] of net.bearers.entries()) {
+    for (const [i, { body, node }] of net.bearers.entries()) {
       body?.setShown(false);
+      // (Still loading: it must not come up once its net is gone.)
+      if (!body) node.setEnabled(false);
       const at = net.ends[i];
       for (let n = 0; n < 14; n++) this.bone(at.add(new Vector3((Math.random() - 0.5) * 0.5, 0.3 + 1.3 * Math.random(), (Math.random() - 0.5) * 0.5)), 1.5);
       for (const up of [0.4, 1.1]) this.puffs(at.add(new Vector3(0, up, 0)), Vector3.Up(), 4, 0.9);
