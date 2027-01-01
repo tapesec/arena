@@ -51,7 +51,7 @@ const LINES: Record<string, { fr: string; en: string }> = {
   pillar: { fr: "Un pilier coupe la route et la vue 2 s, puis tombe où vous l'avez choisi : 100 dégâts et stun 3 s.", en: "A pillar cuts the way and the sight for 2 s, then falls where you chose: 100 damage and a 3 s stun." },
   tunnel: { fr: "Creuse pendant 1 s, puis ressort où vous visez, à 15 m au plus, même derrière un mur.", en: "Digs for 1 s, then comes out where you aim, up to 15 m away, even behind a wall." },
   thrownPickaxe: { fr: "120 dégâts à 15 m et ralentit 3 s. Pas de coup avant son retour.", en: "120 damage from 15 m and a 3 s slow. No strike until it is back." },
-  dynamite: { fr: "Un appui la pose, un second l'allume : 250 dégâts à 4 m, et les piliers tombent.", en: "Press to lay it, again to blow it: 250 damage within 4 m, and pillars fall." },
+  dynamite: { fr: "Explose après 5 s, ou d'un second appui : 250 dégâts à 4 m, et les piliers tombent.", en: "Blows after 5 s, or when pressed again: 250 damage within 4 m, and pillars fall." },
   net: { fr: "Deux squelettes poussent les ennemis avec un filet de 8 m, pendant 4 s.", en: "Two skeletons push enemies back with an 8 m net, for 4 s." },
   golem: { fr: "Un golem poursuit la cible, lui barre la route et la ralentit. Rappuyer l'envoie ailleurs.", en: "A golem hunts the target, blocks its way and slows it. Press again to send it elsewhere." },
   blight: { fr: "320 dégâts en 8 s, à 25 m.", en: "320 damage over 8 s, from 25 m." },

@@ -60,6 +60,8 @@ export interface WornLight {
   setNight?(night: number): void;
   // Lit (true) or put out (false: the character is dead); it fades either way.
   setLit(lit: boolean): void;
+  // Its bearer is under the ground (the Builder's Tunnel).
+  setBuried?(buried: boolean): void;
   // Its bearer casts a spell.
   setCasting?(casting: boolean): void;
   lights?(out: SpellLight[]): void;
@@ -171,6 +173,15 @@ function ownShine(meshes: AbstractMesh[]) {
       for (const { copy } of copies.values()) copy.dispose(false, true);
     },
   };
+}
+
+// How much the camera looks at a point from above, 0 (face to face: the lobby, the portraits) to 1 (the arena). By the sine
+// of its height: 0.2 and below, 0.4 and above (all over the screen in the arena, where it is 0.4 in its top corners).
+export function seenFromAbove(scene: Scene, at: Vector3): number {
+  const from = scene.activeCamera?.globalPosition;
+  if (!from) return 1;
+  const height = (from.y - at.y) / (Vector3.Distance(from, at) || 1);
+  return Math.min(1, Math.max(0, (height - 0.2) / 0.2));
 }
 
 // Makes an item glow (carrier: its attachment node, its meshes already under it). It goes dark, the bright parts of its

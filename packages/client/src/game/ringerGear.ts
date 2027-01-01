@@ -5,7 +5,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { refreshWorld } from "./bones";
 import { CARRIES, between, layArm, levelled } from "./marksmanGear";
-import { mountItemGlow, type WornLight } from "./wornLights";
+import { mountItemGlow, seenFromAbove, type WornLight } from "./wornLights";
 import { FistAim, playingClip, type Aim, type FollowsClips } from "./pairedBlades";
 
 // What Tolla the Necromancer holds, moved in code (the designer, 2026-12-30): her grimoire lies open on her left hand, palm up,
@@ -155,14 +155,9 @@ export function mountLitEyes(scene: Scene, def: { at: [number, number, number][]
   holder.parent = head;
   const glows = def.at.map((at) => mountItemGlow(scene, { at, radius: 0.003, size: 0.34, depth: 0.09, color }, holder));
   let casting = false;
-  // Seen face to face (the lobby, the portraits), where nothing hides them, the halos would burn her forehead: weaker the lower
-  // the camera looks from (sine of its height: 0.2 and below, 0.4 and above: all over the screen in the arena, where it is 0.4 in its top corners).
+  // Seen face to face, where nothing hides them, the halos would burn her forehead: weaker the lower the camera looks from.
   const observer = scene.onBeforeRenderObservable.add(() => {
-    const camera = scene.activeCamera;
-    if (!camera) return;
-    const [eye, from] = [holder.getAbsolutePosition(), camera.globalPosition];
-    const height = (from.y - eye.y) / (Vector3.Distance(from, eye) || 1);
-    const above = Math.min(1, Math.max(0, (height - 0.2) / 0.2));
+    const above = seenFromAbove(scene, holder.getAbsolutePosition());
     for (const glow of glows) glow.strength((casting ? 2 : 1.6) * (0.22 + 0.78 * above));
   });
   return {

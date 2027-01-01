@@ -10,4 +10,9 @@ export interface SpellLight {
   radius: number;
   intensity: number;
   color: Color3;
+  // A steady light someone wears: it only takes the places the spells leave.
+  worn?: boolean;
 }
+
+// The strongest first, those worn after all the spells.
+export const spellsFirst = (a: SpellLight, b: SpellLight) => Number(!!a.worn) - Number(!!b.worn) || b.intensity - a.intensity;

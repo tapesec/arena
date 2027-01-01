@@ -4,9 +4,10 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Observer } from "@babylonjs/core/Misc/observable";
 import { refreshWorld } from "./bones";
+import { createCrouch, turnBone } from "./crouch";
 import type { Side } from "./heldItems";
 import { FistAim, playingClip, type Aim, type FollowsClips } from "./pairedBlades";
-import { turnInWorld } from "./slingThrow";
+import { pickPose, type PickPose } from "./pickSwing";
 
 // What the two Marksmen carry, moved in code (2026-12-30): the sling the Mirage whirls for as long as she moves, which
 // swings a little before it hangs still; her sails and her vials; the Nightrunner's guns, which point where he shoots.
@@ -488,14 +489,6 @@ export function layArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, 
     written = false;
   };
   const placed = (bone: TransformNode) => refreshWorld(bone).getTranslation();
-  const turnBone = (bone: TransformNode, turn: Quaternion) => {
-    const axis = new Vector3(turn.x, turn.y, turn.z);
-    const sine = axis.length();
-    if (sine < 1e-6) return;
-    const parent = refreshWorld(bone.parent as TransformNode);
-    const own = turnInWorld(axis.scaleInPlace(1 / sine), 2 * Math.atan2(sine, turn.w), parent, Matrix.Invert(parent), new Quaternion());
-    own.multiplyToRef(bone.rotationQuaternion!, bone.rotationQuaternion!);
-  };
   const swing = (bone: TransformNode, from: Vector3, to: Vector3) => turnBone(bone, Quaternion.FromUnitVectorsToRef(from.normalizeToNew(), to.normalizeToNew(), new Quaternion()));
   return {
     upper, hand, index, pinky, middle, placed, out,
@@ -550,7 +543,7 @@ function supportArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, sid
   let weight = 0;
   return {
     // Null: it lets go. takes: how long it takes to get there (s).
-    hold(next: TransformNode | null, dt: number, takes = TAKES_HOLD) {
+    hold(next: TransformNode | null, dt: number, takes = TAKES_HOLD, held = foreEnd) {
       weight = Math.max(0, Math.min(1, weight + (next ? dt / takes : -dt / LETS_GO)));
       if (!(weight > 0)) return;
       arm.begin();
@@ -558,7 +551,7 @@ function supportArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, sid
       const own = refreshWorld(body);
       if (next) {
         const [frame, back] = [refreshWorld(next), Matrix.Invert(own)];
-        Vector3.TransformCoordinatesToRef(Vector3.TransformCoordinates(foreEnd, frame), back, lastGrip);
+        Vector3.TransformCoordinatesToRef(Vector3.TransformCoordinates(held, frame), back, lastGrip);
         Vector3.TransformNormalToRef(Vector3.TransformNormal(Vector3.UpReadOnly, frame), back, lastBarrel);
       }
       const grip = Vector3.TransformCoordinates(lastGrip, own);
@@ -614,8 +607,19 @@ export function levelled(arm: { upper: TransformNode; out: number; placed(bone: 
   };
 }
 
-function carryArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode, how = CARRY) {
-  const arm = layArm(scene, bones, side, body);
+// A blow struck with what is carried: its pose, and which way it goes (radians from his facing, to his right).
+interface Blow {
+  pose: PickPose;
+  aside: number;
+}
+// The share of the blow's turn and lean each bone of the back takes; the neck gives some of the lean back: he looks at it.
+const BACK_BONES = [["spine_01", 0.25], ["spine_02", 0.35], ["spine_03", 0.4]] as const;
+const LOOKS = 0.6;
+
+function carryArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side: Side, body: TransformNode, how = CARRY, strikes = false) {
+  const back = strikes ? BACK_BONES.flatMap(([name, share]) => (bones.has(name) ? [{ bone: bones.get(name)!, share }] : [])) : [];
+  const neck = strikes ? bones.get("neck_01") : undefined;
+  const arm = layArm(scene, bones, side, body, [...back.map(({ bone }) => bone), ...(neck ? [neck] : [])]);
   const other = bones.get(`upperarm_${side === "r" ? "l" : "r"}`);
   if (!arm || !other) return null;
   const { out } = arm;
@@ -625,36 +629,92 @@ function carryArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side:
   const held = new Quaternion();
   return {
     // Before the gun is turned in the fist: gives where it points then (as FistAim counts).
-    carry(on: boolean, gun: TransformNode, dt: number): Aim | null {
+    carry(on: boolean, gun: TransformNode, dt: number, blow: Blow | null = null): Aim | null {
       weight = Math.max(0, Math.min(1, weight + (on ? dt / CARRY_IN : -dt / CARRY_OUT)));
       if (!(weight > 0)) return null;
       arm.begin();
       const w = eased(weight);
-      const { middle, back, aim } = level(dt, weight <= dt / CARRY_IN);
+      // The way of the blow, and what is to his right as he strikes.
+      const [ahead, right] = [new Vector3(), new Vector3()];
+      const share = blow ? blow.pose.share : 0;
+      if (blow) {
+        const own = refreshWorld(body);
+        const [sine, cosine] = [Math.sin(blow.aside), Math.cos(blow.aside)];
+        Vector3.TransformNormalFromFloatsToRef(sine, 0, cosine, own, ahead);
+        Vector3.TransformNormalFromFloatsToRef(cosine, 0, -sine, own, right);
+        ahead.normalize();
+        right.normalize();
+        const lean = ((blow.pose.lean * Math.PI) / 180) * w;
+        const coil = (blow.pose.coil * Math.PI) / 180;
+        for (const { bone, share: part } of back) {
+          turnBone(bone, Quaternion.RotationAxis(Vector3.UpReadOnly, (blow.aside * share + coil) * part * w));
+          turnBone(bone, Quaternion.RotationAxis(right, lean * part));
+        }
+        // (His eyes stay on the target.)
+        if (neck) {
+          turnBone(neck, Quaternion.RotationAxis(Vector3.UpReadOnly, -coil * w));
+          turnBone(neck, Quaternion.RotationAxis(right, -lean * LOOKS));
+        }
+      }
+      const { middle, back: toBody, aim } = level(dt, weight <= dt / CARRY_IN);
       // (Smaller in the back row of the lobby.)
       const size = Vector3.TransformNormal(Vector3.UpReadOnly, refreshWorld(body)).length();
-      arm.reach(middle.add(aim(...how.at).scaleInPlace(size)), w, 0.8);
+      const wrist = aim(...how.at);
+      if (blow) {
+        const angle = (blow.pose.hands * Math.PI) / 180;
+        const goal = right.scale(blow.pose.right).addInPlace(ahead.scale(Math.cos(angle) * blow.pose.reach));
+        Vector3.LerpToRef(wrist, goal.addInPlaceFromFloats(0, Math.sin(angle) * blow.pose.reach, 0), share, wrist);
+      }
+      arm.reach(middle.add(wrist.scaleInPlace(size)), w, 0.8);
       // The wrist turns with the gun, held as it is at rest (its x goes from the barrel to the grip: down).
       if (on) held.copyFrom((gun.metadata as { unaimed(): Quaternion }).unaimed());
       const hand = refreshWorld(arm.hand);
       const wayOf = (own: Vector3) => Vector3.TransformNormal(own.applyRotationQuaternion(held), hand).normalize();
       const points = aim(...how.points).normalize();
-      arm.turnHand(between(wayOf(Vector3.Up()), wayOf(Vector3.Right()), points, Vector3.Down()), w);
-      const local = Vector3.TransformNormal(points, back).normalize();
+      const edge = Vector3.Down();
+      if (blow) {
+        // (The point of the pickaxe leads: down as the haft is level, ahead as it stands.)
+        const up = (blow.pose.haft * Math.PI) / 180;
+        const [sine, cosine] = [Math.sin(up), Math.cos(up)];
+        Vector3.LerpToRef(points, ahead.scale(cosine).addInPlaceFromFloats(0, sine, 0).addInPlace(right.scale(blow.pose.tilt)), share, points);
+        Vector3.LerpToRef(edge, ahead.scale(sine).addInPlaceFromFloats(0, -cosine, 0), share, edge);
+        points.normalize();
+      }
+      arm.turnHand(between(wayOf(Vector3.Up()), wayOf(Vector3.Right()), points, edge), w);
+      const local = Vector3.TransformNormal(points, toBody).normalize();
       return [local.x * out, local.y, local.z];
     },
     dispose: arm.dispose,
   };
 }
 
-// ---- The pickaxe of the Builder: carried the same way, let go of by the other hand for his gestures, which swing it.
+// ---- The pickaxe of the Builder: carried the same way, let go of by the other hand for his gestures, which swing it. His
+// basic attack swings it in both hands, over his run (pickSwing.ts).
 
 export const PICKAXE = "TwilightRift/Pioche";
 const PICK_CARRY: Carry = { at: [0.36, -0.52, 0.52], points: [-0.8, 0.4, 0.42], follows: 0.5, settles: 2.5 };
 const PICK_FORE_END = new Vector3(0, 0.62, 0);
 
-export function mountPickaxe(scene: Scene, holder: TransformNode, body: TransformNode, bones: ReadonlyMap<string, TransformNode>): FollowsClips | null {
-  const carrier = carryArm(scene, bones, "r", body, PICK_CARRY);
+// How far aside of his facing he strikes (radians).
+const STRIKES_ASIDE = 1.3;
+const BEHIND = 2.4;
+// How long a blow cut short takes to fade (s): longer than the hands take to let go.
+const BLOW_OUT = 0.14;
+const STANDS = /Idle/;
+// How much of his weight goes into it as he runs.
+const RUN_WEIGHT = 0.3;
+
+export interface Pickaxe extends FollowsClips {
+  // A blow, towards target (world), as told at each frame; null: straight ahead.
+  strike(target: () => Vector3 | null): void;
+  // Everything stops for a moment (s), as he is hit by a heavy blow.
+  hold(seconds: number): void;
+  // Cut short.
+  rest(): void;
+}
+
+export function mountPickaxe(scene: Scene, holder: TransformNode, body: TransformNode, bones: ReadonlyMap<string, TransformNode>): Pickaxe | null {
+  const carrier = carryArm(scene, bones, "r", body, PICK_CARRY, true);
   const support = supportArm(scene, bones, "l", body, PICK_FORE_END);
   if (!carrier || !support) {
     carrier?.dispose();
@@ -662,18 +722,70 @@ export function mountPickaxe(scene: Scene, holder: TransformNode, body: Transfor
     return null;
   }
   const fist = new FistAim(holder, body);
+  const crouch = createCrouch(scene, bones);
   let clips: ReadonlyMap<string, AnimationGroup>[] = [];
   let alive = true;
+  let time = Infinity;
+  let held = 0;
+  let ends = false;
+  let fades = 1;
+  let aside = 0;
+  let stands = 1;
+  let aim: () => Vector3 | null = () => null;
+  const slid = new Vector3();
   const observer = scene.onBeforeRenderObservable.add(() => {
     if (holder.isDisposed()) return;
     const dt = frameTime(scene);
     const clip = playingClip(clips);
     const carried = alive && fist.inHand && !!clip && CARRIES.test(clip.name);
-    const across = carrier.carry(carried, holder, dt);
-    fist.turn(carried ? across : null, dt, 3);
-    support.hold(carried ? holder : null, dt, CARRY_IN);
+    // (Another gesture, his fall, or a sleep ends it: the pose is held while it fades.)
+    if (!carried) ends ||= !!pickPose(time);
+    if (ends) fades = Math.max(0, fades - dt / BLOW_OUT);
+    else if (held > 0) held -= dt;
+    else time += dt;
+    if (fades <= 0) time = Infinity;
+    const full = pickPose(time);
+    const left = eased(fades);
+    const pose = full && { ...full, share: full.share * left, lean: full.lean * left, coil: full.coil * left, drop: full.drop * left, shift: full.shift * left };
+    // Standing, he puts his weight into it; running, a little: his stride goes on.
+    const still = !!clip && STANDS.test(clip.name);
+    stands = Math.max(RUN_WEIGHT, Math.min(1, stands + (still ? dt : -dt) / 0.15));
+    const target = pose && aim();
+    if (target) {
+      const to = Vector3.TransformCoordinates(target, Matrix.Invert(refreshWorld(body)));
+      const bearing = Math.atan2(to.x, to.z);
+      // (Behind him, it stays on the side it was: he would sweep all the way round.)
+      const side = Math.abs(bearing) > BEHIND && aside !== 0 ? Math.sign(aside) : Math.sign(bearing);
+      const angle = side * Math.min(STRIKES_ASIDE, Math.abs(bearing));
+      aside = time <= dt ? angle : aside + (angle - aside) * (1 - Math.exp(-14 * dt));
+    }
+    crouch?.begin();
+    if (pose) {
+      const own = refreshWorld(body);
+      const ahead = Vector3.TransformNormalFromFloatsToRef(Math.sin(aside), 0, Math.cos(aside), own, new Vector3());
+      const size = ahead.length();
+      crouch?.lay(ahead.scale(pose.shift * stands).addInPlaceFromFloats(0, -pose.drop * stands * size, 0), ahead.scale(1 / size));
+    }
+    const across = carrier.carry(carried, holder, dt, pose && { pose, aside });
+    fist.turn(carried ? across : null, dt, pose ? 12 : 3);
+    Vector3.LerpToRef(PICK_FORE_END, slid.set(0, pose?.slide ?? 0, 0), pose?.share ?? 0, slid);
+    support.hold(carried ? holder : null, dt, CARRY_IN, slid);
   });
   return {
+    strike: (target) => {
+      aim = target;
+      time = 0;
+      held = 0;
+      ends = false;
+      fades = 1;
+      aside = 0;
+    },
+    rest: () => {
+      ends ||= !!pickPose(time);
+    },
+    hold: (seconds) => {
+      if (pickPose(time)) held = seconds;
+    },
     follow: (animations, originals) => {
       clips = originals ? [animations, originals] : [animations];
     },
@@ -684,6 +796,7 @@ export function mountPickaxe(scene: Scene, holder: TransformNode, body: Transfor
       observer.remove();
       support.dispose();
       carrier.dispose();
+      crouch?.dispose();
     },
   };
 }

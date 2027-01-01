@@ -1077,7 +1077,7 @@ export class Game {
       // Auto-attaque : le personnage qui frappe joue son coup (a caster's bolt played its gesture when thrown).
       if (event.abilityId === AUTO_ATTACK_ID && SWING_EVENTS.has(event.kind)) {
         const striker = this.players.get(event.sourceId);
-        if (striker && !shootsBolts(striker.state.classId)) striker.playAttack();
+        if (striker && !shootsBolts(striker.state.classId)) striker.playAttack(this.players.get(event.targetId));
       }
       this.spellEffects.targets.onCombat(event);
       this.spellEffects.holy.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
@@ -2042,7 +2042,7 @@ export class Game {
     this.iceWalls.update(dt);
     this.rifts.sync(this.matchState.iceWalls, heightAt);
     this.rifts.update(dt, this.mapStage?.night ?? 0);
-    this.works.sync(this.matchState.iceWalls, this.matchState.dynamites, this.team ?? 0, heightAt);
+    this.works.sync(this.matchState.iceWalls, this.matchState.dynamites, this.team ?? 0, heightAt, this.matchState.time);
     this.works.update(dt, this.players.values());
     this.spellEffects.holy.update(dt, this.players.values(), (id) => this.players.get(id));
     this.spellEffects.fireball.update(dt, this.players.values());

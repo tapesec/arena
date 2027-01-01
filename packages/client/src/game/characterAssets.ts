@@ -41,7 +41,9 @@ import { levelFeet } from "./levelFeet";
 import { LOOK_UPS, lookUp } from "./lookUp";
 import { getClass } from "@arena/shared";
 import { CAST_LOOP, playedAnimations, relaxedAnimations } from "./CharacterAnimator";
-import { GUNS, PICKAXE, SLING, SWAYING, mountGuns, mountPickaxe, mountSling, mountSway, type Guns, type Sails, type Sling } from "./marksmanGear";
+import { GUNS, PICKAXE, SLING, SWAYING, mountGuns, mountPickaxe, mountSling, mountSway, type Guns, type Pickaxe, type Sails, type Sling } from "./marksmanGear";
+import { CIGAR, mountCigar } from "./cigar";
+import { HEADLAMPS, mountHeadlamp } from "./headlamp";
 import { LENSES, mountLensShine } from "./lensShine";
 import { GRIMOIRE, LIT_EYES, WAND, mountGrimoire, mountLitEyes, mountWand, type Wand } from "./ringerGear";
 import { MODEL_SHOTS, SHOT_CLIP, shotClips } from "./shotGesture";
@@ -510,10 +512,10 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
     attacks: CASTER_ATTACKS,
     abilities: { glassBead: "", standingMirror: "", passage: "", highNoon: "", buckshot: "", contract: "", grapple: "", smokeBomb: "", default: CAST_RELEASE },
   },
-  // (His pickaxe in both hands but for his gestures: see mountPickaxe.)
+  // (His pickaxe in both hands but for his gestures; his basic attack over his run: see mountPickaxe.)
   batisseur: {
     idle: "Idle_Loop",
-    attacks: ["Sword_Regular_B"],
+    attacks: [],
     abilities: { pillar: "Sword_GroundPound", tunnel: "", thrownPickaxe: "OverhandThrow", dynamite: "OverhandThrow", default: "Yes" },
   },
   necromancien: {
@@ -607,6 +609,8 @@ export interface CharacterInstance {
   lights(out: SpellLight[]): void;
   // Lights what it wears, or puts it out (dead).
   setLit(lit: boolean): void;
+  // Under the ground, in the Builder's Tunnel, or out of it.
+  setBuried(buried: boolean): void;
   // A spell is being cast: what it wears answers.
   setCasting(casting: boolean): void;
   // The moon on its back, which its spells come out of (see backMoon.ts).
@@ -619,6 +623,7 @@ export interface CharacterInstance {
   sling?: Sling | null;
   wand?: Wand | null;
   guns?: Guns | null;
+  pickaxe?: Pickaxe | null;
   sails?: Sails | null;
   // Key of CUSTOM_MODELS ("" for the others).
   model: string;
@@ -1079,6 +1084,10 @@ export class CharacterAssets {
     if (eyes && headBone) lights.push(mountLitEyes(this.scene, eyes, headBone));
     const lenses = LENSES[model];
     if (lenses && headBone) lights.push(mountLensShine(this.scene, lenses, headBone));
+    const lampAt = HEADLAMPS[model];
+    if (lampAt && headBone) lights.push(mountHeadlamp(this.scene, lampAt, headBone, parent));
+    const cigarNode = itemAt(`${CIGAR}@c`);
+    if (cigarNode) lights.push(mountCigar(this.scene, cigarNode));
     let sails: Sails | null = null;
     for (const { key, node } of attachments) {
       if (!SWAYING.has(key.replace(/@[^@]*$/, ""))) continue;
@@ -1256,6 +1265,7 @@ export class CharacterAssets {
       wand,
       sails,
       guns,
+      pickaxe,
       model,
       throwsWith: MODEL_SHOTS[model]?.basic.side ?? (leftHanded ? "r" : "l"),
       chestAside: (mountDef?.turn ?? 0) + ((LOOK_UPS[model]?.chestTurn ?? 0) * Math.PI) / 180,
@@ -1266,6 +1276,7 @@ export class CharacterAssets {
       ground: mountAsset ? parent : undefined,
       setCasting: (casting) => lights.forEach((light) => light.setCasting?.(casting)),
       setLit: (lit) => lights.forEach((light) => light.setLit(lit)),
+      setBuried: (buried) => lights.forEach((light) => light.setBuried?.(buried)),
       // One light for all of them (the characters get only a few, kept for the spells): the strongest, as far-reaching
       // as the widest.
       lights: (out) => {
