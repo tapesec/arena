@@ -9,6 +9,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
+import type { Rehearsal } from "./rehearsal";
 
 // The flat shapes of a character's own effects (the blood of the Dusk Blade, the glints of the Dawn one), written
 // afresh each frame: thin instances of one square, the shape chosen per instance in the fragment shader. One draw call.
@@ -37,6 +38,10 @@ export class WarmUp {
   private left = 4;
   private last = -1;
 
+  // fragment: name of its fragment shader (varyings vUV, -1 to 1, and vLook: shape, alpha, heat, seed; uniforms color
+  // and time). picture: a texture of its own, by the name of its sampler; round: its shapes all
+  // stay within a circle, so the empty corners are not drawn (a sixth of what big sprites cost). blend: how it is laid
+  // over the picture; on a transparent canvas (the lobby), ALPHA_PREMULTIPLIED_PORTERDUFF, its fragment giving rgb * alpha.
   constructor(private scene: Scene) {}
 
   // True while it has to be drawn.
@@ -61,13 +66,36 @@ export class SpriteLayer {
   private readonly looks: Float32Array;
   private count = 0;
 
-  // fragment: name of its fragment shader (varyings vUV, -1 to 1, and vLook: shape, alpha, heat, seed; uniforms color
-  // and time). picture: a texture of its own, by the name of its sampler; round: its shapes all
-  // stay within a circle, so the empty corners are not drawn (a sixth of what big sprites cost). blend: how it is laid
-  // over the picture; on a transparent canvas (the lobby), ALPHA_PREMULTIPLIED_PORTERDUFF, its fragment giving rgb * alpha.
+  private static readonly made = new WeakMap<Scene, SpriteLayer[]>();
+  private rehearsing = false;
+
+  // A rehearsal (see rehearsal.ts) of each shader the layers of a scene draw with.
+  static rehearsals(scene: Scene): (() => Rehearsal)[] {
+    const byShader = new Map((SpriteLayer.made.get(scene) ?? []).map((layer) => [`${layer.fragment} ${layer.picture?.name}`, layer]));
+    return [...byShader.values()].map((layer) => () => layer.rehearse());
+  }
+
+  // (Its sprites are empty: nothing shows.)
+  private rehearse(): Rehearsal {
+    if (!this.mesh) this.make();
+    const mesh = this.mesh!;
+    mesh.thinInstanceCount = Math.max(1, this.count);
+    this.rehearsing = true;
+    return {
+      meshes: [mesh],
+      done: () => {
+        this.rehearsing = false;
+        mesh.isVisible = this.count > 0;
+      },
+    };
+  }
+
   constructor(private scene: Scene, private name: string, private fragment: string, private color: Color3, private max: number, private picture?: { name: string; texture: BaseTexture; round?: boolean }, private blend = Constants.ALPHA_COMBINE) {
     this.matrices = new Float32Array(max * 16);
     this.looks = new Float32Array(max * 4);
+    const made = SpriteLayer.made.get(scene) ?? [];
+    made.push(this);
+    SpriteLayer.made.set(scene, made);
   }
 
   // Drawn once out of sight: its shader is compiled before its first use (half a second on a slow computer).
@@ -153,7 +181,7 @@ export class SpriteLayer {
     const mesh = this.mesh;
     if (!mesh) return;
     // (With no instance at all, the mesh itself would be drawn at the origin.)
-    mesh.isVisible = this.count > 0;
+    mesh.isVisible = this.count > 0 || this.rehearsing;
     if (!this.count) return;
     mesh.thinInstanceCount = this.count;
     mesh.thinInstanceBufferUpdated("matrix");
@@ -163,10 +191,12 @@ export class SpriteLayer {
 
   clear() {
     this.count = 0;
-    if (this.mesh) this.mesh.isVisible = false;
+    if (this.mesh) this.mesh.isVisible = this.rehearsing;
   }
 
   dispose() {
+    const made = SpriteLayer.made.get(this.scene);
+    if (made?.includes(this)) made.splice(made.indexOf(this), 1);
     this.mesh?.dispose();
     this.material?.dispose();
     this.mesh = null;

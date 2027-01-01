@@ -26,6 +26,8 @@ import { HOLY_SPELLS, HolyFx } from "./holyFx";
 import { FIREBALL_PALETTES, FIREBALL_SPELLS, FireballFx, type FireballActor } from "./fireballFx";
 import { FROST_NOVA_SPELLS, FrostNovaFx } from "./frostNovaFx";
 import { FxMarks } from "./fxMarks";
+import type { Rehearsal } from "./rehearsal";
+import { SpriteLayer } from "./spriteLayer";
 import { CAMP_EDGES, MELEE_SPELLS, MeleeFx, STEEL, VENOM } from "./meleeFx";
 import { BLOOD, BLOOD_PALETTE, BLOOD_SPELLS, BloodFx } from "./bloodFx";
 import { DAWN_SPELLS, DawnFx, SUN, SUN_PALETTE, type DawnActor } from "./dawnFx";
@@ -62,7 +64,7 @@ import { GroundMarks, setGroundMarkDefs, type GroundMarkDef } from "./groundMark
 import groundMarks from "./groundMarks.json";
 import { Objects3D, setObjectDefs, type ObjectDef } from "./objects3d";
 import objects3d from "./objects3d.json";
-import { Overlays2D, setOverlayDefs, type OverlayDef } from "./overlays2d";
+import { BUILTIN_OVERLAYS, Overlays2D, setOverlayDefs, type OverlayDef } from "./overlays2d";
 import overlays2d from "./overlays2d.json";
 import type { Scenery } from "./abilityEffects";
 import { sequenceLength, tuningOf, zoneCenterIsTarget } from "./abilityAnimations";
@@ -103,6 +105,9 @@ const ENEMY_MARK_COLOR = Color3.FromHexString("#ff5a52");
 const ENEMY_RING_DURATION = 0.9;
 const ENEMY_RING_THICKNESS = 0.12;
 const ENEMY_HIT_RADIUS = 0.9;
+
+// The marks of the spells on the ground and over the heads (see FxMarks.take).
+const MARKS = ["fxRing", "holyDisc", "holyRunes", "holyWave", "holySun", "guardShield", "iceWallFrost", "riftGash", "frostNovaBurst", "contractSeal", "dropCircle", "dropArrow", "dropGlint"];
 
 // Un effet passager : il vit "duration" secondes et se met à jour à chaque image.
 interface TransientEffect {
@@ -248,6 +253,37 @@ export class SpellEffects {
     this.targets = new TargetVisuals(this.particles, TUNING, this.scenery);
     // Un état dont les effets sont réglés ne joue plus les particules ni les objets d'état du code.
     this.statuses.isTuned = (playerId, kind) => this.targets.hasTunedStatus(playerId, kind);
+  }
+
+  // Everything the spells draw with, to be shown once before the match (see rehearsal.ts).
+  rehearsals(): (() => Rehearsal)[] {
+    const shapes: PooledShape[] = ["projectile", "pulse", "melee", "area", "slash", "beam", "bubblePop"];
+    return [
+      () => this.bolts.rehearse(),
+      ...MARKS.map((kind) => () => this.fxMarks.rehearse(kind)),
+      ...SpriteLayer.rehearsals(this.scene),
+      ...this.fireball.rehearsals(),
+      ...this.frostNova.rehearsals(),
+      () => this.holy.rehearse(),
+      () => this.melee.rehearse(),
+      () => this.guard.rehearse(),
+      () => this.blood.rehearse(),
+      () => this.dawn.rehearse(),
+      () => this.arcane.rehearse(),
+      () => this.grave.rehearse(),
+      () => this.marksman.quarrels.rehearse(),
+      () => this.overlays.rehearse(Object.values(BUILTIN_OVERLAYS)),
+      ...shapes.map((shape) => () => {
+        const item = this.take(shape, Color3.Black(), 0.5);
+        return {
+          meshes: [item.mesh],
+          done: () => {
+            item.mesh.setEnabled(false);
+            this.pools.set(shape, [...(this.pools.get(shape) ?? []), item]);
+          },
+        };
+      }),
+    ];
   }
 
   // caster et target : les ancres des personnages (absentes si hors de vue).

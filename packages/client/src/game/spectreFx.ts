@@ -7,6 +7,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 import { SpriteLayer } from "./spriteLayer";
+import type { Rehearsal } from "./rehearsal";
 
 // The spectres of Tolla's Dread (the designer, 2026-12-30: two of them whirling round the target, shrieking, instead of a skull
 // above its head): a gaunt face under a hood, its mouth torn open, and a long shroud that follows its very path, torn into
@@ -234,7 +235,7 @@ export class SpectreLayer {
     this.faces.flush(this.time);
     if (!this.count && !this.shrouds) return;
     const mesh = (this.shrouds ??= this.build());
-    mesh.setEnabled(this.count > 0);
+    mesh.setEnabled(this.count > 0 || this.rehearsing);
     if (!this.count) return;
     this.life.fill(0, this.count * POINTS * 4);
     // (Those not used lie on the last one: its bounds stay right.)
@@ -243,6 +244,19 @@ export class SpectreLayer {
     mesh.updateVerticesData("position", this.positions, true);
     mesh.updateVerticesData("uv2", this.life);
     this.material!.setFloat("time", this.time);
+  }
+
+  private rehearsing = false;
+  rehearse(): Rehearsal {
+    this.rehearsing = true;
+    const mesh = (this.shrouds ??= this.build());
+    return {
+      meshes: [mesh],
+      done: () => {
+        this.rehearsing = false;
+        mesh.setEnabled(this.count > 0);
+      },
+    };
   }
 
   private build(): Mesh {

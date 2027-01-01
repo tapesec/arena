@@ -15,6 +15,7 @@ import type { ShieldFrame } from "./meleeFx";
 import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
 import type { SpellLight } from "./spellLights";
+import type { Rehearsal } from "./rehearsal";
 
 // The Guardian's Guard in the style of the casters' bolt (direction-artistique-sorts.md), decided on 2026-12-20 with its
 // new rule (a zone around the Guardian for a few seconds, every melee hit on the allies in it blocked):
@@ -565,6 +566,11 @@ export class GuardFx {
     link.ribbon.setEnabled(false);
     link.wind.setEnabled(false);
     this.free.push(link);
+  }
+
+  rehearse(): Rehearsal {
+    const link = this.newLink();
+    return { meshes: [link.ribbon, link.wind], done: () => this.giveLink(link) };
   }
 
   private newLink(): Link {

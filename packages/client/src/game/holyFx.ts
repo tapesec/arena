@@ -12,6 +12,7 @@ import type { SpellLight } from "./spellLights";
 import { HermitFx } from "./hermitFx";
 import { MoonFx } from "./moonFx";
 import { SkyHandFx } from "./skyHandFx";
+import type { Rehearsal } from "./rehearsal";
 
 // The Priest's Smite and Light Step, drawn in the style of the casters' bolt (direction-artistique-sorts.md) out of
 // its bricks (BoltFx: flame, halo, star and puffs, ribbon), plus three marks on the ground of their own shaders.
@@ -354,6 +355,10 @@ export class HolyFx {
     this.divine = new DivineFx(scene, bolts, marks);
     this.skyHand = new SkyHandFx(scene, bolts, marks);
     this.skyHand.onLanding = (actor) => this.onLanding?.(actor);
+  }
+
+  rehearse(): Rehearsal {
+    return this.divine.rehearse();
   }
 
   // Each frame: the hands, circles and marks follow the characters.

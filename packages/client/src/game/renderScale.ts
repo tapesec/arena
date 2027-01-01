@@ -26,6 +26,10 @@ const CHECK_SECONDS = 3;
 // chargement des textures).
 const SETTLE_SECONDS = 5;
 
+// What was settled on in a match, kept for the next ones: changing the resolution holds the picture, up to a few tenths of a second
+// on a phone, and each match went through it again (2027-01-01).
+let settled: { scale: number; adapting: boolean } | null = null;
+
 export class RenderScale {
   private dpr = currentDpr();
   private readonly forced: number | null;
@@ -64,6 +68,11 @@ export class RenderScale {
     // Banc de mesure (?bench, voir perfBench.ts) : pas d'adaptation, qui changerait la résolution entre deux étapes.
     if (params.has("bench")) this.adapting = false;
     this.updateLevels();
+    if (settled && this.forced === null && this.adapting) {
+      this.adapting = settled.adapting;
+      const level = this.levels.indexOf(settled.scale);
+      if (level > 0) this.setLevel(level);
+    }
     if (debug) {
       this.devBox = document.createElement("div");
       this.devBox.style.cssText =
@@ -199,6 +208,7 @@ export class RenderScale {
         this.adapting = false;
         this.setLevel(this.level - 1);
       }
+      settled = { scale: this.scale, adapting: this.adapting };
       this.check = null;
       return;
     }

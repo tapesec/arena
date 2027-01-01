@@ -19,6 +19,8 @@
 >
 > **Annonce des deux classes** : textes et images prêts dans `~/devProject/arena-community-manager/2027-01-01/` (article et fiche itch.io, message Discord), rien de publié sans l'accord du concepteur.
 >
+> **Fluidité sur téléphone et taches noires d'Ambrose** (2027-01-01), branche `mobile-smoothness` : les sorts sont répétés derrière les écrans d'attente (`rehearsal.ts`), mesure `scripts/perf-fight.mts` (`deploy/README.md`, « Rendering performance »). Ambrose : contours reculés (`outlineDepth.ts`) et pli sombre de la barbe repeint (`scripts/pale-beard-creases.mjs`, modèle d'avant dans `~/devProject/tripo-out/avant-plis-barbe/`) ; son modèle est publié, mise en ligne par la PR 134. Reste : la robe s'étire quand la barbe se soulève ; jamais mesuré sur un vrai téléphone.
+>
 > **À la reprise** : faire essayer par le concepteur le Pilier en deux temps et le Tunnel (dont un vrai téléphone, et leurs sons) ; chercher pourquoi la Lame du Crépuscule écrase Jabal entre bots ; équilibrer Knave. Partir d'une nouvelle branche depuis `main`.
 
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)

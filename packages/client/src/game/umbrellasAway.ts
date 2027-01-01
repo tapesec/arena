@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Rehearsal } from "./rehearsal";
 import type { Scene } from "@babylonjs/core/scene";
 import { boomerangOf, flyUmbrella, getAbility, shelterEntry, type Position, type UmbrellaFlight, type UmbrellaThrown } from "@arena/shared";
 import type { DawnActor } from "./dawnFx";
@@ -93,6 +94,22 @@ export class UmbrellasAway {
     const thrown = { caster, flight, umbrella, y: this.heightAt(message.x, message.z), spin: 0, gone: 0, trail: new SawTrail(this.scene, FLYING.trail) };
     this.thrown.push(thrown);
     this.place(thrown);
+  }
+
+  // The umbrella she throws, its trail, and the sand it cracks.
+  rehearse(): Rehearsal {
+    const umbrella = new Umbrella(this.scene, "umbrella-rehearsal");
+    for (const mesh of umbrella.meshes) mesh.alwaysSelectAsActiveMesh = true;
+    const trail = new SawTrail(this.scene, 1);
+    const cracks = new GroundCracks(this.scene, 0, 0, 1, 3, () => -60);
+    return {
+      meshes: [...umbrella.meshes, ...trail.meshes, ...cracks.meshes],
+      done: () => {
+        umbrella.dispose();
+        trail.dispose();
+        cracks.dispose();
+      },
+    };
   }
 
   // The umbrellas standing, as the server says.

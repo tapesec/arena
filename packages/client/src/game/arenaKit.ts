@@ -3,6 +3,7 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Effect } from "@babylonjs/core/Materials/effect";
 import { Scene } from "@babylonjs/core/scene";
 import { SKIRMISH_CLASSES, SKIRMISH_MAP, skirmishClasses } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
@@ -37,6 +38,10 @@ function limitTextureSize(engine: Engine) {
   const caps = engine.getCaps();
   caps.maxTextureSize = Math.min(caps.maxTextureSize, TOUCH_MAX_TEXTURE);
 }
+
+// A shader compiled once is kept as long as its engine. By default Babylon forgets it with the last thing that used it: a
+// spectre, a wall of ice or a mirror image that came back compiled its own again, in the middle of a fight (2027-01-01).
+Effect.PersistentMode = true;
 
 export class ArenaKit {
   readonly canvas = Object.assign(document.createElement("canvas"), { className: "game-canvas" });

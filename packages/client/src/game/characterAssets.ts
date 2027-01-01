@@ -1,4 +1,5 @@
 import "@babylonjs/core/Rendering/outlineRenderer";
+import "./outlineDepth";
 import { Animation } from "@babylonjs/core/Animations/animation";
 import { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { AnimatorAvatar } from "@babylonjs/core/Animations/animatorAvatar";
@@ -99,7 +100,21 @@ export function outline(meshes: AbstractMesh[], color: Color3 = OUTLINE_COLOR, w
   }
 }
 
+// Babylon has one shader for a mesh scaled the same on all sides and another for one that is not: a cloud that breathes, a body
+// squashed by a blow went from one to the other in the middle of a fight, and the second was compiled then. A character
+// has the second from the start: it is right in both cases.
+function settleShaders(meshes: AbstractMesh[]) {
+  for (const mesh of meshes) {
+    const own = mesh as unknown as { _updateNonUniformScalingState(value: boolean): boolean };
+    own._updateNonUniformScalingState(true);
+    own._updateNonUniformScalingState = () => false;
+  }
+}
+
 // An object placed in the scene (see CharacterAssets.prop).
+export interface Prop {
+  place(parent: TransformNode, height: number): PlacedProp;
+}
 export interface PlacedProp {
   meshes: AbstractMesh[];
   dispose(): void;
@@ -725,7 +740,7 @@ export class CharacterAssets {
 
   // A lone object of public/models/ (the Guardian's idols): place() puts a copy under a node, its foot at 0 and `height` tall,
   // outlined and with its shadow, like a character. Null if it could not be loaded.
-  async prop(file: string): Promise<{ place(parent: TransformNode, height: number): PlacedProp } | null> {
+  async prop(file: string): Promise<Prop | null> {
     const container = await this.load(file).catch((error: unknown) => {
       console.error(`Object ${file}: not loaded`, error);
       // (Tried again next time.)
@@ -733,7 +748,7 @@ export class CharacterAssets {
       return null;
     });
     if (!container) return null;
-    return {
+    const prop: Prop = {
       place: (parent, height) => {
         const entries = container.instantiateModelsToScene((name) => name, false, { doNotInstantiate: true });
         const root = entries.rootNodes[0] as TransformNode;
@@ -754,6 +769,27 @@ export class CharacterAssets {
         return { meshes, dispose: () => entries.dispose() };
       },
     };
+    this.rehearseProp(file, prop);
+    return prop;
+  }
+
+  // Its shaders are asked for as soon as it is loaded (before the match, for the abilities of its fighters), not the first time it
+  // is set down in a fight: placed out of sight, a few pictures (its materials get the light of the arena in the next one).
+  private rehearsed = new Set<string>();
+  private rehearseProp(file: string, prop: Prop) {
+    if (this.rehearsed.has(file) || this.scene.isDisposed) return;
+    this.rehearsed.add(file);
+    const spot = new TransformNode("prop-rehearsal", this.scene);
+    spot.position.y = -60;
+    const { meshes, dispose } = prop.place(spot, 1);
+    let pictures = 3;
+    const drawn = this.scene.onAfterRenderObservable.add(() => {
+      if (--pictures) return;
+      drawn.remove();
+      for (const mesh of meshes) mesh.isReady(true);
+      dispose();
+      spot.dispose();
+    });
   }
 
   // only : si fourni, seules ces animations sont rebranchées sur le personnage (la page de visualisation en
@@ -1236,6 +1272,7 @@ export class CharacterAssets {
     outline(meshes);
     // They stand out in the dark.
     lightAsCharacter(meshes);
+    settleShaders(meshes);
     // Points d'accroche « arme » des effets : armes et accessoires tenus par un os, pas les capes (qui se balancent).
     const weapons = attachments.filter((a) => !items.find((item) => item.key === a.key)?.hang).map((a) => a.node);
     // Staves and scythes held in a hand go onto the back during a spell (see stowItem).

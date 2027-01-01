@@ -11,6 +11,7 @@ import type { BoltFx } from "./boltFx";
 import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
 import type { SpellLight } from "./spellLights";
+import type { Rehearsal } from "./rehearsal";
 
 // The Priest's Divine Shield and Pillar of Light (2026-12-29), out of the bricks of the casters' bolt
 // (direction-artistique-sorts.md) and one mesh each of their own.
@@ -557,6 +558,17 @@ export class DivineFx {
     mark.mesh.position.set(at.x, at.y + MARK_LIFT, at.z);
     mark.mesh.scaling.set(size, 1, size);
     this.rings.push({ mark, age: 0 });
+  }
+
+  rehearse(): Rehearsal {
+    const [shell, pillar] = [this.take("shell"), this.take("pillar")];
+    return {
+      meshes: [shell, pillar],
+      done: () => {
+        this.give("shell", shell);
+        this.give("pillar", pillar);
+      },
+    };
   }
 
   // A shell (1 m across) or a pillar (1 m of radius and height), shown; given back by give.

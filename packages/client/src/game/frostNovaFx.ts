@@ -14,6 +14,7 @@ import { getAbility } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import type { FxMark, FxMarks } from "./fxMarks";
 import type { SpellLight } from "./spellLights";
+import { rehearseMaterial, type Rehearsal } from "./rehearsal";
 
 // The Arcanist's Frost Nova (instant since 2026-12-20), drawn in the spells' style (direction-artistique-sorts.md).
 // Redrawn on 2026-12-20 after a reference the user chose (a radial burst of ice, adapted to our flat style):
@@ -342,6 +343,25 @@ export class FrostNovaFx {
     return material;
   }
 
+  rehearsals(): (() => Rehearsal)[] {
+    return [
+      () => {
+        this.shardMeshReady();
+        const mesh = this.shardMesh!;
+        this.rehearsing = true;
+        return {
+          meshes: [mesh],
+          done: () => {
+            this.rehearsing = false;
+            mesh.isVisible = this.shards.length > 0;
+          },
+        };
+      },
+      () => rehearseMaterial(this.scene, this.blizzardMaterial()),
+      () => rehearseMaterial(this.scene, iceCrystalMaterial(this.scene, "frost-nova-blades", true)),
+    ];
+  }
+
   private burst(caster: TransformNode, radius: number) {
     if (caster.isDisposed()) return;
     const at = caster.getAbsolutePosition();
@@ -418,6 +438,8 @@ export class FrostNovaFx {
     this.updateShards(dt);
   }
 
+  private rehearsing = false;
+
   // The shard mesh, made (and its shader compiled) at the first nova.
   private shardMeshReady() {
     if (this.shardMesh) return;
@@ -489,7 +511,7 @@ export class FrostNovaFx {
       Matrix.ComposeToRef(this.shardScale, this.shardTurn, shard.position, this.shardMatrix);
       this.shardMatrix.copyToArray(this.shardMatrices, i * 16);
     }
-    mesh.isVisible = this.shards.length > 0;
+    mesh.isVisible = this.shards.length > 0 || this.rehearsing;
     if (this.shards.length) mesh.thinInstanceCount = this.shards.length;
     if (this.shards.length) mesh.thinInstanceBufferUpdated("matrix");
     (mesh.material as ShaderMaterial).setFloat("time", this.time);

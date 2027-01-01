@@ -12,6 +12,7 @@ import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
 import { CAMP_EDGES } from "./meleeFx";
 import type { SpellLight } from "./spellLights";
+import type { Rehearsal } from "./rehearsal";
 
 // The Arcanist's Bubble, Mirror Image and Toad (2026-12-30), out of the bricks of the casters' bolt
 // (direction-artistique-sorts.md) and a shell of its own for the Bubble.
@@ -402,6 +403,18 @@ export class ArcaneFx {
     const material = orbit.material as ShaderMaterial;
     material.setFloat("turn", (this.time * ORBIT.speed) % (Math.PI * 2));
     material.setFloat("alpha", out * (1 - share));
+  }
+
+  rehearse(): Rehearsal {
+    const [bubble, orbit] = [this.take(0), this.takeOrbit(0)];
+    return {
+      meshes: [bubble, orbit],
+      done: () => {
+        this.give(bubble);
+        orbit.setEnabled(false);
+        this.freeOrbits.push(orbit);
+      },
+    };
   }
 
   private takeOrbit(camp: number): Mesh {

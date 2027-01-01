@@ -34,6 +34,10 @@ export class SawTrail {
   private points: { x: number; y: number; z: number }[] = [];
   private readonly positions = new Float32Array(POINTS * 6);
 
+  get meshes(): Mesh[] {
+    return [this.mesh];
+  }
+
   constructor(scene: Scene, private width: number) {
     this.mesh = new Mesh("saw-trail", scene);
     const uvs: number[] = [];

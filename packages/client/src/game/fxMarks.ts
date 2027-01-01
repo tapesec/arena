@@ -1,10 +1,11 @@
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
-import type { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
+import type { Rehearsal } from "./rehearsal";
 
 // Flat marks of the spells drawn in the style of the casters' bolt (direction-artistique-sorts.md): a square of 1 m
 // (laid on the ground, or turned upright by its user), drawn by a small shader of its own, added to what is under it
@@ -91,6 +92,11 @@ export class FxMarks {
     mark.material.setColor3("edge", edge);
     for (const name of FLOATS) mark.material.setFloat(name, name === "alpha" ? 1 : 0);
     return mark;
+  }
+
+  rehearse(kind: string): Rehearsal {
+    const mark = this.take(kind, Color3.Black());
+    return { meshes: [mark.mesh], done: () => this.give(mark) };
   }
 
   give(mark: FxMark) {

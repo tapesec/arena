@@ -21,6 +21,10 @@ export class GroundCracks {
   private age = 0;
   private leftFor = -1;
 
+  get meshes(): Mesh[] {
+    return [this.mesh];
+  }
+
   // radius: how far the longest cracks run (m); arms: how many leave the middle; lit: the colour of
   // their lips.
   constructor(scene: Scene, x: number, z: number, radius: number, arms: number, heightAt: (x: number, z: number) => number, lit: readonly [number, number, number] = LIP) {
