@@ -3,12 +3,14 @@
 import { characterName, classTitle } from "../i18n";
 
 export function CharacterName({ classId, camp }: { classId: string; camp: number }) {
+  const title = classTitle(classId);
   return (
     <>
       {characterName(classId, camp)}
-      <small className="who-class">
+      {/* (Too long for the small plates of the lobby: "la Nécromancienne".) */}
+      <small className={`who-class${title.length > 15 ? " who-long" : ""}`}>
         <span className="who-comma">, </span>
-        {classTitle(classId)}
+        {title}
       </small>
     </>
   );

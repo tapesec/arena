@@ -15,7 +15,11 @@
 >    - réglé avec lui le 2027-01-01 : Consomption = crâne 3D et deux fils verts, lien maléfique tressé, vie maximale perdue hachurée. **Lot de Tolla validé.** Knave : Carreau empoisonné à 6 s, Coup de crosse à 10 m, Haut les mains ! à 20 m, Piège à loup posé à 7,5 m, deux en réserve (la charge part quand il se referme : `storeReadyAt`). Corbeau : tourne plus haut et fond sur sa cible à chaque coup (`ravenFlight.ts`). Livre des compétences du salon : la liste défile sous son titre. Zahra : Mirage translucide (les matériaux des modèles se disent opaques, `seeThrough` l'enlève le temps qu'il faut) et course furtive ; fronde qui tourne pendant la Bille assommante, bille qui se charge, éclat 0,6 s avant le tir. Bond des voiles : salto arrière (`somersault.ts`). (`updateCrafts` lisait deux fois un itérateur : les grains d'or et le sable du retour du Mirage ne se voyaient pas.)
 >    - à trancher avec lui : le nom « Consomption », les 150 dégâts du Coup puissant, les chiffres de la tornade, la force du Ricochet (76 % entre bots) et de la barre « Haut les mains ! » de Knave (86 %).
 >
-> **À la reprise** : vérifier que la PR est bien fusionnée et le déploiement passé ; faire essayer par le concepteur le Pilier en deux temps et le Tunnel (dont un vrai téléphone, et leurs sons) ; chercher pourquoi la Lame du Crépuscule écrase Jabal entre bots ; puis, avec son accord, sortir les deux classes en vidant `UNRELEASED_CLASSES` (`recette-classes.md`). Partir d'une nouvelle branche depuis `main`.
+> **En ligne depuis le 2027-01-01 (PR 130)** : Jabal, Tolla et les 19 compétences. **Débordements du salon corrigés**, branche `lobby-card-overflow` : texte d'une compétence tenu dans la carte (`AbilityText.tsx` : il rétrécit, puis défile), rangées du livre qui grandissent avec leur texte, rôle de la classe retiré sur téléphone quand le nom est long. Mesuré sur toutes les compétences, en français et en anglais, ordinateur et format téléphone.
+>
+> **Annonce des deux classes** : textes et images prêts dans `~/devProject/arena-community-manager/2027-01-01/` (article et fiche itch.io, message Discord), rien de publié sans l'accord du concepteur.
+>
+> **À la reprise** : faire essayer par le concepteur le Pilier en deux temps et le Tunnel (dont un vrai téléphone, et leurs sons) ; chercher pourquoi la Lame du Crépuscule écrase Jabal entre bots ; équilibrer Knave. Partir d'une nouvelle branche depuis `main`.
 
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)
 
