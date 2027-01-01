@@ -523,8 +523,8 @@ volutes lancées), `Puffs` (bouffées en quatre aplats d'une seule couleur), `Gr
 - **Baliste** : tombe d'un bloc, s'écrase un peu, recule à chaque tir ; carreaux plus gros, à plumes rouges, plantés dans la cible. **Wagonnet** : il sort du sable sous Jabal,
   qui s'y tient debout ; gerbes d'étincelles aux roues ; au choc, le nez à terre, puis le sable l'avale. **Coup puissant** et **Secousse** : vrai coup de pioche, tout part à l'instant où elle
   touche le sol (`PICK_LANDS`) ; la Secousse repart du pied de chaque pilier. **Bouffée de cigare** : sort de sa bouche, remplit exactement le cône.
-- **Trait maléfique, Consomption, Relève** : feu froid qui se ramasse au bout de la baguette pendant l'incantation. Consomption : trois fils de vie tirés de la cible vers elle, puis le crâne (ci-dessous). Relève : puits de lumière, sol fendu, puis le **vrai personnage mort** en silhouette verte, qui flotte.
-  - **Consomption sur la cible** (retours du concepteur, 2027-01-01 : les flammèches autour du corps ne disaient rien, les dessins plats faisaient
+- **Trait maléfique, Dépérissement, Relève** : feu froid qui se ramasse au bout de la baguette pendant l'incantation. Dépérissement : trois fils de vie tirés de la cible vers elle, puis le crâne (ci-dessous). Relève : puits de lumière, sol fendu, puis le **vrai personnage mort** en silhouette verte, qui flotte.
+  - **Dépérissement sur la cible** (retours du concepteur, 2027-01-01 : les flammèches autour du corps ne disaient rien, les dessins plats faisaient
     « symboles 2D »). Un **petit crâne coiffé d'une cloche**, vrai objet de la scène au-dessus de la flèche de cible (`consumeSign.ts`, `skullProp.ts`) :
     modelé par le code, sans fichier, cerné et éclairé comme les personnages. **Deux fils verts** montent des flancs de la cible à sa bouche, gonflés par
     des pulsations qui arrivent quand il l'ouvre ; il grossit pendant 10 s, mâchonne 5 s, puis recrache tout. Un cierge qui fond a été essayé et écarté.
