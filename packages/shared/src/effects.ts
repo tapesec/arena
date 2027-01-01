@@ -148,7 +148,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   blighted: { label: "Flétrissure", category: "debuff" },
   feared: { label: "Effrayé", category: "control" },
   armorBroken: { label: "Armure brisée", category: "debuff" },
-  withered: { label: "Consomption", category: "debuff" },
+  withered: { label: "Dépérissement", category: "debuff" },
   baleLink: { label: "Lien maléfique", category: "debuff" },
   vanished: { label: "Mirage", category: "buff" },
   venom: { label: "Empoisonné", category: "debuff" },

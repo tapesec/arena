@@ -1813,7 +1813,7 @@ const list: AbilityDef[] = [
   },
   {
     id: "consumption",
-    name: "Consomption",
+    name: "Dépérissement",
     description:
       "La cible perd peu à peu 25 % de ses points de vie maximum en 10 s. Ils lui reviennent au bout de 15 s, mais pas la vie perdue.",
     castTime: 1.5,

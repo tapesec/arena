@@ -573,7 +573,7 @@ pendue au bout du manche.
 | Jabal | **Bouffée de cigare** | Coups d'arme ratés 2 s, portée des sorts réduite 3 s | cône 6 m | — | 12 s |
 | Jabal | **Secousse** | 80 dégâts, interrompt, ralentit 2 s ; chaque pilier debout la relaie à 4 m autour de lui | 5 m | — | 12 s |
 | Tolla | **Trait maléfique** | Projectile vert : 160 dégâts, 220 sur une cible sous Flétrissure | 25 m | 1,5 s | — |
-| Tolla | **Consomption** *(nom proposé)* | 25 % de vie maximale en moins, perdus en 10 s ; 15 s en tout, ou jusqu'à sa mort | 25 m | 1,5 s | 15 s |
+| Tolla | **Dépérissement** (*Wasting* ; `consumption` dans le code) | 25 % de vie maximale en moins, perdus en 10 s ; 15 s en tout, ou jusqu'à sa mort | 25 m | 1,5 s | 15 s |
 | Tolla | **Relève** | Un joueur mort, allié ou ennemi, revient en spectre volant phosphorescent : 300 PV, 8 s, 50 dégâts toutes les 2 s. Jamais sans joueur mort ; le Golem ne compte pas | 20 m | 1,5 s | 15 s |
 | Tolla | **Lien maléfique** | 5 s. Tolla frappée : la moitié passe à la cible. La cible frappée prend tout, Tolla en subit 25 % en plus. Casse au-delà de 15 m (variable de réglage). Lien spectral bien visible entre les deux | 15 m | — | 15 s |
 | Zahra | **Mirage** | Invisible 3 s, ou jusqu'à sa prochaine action | soi | — | 15 s |
@@ -590,7 +590,7 @@ pendue au bout du manche.
 - **Zahra** : deux compétences au plus liées aux miroirs, pour que Miroir ne soit pas obligatoire. Ses miroirs deviennent infranchissables **pour tout le monde**, elle comprise : on les contourne.
 - **Corbeau** : il ne vole que des protections (Bouclier divin et Bulle aujourd'hui), pas le Renouveau ; la boutique en ajoutera.
 - **Choix faits en codant, à confirmer par le concepteur** :
-  - Consomption : à la fin, la vie maximale revient, pas la vie perdue avec elle.
+  - Dépérissement : à la fin, la vie maximale revient, pas la vie perdue avec elle.
   - Haut les mains ! : une incantation déjà commencée déclenche le tir à sa fin (et elle est coupée).
   - Mirage : sa prochaine attaque ou compétence la montre ; une zone, un piège ou un wagonnet peut toujours la toucher. Un ennemi qui la ciblait perd sa cible, et rien ne trahit sa place (chiffres de dégâts, sons, corbeau, carreau planté). Le serveur envoie pourtant sa position et celle des pièges à tous : un client modifié les verrait.
   - Wagonnet : un miroir l'arrête aussi, même allié. Il prend toujours les 150 dégâts du choc, même quand il évite le stun.
@@ -611,11 +611,11 @@ pendue au bout du manche.
 | | Pilier, Coup puissant, Baliste, Bouffée de cigare | 31 % |
 | | Coup puissant, Wagonnet, Tunnel, Secousse | 43 % |
 | Tolla (en face : Gardien, Prêtre, Arcaniste) | Trait maléfique, Flétrissure, Golem, Effroi | 67 % |
-| | Trait maléfique, Flétrissure, Consomption, Filet | 72 % |
+| | Trait maléfique, Flétrissure, Dépérissement, Filet | 72 % |
 | | Trait maléfique, Filet, Relève, Lien maléfique | 49 % |
 
   À lire avec les barres de départ, dans les mêmes conditions : Zahra 28 %, Knave 49 %, Jabal 19 %, Tolla 55 %. « Haut les mains ! », Coup de crosse et Piège à loup ensemble (86 %) dépassent ce qui a été écarté ailleurs. **Le Ricochet change tout pour Zahra** (120 dégâts toutes les 2 s, sans incantation) : à régler avec le concepteur.
-- **Plus tard** : une boutique dans l'arène, avec peut-être des potions qui guérissent les afflictions. Pas de compétence du Prêtre pour cela en attendant.
+- **Plus tard** *(ouvert, à discuter avec le concepteur)* : une boutique d'achat dans l'arène, entre les manches, avec peut-être des potions qui guérissent les afflictions. Pas de compétence du Prêtre pour cela en attendant.
 
 ## Choisir ses compétences (2026-12-29)
 
