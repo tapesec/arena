@@ -13,6 +13,7 @@ import { AUTO_SHOT_RELEASE, autoShotFlight } from "@arena/shared";
 import { TALL, dropShape } from "../flames";
 import { BODY_CENTER } from "./codeVisuals";
 import type { SpellLight } from "./spellLights";
+import { twin, type Rehearsal } from "./rehearsal";
 
 // Bolt of the casters' basic attack (decided on 2026-12-20), in flat tones with a glow, as a stylised game draws
 // its projectiles: a solid head and a luminous trail, clearly apart. Few draws, no particle system:
@@ -285,7 +286,8 @@ export function campPalettes(colors: Record<string, Color3>, edges: Color3[], lo
   return out;
 }
 
-type Kind = "flame" | "head" | "halo" | "star" | "puff" | "ribbon";
+const KINDS = ["flame", "head", "halo", "star", "puff", "ribbon"] as const;
+type Kind = (typeof KINDS)[number];
 // Pieces another effect may hold (see takePiece): the flame, its halo, the head of a bolt.
 export type HeldPiece = "flame" | "halo" | "head";
 
@@ -914,6 +916,13 @@ export class BoltFx {
     }
   }
 
+  // One of each of its pieces (see rehearsal.ts). The palettes share the shaders.
+  rehearse(): Rehearsal {
+    const palette = Object.keys(this.colors)[0];
+    const meshes = KINDS.map((kind) => this.take(kind, palette));
+    return { meshes, done: () => meshes.forEach((mesh) => this.give(mesh)) };
+  }
+
   private material(kind: Kind, classId: string): ShaderMaterial {
     const key = `${kind}:${classId}`;
     const known = this.materials.get(key);
@@ -987,7 +996,7 @@ export class BoltFx {
         base.setEnabled(false);
         this.bases.set(key, base);
       }
-      piece = base.clone(`bolt-${key}`);
+      piece = twin(base, `bolt-${key}`);
       piece.metadata = { pool: key };
       if (kind === "halo" || kind === "star") piece.billboardMode = Mesh.BILLBOARDMODE_ALL;
     }

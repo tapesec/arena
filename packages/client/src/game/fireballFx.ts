@@ -16,6 +16,7 @@ import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
 import { IceShards } from "./iceShards";
 import type { SpellLight } from "./spellLights";
+import { twin, type Rehearsal } from "./rehearsal";
 
 // The Arcanist's Fireball (ability "firebolt", 2026-12-20), drawn in the style of the casters' bolt
 // (direction-artistique-sorts.md) out of its bricks (BoltFx: head, flame, halo, ribbon, star and puffs), a big ball of
@@ -243,6 +244,10 @@ export class FireballFx {
 
   constructor(scene: Scene, bolts: BoltFx, marks: FxMarks, heightAt: (x: number, z: number) => number = terrainHeight) {
     this.spells = HURLED.map((look) => new HurledFx(scene, bolts, marks, look, heightAt));
+  }
+
+  rehearsals(): (() => Rehearsal)[] {
+    return this.spells.map((spell) => () => spell.rehearse());
   }
 
   // The Builder's pillars standing: they cut the sight.
@@ -857,6 +862,20 @@ class HurledFx {
 
   // The meshes of the impact: the first of each is made, and its shader compiled, as soon as a Fireball is cast (see
   // prepare), so the first impact shows whole; the others are clones of it.
+  // The same for a match about to begin (see rehearsal.ts).
+  rehearse(): Rehearsal {
+    if (this.ice) return this.ice.rehearse();
+    const meshes = [this.newShell(), this.newFlake()];
+    return {
+      meshes,
+      done: () => {
+        for (const mesh of meshes) mesh.setEnabled(false);
+        this.freeShells.push(meshes[0]);
+        this.freeFlakes.push(meshes[1]);
+      },
+    };
+  }
+
   private prepare() {
     if (this.disposed) return;
     // (The ice has its own.)
@@ -882,12 +901,12 @@ class HurledFx {
 
   private newShell(): Mesh {
     this.prepare();
-    return this.freeShells.pop() ?? this.baseShell!.clone("fireball-shell", null, true)!;
+    return this.freeShells.pop() ?? twin(this.baseShell!, "fireball-shell");
   }
 
   private newFlake(): Mesh {
     this.prepare();
-    return this.freeFlakes.pop() ?? this.baseFlake!.clone("fireball-flake", null, true)!;
+    return this.freeFlakes.pop() ?? twin(this.baseFlake!, "fireball-flake");
   }
 
   // --- Embers ---

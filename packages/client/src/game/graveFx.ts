@@ -17,6 +17,7 @@ import { Spectre, SpectreLayer } from "./spectreFx";
 import { BONE } from "./spellFx";
 import type { SpellLight } from "./spellLights";
 import { SpriteLayer } from "./spriteLayer";
+import type { Rehearsal } from "./rehearsal";
 
 // The magic of Tolla, the Necromancer (2026-12-30), in the style of the spells (direction-artistique-sorts.md): bone white,
 // dark plum outlines, and the bell on her head that tolls at each of her spells.
@@ -313,6 +314,10 @@ export class GraveFx {
     // ("fx-": it takes the glow of the spells, see spellGlow.ts.)
     this.embers = new SpriteLayer(scene, "fx-wand-tip", "soulSprite", EMBER, 24);
     this.sprites = new SpriteLayer(scene, "grave", "graveSprite", BONE, SPRITES_MAX);
+  }
+
+  rehearse(): Rehearsal {
+    return this.spectres.rehearse();
   }
 
   onAbility(abilityId: string, caster: GraveActor | undefined, target: GraveActor | undefined) {

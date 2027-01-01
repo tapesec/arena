@@ -113,6 +113,7 @@ import type { MapStage } from "../mapStage";
 import { SpellEffects } from "./SpellEffects";
 import { IceWallFx } from "./iceWallFx";
 import { WorksFx } from "./worksFx";
+import { rehearse } from "./rehearsal";
 import { RiftFx } from "./riftFx";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { GameAudio } from "./GameAudio";
@@ -477,6 +478,7 @@ export class Game {
           () => audio.preloadGame(gameSounds(ARENA_SOUND_RECIPES), [], track),
           // La carte : sol, décors (même géométrie que celle du serveur).
           () => void track(this.loadMap(), 30),
+          () => void track(rehearse(this.scene, [...this.spellEffects.rehearsals(), () => this.iceWalls.rehearse(), () => this.rifts.rehearse(), () => this.works.rehearse()], () => this.disposed), 10),
         ];
         for (const launch of launches) {
           try {

@@ -7,6 +7,7 @@ import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { createDefRegistry } from "./defRegistry";
+import type { Rehearsal } from "./rehearsal";
 
 // Affichage 2D (onglet « Affichage 2D » de animation-lab.html), enregistré dans overlays2d.json : un texte ou un
 // symbole (★ ♥ ♪ Z !…) toujours tourné vers la caméra, de taille fixe en mètres ou à l'écran, seul, en ronde autour
@@ -415,6 +416,24 @@ export class Overlays2D {
     for (const live of [...this.live]) this.remove(live);
   }
 
+  // The signs over a stunned or sleeping head come from fonts the browser only looks for when it first needs them: up to a third of
+  // a second. Measured once, they are found.
+  rehearse(defs: Iterable<OverlayDef>): Rehearsal {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    for (const def of defs) {
+      ctx.font = fontOf(def);
+      for (const sign of new Set(def.text)) ctx.measureText(sign);
+    }
+    const sign = this.item(DEFAULT_OVERLAY, DEFAULT_OVERLAY.text, 0);
+    return {
+      meshes: [sign.mesh],
+      done: () => {
+        sign.mesh.dispose(false, false);
+        this.release(sign.key);
+      },
+    };
+  }
+
   private item(def: OverlayDef, text: string, phase: number): Item {
     const key = JSON.stringify([text, def.bold, def.color, def.outline, def.outlineWidth, def.alpha, def.glow]);
     const shared = this.acquire(key, def, text);
@@ -597,10 +616,12 @@ function iconOf(text: string): { paths: IconPath[]; side: number } | null {
   return paths.length ? { paths, side } : null;
 }
 
+const fontOf = (def: OverlayDef) => `${def.bold ? "800" : "500"} ${TEXT_HEIGHT * 0.8}px system-ui, "Apple Symbols", "Segoe UI Symbol", sans-serif`;
+
 // Texte dessiné sur une texture transparente, à la hauteur TEXT_HEIGHT, avec son contour.
 function drawText(scene: Scene, def: OverlayDef, text: string): { texture: DynamicTexture; aspect: number; box: number } {
   const icon = iconOf(text);
-  const font = `${def.bold ? "800" : "500"} ${TEXT_HEIGHT * 0.8}px system-ui, "Apple Symbols", "Segoe UI Symbol", sans-serif`;
+  const font = fontOf(def);
   const outline = def.outlineWidth * TEXT_HEIGHT;
   const measure = document.createElement("canvas").getContext("2d")!;
   measure.font = font;

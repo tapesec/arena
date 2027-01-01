@@ -12,6 +12,7 @@ import type { CharacterInstance } from "./characterAssets";
 import { BODY_CENTER } from "./codeVisuals";
 import type { SpellLight } from "./spellLights";
 import { SpriteLayer } from "./spriteLayer";
+import type { Rehearsal } from "./rehearsal";
 
 // The blood of the Dusk Blade (2026-12-24), in the style of the spells (direction-artistique-sorts.md): flat tones and
 // glow, no particle system.
@@ -849,6 +850,11 @@ export class BloodFx {
   }
 
   // --- The flock ---
+
+  rehearse(): Rehearsal {
+    const { mesh } = this.takeFlock(0);
+    return { meshes: [mesh], done: () => mesh.setEnabled(false) };
+  }
 
   private takeFlock(camp: number): Flock {
     let flock = this.flocks.find((one) => !one.mesh.isEnabled(false));

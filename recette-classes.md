@@ -135,6 +135,9 @@ npx tsx scripts/film-ability.mts arcaniste 1 mirrorImage again=1100   # s'écart
 ```
 
 Une planche d'images dans `~/devProject/tripo-out/controles/film.jpg`, une ligne par lancer, et la liste de ce que le serveur a compté.
+**Répétition des effets** : tout nouvel effet de sort (matériau, shader, modèle posé) donne un `rehearse()` (`rehearsal.ts`), ajouté à la liste de `SpellEffects.rehearsals()` ; sans cela son
+shader se compile au premier lancer et le match se fige sur téléphone. Contrôle : `npx tsx scripts/perf-fight.mts dawn=… dusk=…`, qui liste les shaders compilés pendant le combat.
+
 Ce que l'image ne montre pas : le son, la fluidité, la lisibilité à six dans la mêlée. Là, c'est au concepteur de juger.
 
 ## 6. L'équilibrage

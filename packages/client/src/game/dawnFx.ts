@@ -13,6 +13,7 @@ import { HEALING } from "./moonFx";
 import type { SpellLight } from "./spellLights";
 import { SpriteLayer } from "./spriteLayer";
 import { UmbrellasAway, type ShelterShown } from "./umbrellasAway";
+import type { Rehearsal } from "./rehearsal";
 
 // The light of the Dawn Blade (2026-12-25), in the style of the spells (direction-artistique-sorts.md): flat tones and
 // glow, no particle system. Her porcelain is mended with gold: what she wins is a glint of it.
@@ -334,6 +335,10 @@ export class DawnFx {
 
   onThrown(message: UmbrellaThrown, caster: DawnActor | undefined) {
     if (caster && !caster.root.isDisposed()) this.away.throwOne(message, caster);
+  }
+
+  rehearse(): Rehearsal {
+    return this.away.rehearse();
   }
 
   // The umbrellas standing, in the state of the match.

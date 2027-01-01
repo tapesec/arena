@@ -16,6 +16,7 @@ import type { FxMark, FxMarks } from "./fxMarks";
 import { BLOOD, BLOOD_PALETTE } from "./bloodFx";
 import { SUN, SUN_PALETTE } from "./dawnFx";
 import type { SpellLight } from "./spellLights";
+import type { Rehearsal } from "./rehearsal";
 
 // The melee of the Guardian and of the Blade in the style of the casters' bolt (direction-artistique-sorts.md), decided
 // on 2026-12-20 (the Blade on 2026-12-24):
@@ -595,6 +596,11 @@ export class MeleeFx {
     ribbon.mesh.updateVerticesData("uv", uvs, false);
     // Sorted among the other see-through effects by its box: where it is now.
     ribbon.mesh.refreshBoundingInfo();
+  }
+
+  rehearse(): Rehearsal {
+    const ribbon = this.ribbon(0, false);
+    return { meshes: [ribbon.mesh], done: () => this.dropRibbon(ribbon) };
   }
 
   private ribbon(camp: number, ground: boolean): Ribbon {

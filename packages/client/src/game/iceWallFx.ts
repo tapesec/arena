@@ -9,6 +9,7 @@ import type { BoltFx } from "./boltFx";
 import type { FxMark, FxMarks } from "./fxMarks";
 import type { SpellLight } from "./spellLights";
 import { WallAimFx, type WallAim } from "./wallAim";
+import { rehearseMaterial, type Rehearsal } from "./rehearsal";
 
 // The Arcanist's Ice Wall (decided on 2026-12-20), drawn in the spells' style (direction-artistique-sorts.md): flat
 // tones and glow, few draws, no particle system.
@@ -279,6 +280,10 @@ export class IceWallFx {
     for (const id of [...this.walls.keys()]) this.remove(id);
     this.sunk.clear();
     this.showAim(null);
+  }
+
+  rehearse(): Rehearsal {
+    return rehearseMaterial(this.scene, this.base.clone("ice-wall"));
   }
 
   dispose() {

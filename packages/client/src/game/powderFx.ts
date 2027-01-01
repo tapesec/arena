@@ -14,6 +14,7 @@ import { refreshWorld } from "./bones";
 import { BODY_CENTER } from "./codeVisuals";
 import type { SpellLight } from "./spellLights";
 import { SpriteLayer } from "./spriteLayer";
+import { twin, type Rehearsal } from "./rehearsal";
 
 // What the Nightrunner shoots is no magic (the designer, 2026-12-30): fire, lead and smoke out of the blunderbuss, a bolt of
 // wood and steel out of the crossbow, that stays planted a moment in what it hits.
@@ -397,9 +398,14 @@ export class QuarrelFx {
     return true;
   }
 
+  rehearse(): Rehearsal {
+    const mesh = this.make("light");
+    return { meshes: [mesh], done: () => mesh.dispose() };
+  }
+
   private make(kind: "light" | "heavy"): Mesh {
     const base = (this.bases[kind] ??= this.build(kind === "heavy"));
-    const mesh = base.clone("quarrel", null, true);
+    const mesh = twin(base, "quarrel");
     mesh.rotationQuaternion = new Quaternion();
     mesh.isPickable = false;
     mesh.setEnabled(true);

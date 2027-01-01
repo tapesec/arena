@@ -19,6 +19,7 @@ import { BALLISTA_FILE, MINECART_FILE } from "./siegeFx";
 import { TRAP_FILES } from "./trapFx";
 import { NetFx, type NetActor } from "./netFx";
 import type { SpellLight } from "./spellLights";
+import type { Rehearsal } from "./rehearsal";
 
 // What the Builder and the Necromancer put in the way (2026-12-30), as the server has it:
 // - a pillar bursts out of the sand; brought down, its shadow marks the ground for a second, it leans, then crashes along
@@ -128,6 +129,10 @@ export class WorksFx {
     this.rings = [flat(scene, "dynamite-ring-ours", new Color3(1, 0.72, 0.25), 0.5), flat(scene, "dynamite-ring-theirs", new Color3(1, 0.22, 0.12), 0.7)];
     this.fuses = new Fuses(scene);
     this.nets = new NetFx(scene, bolts, assets, puffs);
+  }
+
+  rehearse(): Rehearsal {
+    return this.nets.rehearse();
   }
 
   sync(walls: Shown, dynamites: Map<string, DynamiteShown> | undefined, team: number, heightAt: HeightAt, now: number) {

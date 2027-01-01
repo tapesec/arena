@@ -20,6 +20,7 @@ import type { SpellLight } from "./spellLights";
 import type { Puffs } from "./worksFx";
 import { CHAIN, FLAME, GLOW, SHAFT, SPARK, WISP } from "./soulSprites";
 import { SpriteLayer } from "./spriteLayer";
+import { rehearseMaterial, type Rehearsal } from "./rehearsal";
 
 // The Necromancer's net (made magic on 2026-12-30: it was a rope, lit like the ground): two possessed skeletons, a retiarius and
 // a murmillo, and between them a net of souls.
@@ -147,7 +148,10 @@ export interface NetActor {
 
 interface Bearer {
   node: TransformNode;
+  name: string;
   body: CharacterInstance | null;
+  // Just made and waiting: the pictures left before its shaders are asked for (its materials get the light of the arena in the next one).
+  fresh: number;
 }
 
 interface Net {
@@ -185,8 +189,12 @@ interface Bit {
   alpha: number;
 }
 
+const FRESH = 3;
+const BEARERS = ["retiaire", "mirmillon"];
+
 export class NetFx {
   private readonly nets = new Map<string, Net>();
+  private readonly spares = new Map<string, Bearer[]>();
   private readonly souls: SpriteLayer;
   // Bones, dust, withered ground: they do not shine.
   private readonly remains: SpriteLayer;
@@ -230,14 +238,7 @@ export class NetFx {
     for (let r = 0; r <= ROWS; r++) for (let c = 0; c <= COLUMNS; c++) uvs.push(c / COLUMNS, r / ROWS);
     mesh.setVerticesData(VertexBuffer.UVKind, uvs);
     mesh.setVerticesData(VertexBuffer.UV2Kind, new Float32Array(uvs.length), true);
-    const material = new ShaderMaterial("fx-net", this.scene, "soulNet", {
-      attributes: ["position", "uv", "uv2"],
-      uniforms: ["viewProjection", "time", "cells", "woven", "undone"],
-      needAlphaBlending: true,
-    });
-    material.alphaMode = Constants.ALPHA_COMBINE;
-    material.backFaceCulling = false;
-    material.disableDepthWrite = true;
+    const material = this.weave();
     material.setFloat("cells", Math.max(2, Math.round(length / MESH)));
     mesh.material = material;
     mesh.isPickable = false;
@@ -248,31 +249,79 @@ export class NetFx {
       age: 0, leftFor: -1, strain: new Float32Array(COLUMNS + 1), held: false, trailIn: 0, blotIn: 0,
     };
     this.nets.set(id, net);
-    for (const [i, name] of ["retiaire", "mirmillon"].entries()) {
-      const node = new TransformNode(`net-${name}`, this.scene);
+    for (const [i, name] of BEARERS.entries()) {
+      const bearer = this.spares.get(name)?.pop() ?? this.raiseBearer(name);
+      const { node } = bearer;
       node.parent = root;
+      node.setEnabled(true);
+      bearer.fresh = 0;
+      bearer.body?.setShown(true);
+      bearer.body?.animations.get(WALK)?.start(true, 1);
       node.position.copyFrom(ends[i]);
       node.position.y -= 2;
       node.rotation.y = facing;
-      const bearer: Bearer = { node, body: null };
       net.bearers.push(bearer);
       for (let n = 0; n < 5; n++) this.bone(ends[i].add(new Vector3(0, 0.2, 0)), 3.2);
       this.sparks(ends[i].add(new Vector3(0, 0.3, 0)), 8, 3.4);
-      void this.assets.create(name, node, classClips(name), gameCharacter(name, 1)).then((body) => {
-        if (!body) return;
-        if (root.isDisposed() || net.leftFor >= 0) return body.dispose();
-        bearer.body = body;
-        for (const one of body.meshes) one.isPickable = false;
-        body.animations.get(WALK)?.start(true, 1);
-      }, (error: unknown) => console.error("Net bearer not loaded", error));
     }
     const middle = Vector3.Center(ends[0], ends[1]);
     this.sounds?.({ sound: "filetTisse", volume: 0.9 }, middle);
     this.sounds?.({ sound: "filetTendu", volume: 0.6 }, middle);
   }
 
+  private weave(): ShaderMaterial {
+    const material = new ShaderMaterial("fx-net", this.scene, "soulNet", {
+      attributes: ["position", "uv", "uv2"],
+      uniforms: ["viewProjection", "time", "cells", "woven", "undone"],
+      needAlphaBlending: true,
+    });
+    material.alphaMode = Constants.ALPHA_COMBINE;
+    material.backFaceCulling = false;
+    material.disableDepthWrite = true;
+    return material;
+  }
+
+  rehearse(): Rehearsal {
+    return rehearseMaterial(this.scene, this.weave());
+  }
+
+  private raiseBearer(name: string): Bearer {
+    const bearer: Bearer = { name, node: new TransformNode(`net-${name}`, this.scene), body: null, fresh: 0 };
+    void this.assets.create(name, bearer.node, classClips(name), gameCharacter(name, 1)).then((body) => {
+      if (!body) return;
+      if (bearer.node.isDisposed()) return body.dispose();
+      bearer.body = body;
+      for (const one of body.meshes) one.isPickable = false;
+      if (bearer.node.parent) body.animations.get(WALK)?.start(true, 1);
+      else bearer.fresh = FRESH;
+    }, (error: unknown) => console.error("Net bearer not loaded", error));
+    return bearer;
+  }
+
+  // Two skeletons wait under the sand as soon as a Necromancer is in the match: making them as the net is cast held the game
+  // for several pictures.
+  private waiting = false;
+  private await() {
+    this.waiting = true;
+    for (const name of BEARERS) this.spare(this.raiseBearer(name));
+  }
+
+  private spare(bearer: Bearer) {
+    bearer.node.parent = null;
+    bearer.node.position.set(0, -60, 0);
+    bearer.body?.animations.get(WALK)?.stop();
+    if (bearer.body) bearer.node.setEnabled(false);
+    this.spares.set(bearer.name, [...(this.spares.get(bearer.name) ?? []), bearer]);
+  }
+
   update(dt: number, actors: Iterable<NetActor>) {
     this.time += dt;
+    if (!this.waiting) for (const { state } of actors) if (!this.waiting && state.classId === "necromancien") this.await();
+    for (const bearer of [...this.spares.values()].flat()) {
+      if (!bearer.fresh || --bearer.fresh) continue;
+      for (const mesh of bearer.body!.meshes) mesh.isReady(true);
+      bearer.node.setEnabled(false);
+    }
     this.souls.begin();
     this.remains.begin();
     if (this.nets.size) {
@@ -527,7 +576,7 @@ export class NetFx {
   }
 
   private remove(net: Net) {
-    for (const { body } of net.bearers) body?.dispose();
+    for (const bearer of net.bearers) this.spare(bearer);
     for (const cracks of net.cracks) cracks.dispose();
     net.mesh.dispose();
     net.material.dispose();
@@ -545,6 +594,11 @@ export class NetFx {
 
   dispose() {
     this.clear();
+    for (const { node, body } of [...this.spares.values()].flat()) {
+      body?.dispose();
+      node.dispose();
+    }
+    this.spares.clear();
     this.souls.dispose();
     this.remains.dispose();
   }

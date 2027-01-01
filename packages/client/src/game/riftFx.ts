@@ -9,6 +9,7 @@ import type { BoltFx } from "./boltFx";
 import { SOLID_MARKS, type FxMark, type FxMarks } from "./fxMarks";
 import { seeded, type IceWallShown } from "./iceWallFx";
 import type { SpellLight } from "./spellLights";
+import { rehearseMaterial, type Rehearsal } from "./rehearsal";
 
 // The Guardian's Rift (2026-12-29): the ground split straight ahead of it. A jagged black gash with flat edges, its depth
 // burning in the camp's color, runs away from the weapon; the floor breaks into plates that tip up along both lips, one after
@@ -174,6 +175,10 @@ export class RiftFx {
       uniforms: ["world", "viewProjection", "age", "sink", "color", "day"],
     });
     this.base.backFaceCulling = false;
+  }
+
+  rehearse(): Rehearsal {
+    return rehearseMaterial(this.scene, this.base.clone("rift-stone")!);
   }
 
   sync(walls: Map<string, IceWallShown> | undefined, heightAt: (x: number, z: number) => number) {

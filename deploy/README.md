@@ -195,6 +195,18 @@ Conclusion: the main risk is the peak in draw calls and the transparent overdraw
 Elementals). On a low-end phone those are what will cost frames, not the number of players. The heap is high and is worth investigating before the mobile release. Still to do: measure on a real phone, and the GPU time
 (`EXT_disjoint_timer_query_webgl2`).
 
+**Freezes in a match (2027-01-01).** They came from the first time each thing showed: 51 shaders compiled during the first
+22 s of a fight, a font looked up, a character created. Now `rehearsal.ts` draws every spell once behind the waiting screens,
+compiled shaders are kept for the whole visit, and the resolution settled on is kept from one match to the next. To measure it again (a
+real 3v3 between bots, phone screen, CPU slowed 4 times, about a minute):
+
+```
+npx tsx scripts/perf-fight.mts seconds=25 dawn=batisseur,arcaniste,gardien dusk=tireur,arcaniste,lame
+```
+
+It lists the late pictures with what filled them, and the shaders compiled during the fight: close to none is the aim. The
+graphics chip stays the computer's: only a real phone tells the rest (`?stats`).
+
 ## Assets: compression and loading measurements (2026-12)
 
 `npm run deploy-assets` publishes the models with quantized normals, UVs and vertex colors (models without a skeleton

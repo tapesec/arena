@@ -14,6 +14,7 @@ import { getAbility } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import type { FxMark, FxMarks } from "./fxMarks";
 import type { SpellLight } from "./spellLights";
+import { rehearseMaterial, type Rehearsal } from "./rehearsal";
 
 // The Arcanist's Frost Nova (instant since 2026-12-20), drawn in the spells' style (direction-artistique-sorts.md).
 // Redrawn on 2026-12-20 after a reference the user chose (a radial burst of ice, adapted to our flat style):
@@ -340,6 +341,18 @@ export class FrostNovaFx {
     material.setFloat("rise", 0);
     material.setFloat("alpha", 0);
     return material;
+  }
+
+  rehearsals(): (() => Rehearsal)[] {
+    return [
+      () => {
+        this.shardMeshReady();
+        const mesh = this.shardMesh!;
+        return { meshes: [mesh], done: () => (mesh.isVisible = this.shards.length > 0) };
+      },
+      () => rehearseMaterial(this.scene, this.blizzardMaterial()),
+      () => rehearseMaterial(this.scene, iceCrystalMaterial(this.scene, "frost-nova-blades", true)),
+    ];
   }
 
   private burst(caster: TransformNode, radius: number) {
