@@ -16,9 +16,11 @@
 >
 > **En ligne depuis le 2027-01-01 (PR 130)** : Jabal, Tolla et les 19 compétences. **Débordements du salon corrigés**, branche `lobby-card-overflow` : texte d'une compétence tenu dans la carte (`AbilityText.tsx` : il rétrécit, puis défile), rangées du livre qui grandissent avec leur texte, rôle de la classe retiré sur téléphone quand le nom est long. Mesuré sur toutes les compétences, en français et en anglais, ordinateur et format téléphone.
 >
-> **Annonce des deux classes** : textes et images prêts dans `~/devProject/arena-community-manager/2027-01-01/` (article et fiche itch.io, message Discord), rien de publié sans l'accord du concepteur.
+> **Annonce des deux classes** : textes et images prêts dans `~/devProject/arena-community-manager/2027-01-01/` (article et fiche itch.io, message Discord). Message publié sur Discord (`news`) le 2027-01-01 ; itch.io : le concepteur colle les textes lui-même, à vérifier.
 >
-> **Fluidité sur téléphone et taches noires d'Ambrose** (2027-01-01), branche `mobile-smoothness` : les sorts sont répétés derrière les écrans d'attente (`rehearsal.ts`), mesure `scripts/perf-fight.mts` (`deploy/README.md`, « Rendering performance »). Ambrose : contours reculés (`outlineDepth.ts`) et pli sombre de la barbe repeint (`scripts/pale-beard-creases.mjs`, modèle d'avant dans `~/devProject/tripo-out/avant-plis-barbe/`) ; son modèle est publié, mise en ligne par la PR 134. Reste : jamais mesuré sur un vrai téléphone.
+> **Fluidité sur téléphone et taches noires d'Ambrose** (2027-01-01), **en ligne** (PR 134) : les sorts sont répétés derrière les écrans d'attente (`rehearsal.ts`), mesure `scripts/perf-fight.mts` (`deploy/README.md`, « Rendering performance »). Ambrose : contours reculés (`outlineDepth.ts`) et pli sombre de la barbe repeint (`scripts/pale-beard-creases.mjs`, modèle d'avant dans `~/devProject/tripo-out/avant-plis-barbe/`) ; son modèle est publié. Reste : jamais mesuré sur un vrai téléphone, le concepteur doit essayer.
+>
+> **À discuter avec le concepteur (demandé le 2027-01-01) : la boutique d'achat dans l'arène, entre les manches.** Rien n'est conçu ni décidé. Déjà évoqué dans `gdd-3v3.md` (section 2) : des potions qui guérissent les afflictions, d'autres protections que le Corbeau pourrait voler. En parler avant de coder.
 >
 > **À la reprise** : faire essayer par le concepteur le Pilier en deux temps et le Tunnel (dont un vrai téléphone, et leurs sons). Partir d'une nouvelle branche depuis `main`.
 

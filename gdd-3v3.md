@@ -615,7 +615,7 @@ pendue au bout du manche.
 | | Trait maléfique, Filet, Relève, Lien maléfique | 49 % |
 
   À lire avec les barres de départ, dans les mêmes conditions : Zahra 28 %, Knave 49 %, Jabal 19 %, Tolla 55 %. « Haut les mains ! », Coup de crosse et Piège à loup ensemble (86 %) dépassent ce qui a été écarté ailleurs. **Le Ricochet change tout pour Zahra** (120 dégâts toutes les 2 s, sans incantation) : à régler avec le concepteur.
-- **Plus tard** : une boutique dans l'arène, avec peut-être des potions qui guérissent les afflictions. Pas de compétence du Prêtre pour cela en attendant.
+- **Plus tard** *(ouvert, à discuter avec le concepteur)* : une boutique d'achat dans l'arène, entre les manches, avec peut-être des potions qui guérissent les afflictions. Pas de compétence du Prêtre pour cela en attendant.
 
 ## Choisir ses compétences (2026-12-29)
 
