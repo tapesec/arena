@@ -92,10 +92,10 @@ describe("the Builder", () => {
     foe = world.spawn("f", "arcaniste", 1, 0, 10, Math.PI);
   });
 
-  it("belongs to Dawn alone, and nobody can pick him yet", () => {
+  it("belongs to Dawn alone", () => {
     const def = skirmishClass("batisseur", 0);
     assert.deepEqual([def.maxHp, def.abilities], [1350, ["pillar", "tunnel", "thrownPickaxe", "dynamite"]]);
-    assert.ok(!isSkirmishClass("batisseur", 0) && !isSkirmishClass("batisseur", 1));
+    assert.ok(isSkirmishClass("batisseur", 0) && !isSkirmishClass("batisseur", 1));
   });
 
   it("raises a pillar that cuts the sight and the way of everyone until it lies, 3 s later", () => {

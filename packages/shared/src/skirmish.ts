@@ -16,7 +16,9 @@ export const SKIRMISH_TEAM_SIZE = 3;
 // nor the bots propose them. Take a class out of this list to release it. On the development servers (UNRELEASED=1: see the
 // server's package.json and the client's vite.config.ts), they can be picked to try them.
 declare const process: { env: Record<string, string | undefined> };
-export const UNRELEASED_CLASSES: readonly ClassId[] = process.env.UNRELEASED === "1" ? [] : ["batisseur", "necromancien"];
+// (None for now: the Builder and the Necromancer, the last ones, were released on 2027-01-01.)
+const HELD_BACK: readonly ClassId[] = [];
+export const UNRELEASED_CLASSES: readonly ClassId[] = process.env.UNRELEASED === "1" ? [] : HELD_BACK;
 
 // Classes one can play for now, in the order of the lobby.
 export const SKIRMISH_CLASSES: ClassId[] = (["gardien", "pretre", "arcaniste", "lame", "tireur", "batisseur", "necromancien"] as ClassId[]).filter((id) => !UNRELEASED_CLASSES.includes(id));

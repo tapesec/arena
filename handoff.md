@@ -3,12 +3,12 @@
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
 
-> **Où on en est** (2027-01-01) : le choix des compétences et le Tireur sont en ligne (PR 128). **Le Bâtisseur (Jabal) et le Nécromancien (Tolla) restent masqués en production** (`UNRELEASED_CLASSES`, `skirmish.ts`), jouables avec `npm run dev`.
+> **Où on en est** (2027-01-01) : le choix des compétences et le Tireur sont en ligne (PR 128). **Le Bâtisseur (Jabal) et le Nécromancien (Tolla) sortent avec la PR 130**, à la demande du concepteur (`UNRELEASED_CLASSES` est vide ; pour cacher une prochaine classe : `HELD_BACK`, `skirmish.ts`). À surveiller en jeu : Knave fort (86 % entre bots avec une barre), la Lame du Crépuscule écrase Jabal entre bots.
 >
 > **1. PR 129** (cigare, lampe, coup de pioche, dynamite de Jabal) : assets publiés le 2027-01-01 et sauvegardés dans le bucket de développement ; fusion faite le même jour, à l'accord du concepteur, une fois la CI verte (à vérifier avec `gh pr view 129` en cas de doute).
 >
 > **2. Les 19 nouvelles compétences de Jabal, Tolla, Zahra et Knave : ÉCRITES le 2027-01-01**, branche `jabal-abilities`, poussée en PR 130, brouillon, à fusionner avec l'accord du concepteur (les retours du concepteur sur les quatre personnages sont appliqués ; lot de Tolla et salto de Zahra validés). Complètes : règles et tests, bots et barres préparées, effets, modèles, sons, icônes peintes, textes. Chiffres, choix faits en codant et mesures : `gdd-3v3.md`, « Compétences en plus pour Jabal, Tolla, Zahra et Knave » ; dessin : `direction-artistique-sorts.md`, dernière section. Filmées une par une. **Premiers retours du concepteur sur Jabal appliqués le 2027-01-01, à revoir par lui** : rails du wagonnet, geste de la pioche, bon moment du wagonnet, « Brise-charge » qui rend aussitôt la compétence (Faille, Mur, Filet, Nova), signes « aveuglé » et « vision réduite ». Repères :
->    - le Tireur est déjà en ligne : à la fusion, celles de Zahra et de Knave arrivent chez les joueurs ; celles de Jabal et Tolla restent masquées avec leur classe ;
+>    - le Tireur est déjà en ligne : à la fusion, celles de Zahra et de Knave arrivent chez les joueurs ; Jabal et Tolla sortent en même temps ;
 >    - **assets publiés le 2027-01-01** (production, 897 fichiers, et bucket de développement), manifeste commité dans la PR 130. Les GLB du piège, de la baliste et du wagonnet manquaient à `productionModels()` : ajoutés, un test surveille désormais tout modèle de `summons/` nommé dans le jeu ;
 >    - sons générés par ElevenLabs et mesurés, jamais écoutés ; visée à la souris vérifiée dans Chrome sans fenêtre, au pouce jamais essayée ;
 >    - sources : icônes `~/devProject/tripo-out/interface-3v3/icones-2026-12-30/planche-*-2.png` et `planche-tireur-3.png`, films `~/devProject/tripo-out/controles/comp2/` ;

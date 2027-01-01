@@ -116,11 +116,12 @@ export function createSomersault(scene: Scene, root: TransformNode, bones: Reado
     if (clock < 0 || root.isDisposed()) return;
     restore();
     const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
-    if (landed < 0) {
+    // (Given up: she stays where she was in it, and only straightens up.)
+    if (stopped >= 0) stopped += dt;
+    else if (landed < 0) {
       clock += dt * (hurried ? HURRIES : 1);
       if (clock >= flight) landed = 0;
     } else landed += dt;
-    if (stopped >= 0) stopped += dt;
     if (landed >= LANDS.time || stopped >= GIVES_UP) {
       clock = -1;
       return;

@@ -100,3 +100,5 @@ pretre ← delapouite/sun-priest
 barde ← lorc/lyre
 lame ← darkzaitzev/hooded-assassin
 tireur ← lorc/archery-target
+batisseur ← lorc/mining
+necromancien ← delapouite/skull-staff

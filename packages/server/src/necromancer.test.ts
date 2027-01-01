@@ -151,10 +151,10 @@ describe("the Necromancer", () => {
     assert.ok(!knight.has("snare"));
   });
 
-  it("belongs to Dusk alone, and nobody can pick her yet", () => {
+  it("belongs to Dusk alone", () => {
     const def = skirmishClass("necromancien", 1);
     assert.deepEqual([def.maxHp, def.abilities], [950, ["net", "golem", "blight", "dread"]]);
-    assert.ok(!isSkirmishClass("necromancien", 0) && !isSkirmishClass("necromancien", 1));
+    assert.ok(!isSkirmishClass("necromancien", 0) && isSkirmishClass("necromancien", 1));
   });
 
   it("rots the target for 320 over 8 s, starting over when cast again, not adding up", () => {

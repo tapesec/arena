@@ -66,7 +66,7 @@ intouchable). Leur code entier : `git show cf8fbec` et `git show 13141ed`.
 
 - **Mettre la classe dans `SKIRMISH_CLASSES` avant de mesurer ou de filmer** : sinon la salle la remplace par un Gardien, sans rien dire.
 - **Classe codée avant ses visuels** : la laisser dans `UNRELEASED_CLASSES` (`skirmish.ts`) : ni le salon ni les bots ne la proposent, ses tests tournent quand même. En développement
-  (`npm run dev`, `film-ability.mts` : `UNRELEASED=1`), elle se choisit et se filme ; l'en retirer pour la sortir.
+  (`npm run dev`, `film-ability.mts` : `UNRELEASED=1`), elle se choisit et se filme ; l'en retirer pour la sortir (liste `HELD_BACK`), lui donner son icône (`icons/classes/`), puis **republier les assets** : ses images ne partent qu'une fois la classe sortie.
 - Un sort qui vole prend `bolt` dans sa fiche : son effet vient à l'arrivée, l'affichage suit seul. Le **bon moment** se déclare avec `timely` (contre une
   incantation ou une Charge) ; le bot le saisit avec `this.seizes(...)`.
 - `release` (moment où le coup part) doit suivre le geste réglé à 0,05 s près (`visualTuning.test.ts`).
