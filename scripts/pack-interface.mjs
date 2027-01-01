@@ -33,6 +33,11 @@ const ON_SHEETS = {
   "planche-tireur-crepuscule": ["buckshot", "contract", "grapple", "smokeBomb"],
   "planche-batisseur": ["pillar", null, "thrownPickaxe", "dynamite"],
   "planche-necromancien": ["net", "golem", "blight", "dread"],
+  "planche-batisseur-2": ["ballista", "heavyBlow", "minecart", "cigarPuff"],
+  "planche-necromancien-2": ["tremor", "baleBolt", "consumption", "raiseDead"],
+  "planche-tireur-aube-2": ["baleLink", "vanish", "stunBead", "veilLeap"],
+  "planche-tireur-3": ["ricochet", "sandTornado", "poisonBolt", "handsUp"],
+  "planche-tireur-crepuscule-2": ["gunButt", "wolfTrap", "thievingRaven", "specterTouch"],
   "planche-riposte": [null, "riposte", null, null],
   "planche-retouches": [null, "charge", "mirrorImage", null],
 };

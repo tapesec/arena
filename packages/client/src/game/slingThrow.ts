@@ -48,6 +48,31 @@ export function whirlWay(time: number, out: Vector3): Vector3 {
   const turn = ((time - VOLLEY.release) / VOLLEY.every) * Math.PI * 2;
   return out.set(Math.sin(turn), 0.14, Math.cos(turn)).normalize();
 }
+// Her arm up, the sling flat above her head, this far round (radians, from the target).
+function overHead(at: number, turn: number): SweepKey {
+  // Her hand draws a small circle, a quarter turn ahead of the sling.
+  const [x, z] = [Math.cos(turn) * 0.24, -Math.sin(turn) * 0.24];
+  return { at, upper: [0.52, 0.74, 0.12], fore: [-0.1 + x, 0.95, 0.1 + z], sling: [Math.sin(turn), 0.14, Math.cos(turn)], turn: 12 + 5 * Math.cos(turn), lean: -2 };
+}
+// While she casts (the designer, 2027-01-01): it turns slowly above her, a turn in `every` seconds, for as long as it takes (at
+// most `lasts`). Behind her at each whole turn: she throws from there (slingSnap).
+export const SLOW_WHIRL = { every: 0.75, raised: 0.25, lasts: 6 };
+export function slowWhirl({ every, raised, lasts } = SLOW_WHIRL): Sweep {
+  const keys: SweepKey[] = [SLING_THROW[0]];
+  const step = every / TURN_KEYS;
+  for (let i = Math.ceil(raised / step); i * step <= lasts; i++) keys.push(overHead(i * step, (i / TURN_KEYS) * Math.PI * 2 + Math.PI));
+  return keys;
+}
+// The bead she prepares meanwhile (the designer, 2027-01-01): small and dull at first, it grows and lights up; the ribbon behind
+// it nearly closes its circle. It flashes `tell` seconds before it leaves, early enough to be seen and answered, and stays hot.
+export const CHARGE = { tell: 0.6, size: [0.6, 1.9], turn: [0.25, 0.92] } as const;
+// age: how far the cast is, duration: its whole length (s). size: of the bead; ribbon: what it shows of its way (s); since: the
+// flash (s, below 0 before it).
+export function chargeAt(age: number, duration: number): { share: number; size: number; ribbon: number; since: number } {
+  const share = Math.max(0, Math.min(1, age / Math.max(0.1, duration)));
+  const mix = ([from, to]: readonly [number, number]) => from + (to - from) * share;
+  return { share, size: mix(CHARGE.size), ribbon: mix(CHARGE.turn) * SLOW_WHIRL.every, since: age - (duration - CHARGE.tell) };
+}
 // Its gesture (the designer, 2026-12-30): her arm goes up and her wrist whirls the sling flat above her head, very fast; a bead
 // leaves at each turn, as the sling points at the target.
 export function slingWhirl(): Sweep {
@@ -56,10 +81,7 @@ export function slingWhirl(): Sweep {
   const last = VOLLEY_ENDS;
   const step = every / TURN_KEYS;
   for (let i = -Math.floor((after - RAISED) / step + 1e-6); after + i * step <= last + 1e-6; i++) {
-    const turn = (i / TURN_KEYS) * Math.PI * 2;
-    // Her hand draws a small circle, a quarter turn ahead of the sling.
-    const [x, z] = [Math.cos(turn) * 0.24, -Math.sin(turn) * 0.24];
-    keys.push({ at: after + i * step, upper: [0.52, 0.74, 0.12], fore: [-0.1 + x, 0.95, 0.1 + z], sling: whirlWay(after + i * step, new Vector3()).asArray() as [number, number, number], turn: 12 + 5 * Math.cos(turn), lean: -2 });
+    keys.push(overHead(after + i * step, (i / TURN_KEYS) * Math.PI * 2));
   }
   return [
     ...keys,
@@ -102,6 +124,29 @@ export const braced = (after: number): Sweep => [
   { at: after + 0.05, upper: [0.72, -0.58, -0.42], fore: [-0.12, 0.12, 0.98], sling: [-0.02, 0.24, 0.97], turn: 37, lean: -5 },
   { at: after + 0.2, upper: [0.68, -0.67, -0.32], fore: [-0.16, -0.02, 0.98], sling: [-0.03, 0.06, 1], turn: 31, lean: 1 },
   { at: after + 0.5, upper: [0.68, -0.7, -0.26], fore: [-0.16, -0.08, 0.98], sling: [-0.03, 0, 1], turn: 28, lean: 1 },
+];
+
+// Held at gunpoint: the blunderbuss comes up and stays on its prey, a moment longer than a shot.
+export const heldUp = (after: number): Sweep => [
+  { at: 0, upper: [0.68, -0.68, -0.28], fore: [-0.16, -0.06, 0.98], sling: [-0.03, -0.1, 1], turn: 26, lean: 2 },
+  { at: after, upper: [0.72, -0.4, 0.1], fore: [-0.2, 0.14, 0.97], sling: [-0.03, 0.04, 1], turn: 34, lean: 7 },
+  { at: after + 1.5, upper: [0.72, -0.42, 0.08], fore: [-0.2, 0.13, 0.97], sling: [-0.03, 0.03, 1], turn: 34, lean: 6 },
+  { at: after + 1.9, upper: [0.68, -0.7, -0.26], fore: [-0.16, -0.08, 0.98], sling: [-0.03, 0, 1], turn: 28, lean: 1 },
+];
+// The stock of the blunderbuss, swung up from his hip: the barrel goes back over his shoulder, the brass goes first.
+export const buttBlow = (after: number): Sweep => [
+  { at: 0, upper: [0.6, -0.7, -0.4], fore: [0, 0.1, 0.99], sling: [0, 0.5, 0.86], turn: 40, lean: -4 },
+  { at: after, upper: [0.25, -0.15, 0.95], fore: [-0.25, 0.35, 0.9], sling: [0.2, 0.9, -0.38], turn: -18, lean: 15 },
+  { at: after + 0.08, upper: [0.15, -0.05, 0.98], fore: [-0.35, 0.3, 0.88], sling: [0.35, 0.8, -0.48], turn: -28, lean: 18 },
+  { at: after + 0.28, upper: [0.5, -0.55, 0.4], fore: [-0.2, 0.1, 0.97], sling: [0.05, 0.4, 0.9], turn: 8, lean: 6 },
+  { at: after + 0.5, upper: [0.68, -0.7, -0.26], fore: [-0.16, -0.08, 0.98], sling: [-0.03, 0, 1], turn: 28, lean: 1 },
+];
+// Her sling has turned all through the cast: one last snap, and the bead is gone.
+export const slingSnap = (after: number): Sweep => [
+  { at: 0, upper: [0.55, 0.6, -0.5], fore: [0.1, 0.8, -0.6], sling: [0.1, 0.5, -0.86], turn: 26, lean: -6 },
+  { at: after, upper: [0.3, 0.3, 0.9], fore: [0, 0.35, 0.94], sling: [0, 0.3, 0.95], turn: -10, lean: 8 },
+  { at: after + 0.12, upper: [-0.1, -0.3, 0.95], fore: [-0.45, -0.4, 0.8], sling: [-0.3, -0.45, 0.84], turn: -34, lean: 12 },
+  { at: after + 0.34, upper: [0, -0.85, 0.5], fore: [-0.4, -0.55, 0.73], sling: [0.12, -0.74, 0.66], turn: -16, lean: 4 },
 ];
 
 const PARTS = ["upper", "fore", "sling"] as const;

@@ -108,6 +108,34 @@ export const DynamiteState = schema(
 );
 export type DynamiteState = SchemaType<typeof DynamiteState>;
 
+// A trap of a Nightrunner: its place, his team, who he is, and how long it takes to be ready (s): his enemies lose sight of it then.
+export const TrapState = schema(
+  {
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    team: t.uint8().default(0),
+    owner: t.string().default(""),
+    arms: t.float32().default(0),
+    // When it was laid (time of the match): whoever arrives later does not see it being laid.
+    laidAt: t.float32().default(0),
+  },
+  "TrapState",
+);
+export type TrapState = SchemaType<typeof TrapState>;
+
+// A tornado of a Mirage: where it is now, its radius (m), its life (s), her team.
+export const TornadoState = schema(
+  {
+    x: t.float32().default(0),
+    z: t.float32().default(0),
+    radius: t.float32().default(0),
+    duration: t.float32().default(0),
+    team: t.uint8().default(0),
+  },
+  "TornadoState",
+);
+export type TornadoState = SchemaType<typeof TornadoState>;
+
 // L'état synchronisé automatiquement vers tous les clients.
 // Colyseus n'envoie que les champs modifiés à chaque patch.
 export const PlayerState = schema(
@@ -122,6 +150,8 @@ export const PlayerState = schema(
     bar: t.string().default(""),
     // A summoned unit (classId a SummonId, the Arcanist's fire elementals): who summoned it.
     owner: t.string().default(""),
+    // A specter: the character it was, its class and its camp ("gardien-1").
+    guise: t.string().default(""),
     team: t.uint8().default(0),
     x: t.float32().default(0),
     z: t.float32().default(0),
@@ -247,6 +277,9 @@ export const ArenaState = schema(
     smokes: t.map(SmokeState),
     // Sticks of dynamite, by number (the Builder).
     dynamites: t.map(DynamiteState),
+    // Traps, by number (the Nightrunner), and tornadoes (the Mirage).
+    traps: t.map(TrapState),
+    tornadoes: t.map(TornadoState),
   },
   "ArenaState",
 );

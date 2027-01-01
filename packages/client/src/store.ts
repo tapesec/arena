@@ -43,6 +43,8 @@ interface UnitFrame {
   isBot: boolean;
   hp: number;
   maxHp: number;
+  // Greatest life taken off for a while (Consumption).
+  lostHp: number;
   cast: CastFrame | null;
   effects: EffectFrame[];
 }
@@ -65,6 +67,12 @@ export interface SelfFrame extends UnitFrame {
   charging: boolean;
   // One of her mirrors stands (the Mirage).
   mirror: boolean;
+  // How many of his traps are laid (the Nightrunner).
+  traps: number;
+  // One of his team's pillars stands at hand (the Builder's Heavy Blow brings it down).
+  pillar: boolean;
+  // How far the dead one Raise the Dead would take is (m), -1 when nobody is dead.
+  dead: number;
 }
 
 export interface TargetFrame extends UnitFrame {
@@ -166,6 +174,8 @@ export interface GroupMemberFrame {
   classId: ClassId | "";
   hp: number;
   maxHp: number;
+  // Greatest life taken off for a while (Consumption).
+  lostHp: number;
   // Nom du sort en cours d'incantation, ou null.
   casting: string | null;
   effects: EffectFrame[];

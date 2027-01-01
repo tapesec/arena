@@ -94,7 +94,7 @@ describe("the Necromancer", () => {
     return golem();
   };
 
-  it("stops with her net a Charge under way, and slows the charger", () => {
+  it("stops with her net a Charge under way, and has it back at once", () => {
     const knight = world.spawn("k", "gardien", 0, 0, 14, Math.PI);
     place(foe, 12, 0);
     world.use(knight, "charge", necromancer);
@@ -103,7 +103,8 @@ describe("the Necromancer", () => {
     world.run(1);
     assert.ok(!knight.charge && !necromancer.has("stun"));
     assert.deepEqual(timed(), [["n", "k", "net", "charge"]]);
-    assert.ok(knight.has("snare"));
+    assert.ok(!knight.has("snare"));
+    assert.ok(world.combat.now >= necromancer.cooldowns.get("net")!);
   });
 
   it("the bots know where to raise it against a Charge on her or on an ally, and when it is too late", () => {

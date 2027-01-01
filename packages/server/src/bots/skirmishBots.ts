@@ -5,9 +5,9 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
-import { ARENA, GLINTS_MAX, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, dynamiteOf, facingTowards, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, healGlintsOf, iceWallLine, pillarOf, riftLine, riftOf, idolOf, iceWallOf, netOf, placeMirrorOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, tunnelOf, wallBlocks, type GroundAim, type Position } from "@arena/shared";
-import { CHARGE_STOP_DISTANCE, type CombatSystem, type IceWall } from "../CombatSystem";
-import { isGolem, isImage, isMirror, type PlayerRuntime } from "../PlayerRuntime";
+import { ARENA, GLINTS_MAX, ballistaOf, minecartOf, tornadoOf, trapOf, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, dynamiteOf, facingTowards, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, healGlintsOf, iceWallLine, pillarOf, riftLine, riftOf, idolOf, iceWallOf, netOf, placeMirrorOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, tunnelOf, wallBlocks, wallHolds, type GroundAim, type Position } from "@arena/shared";
+import { CHARGE_STOP_DISTANCE, middleOf, type CombatSystem, type IceWall } from "../CombatSystem";
+import { isBallista, isGolem, isImage, isMirror, type PlayerRuntime } from "../PlayerRuntime";
 import { idolSpot } from "../combat/Summons";
 import { BotBrain, HUMAN_ERRORS, WRONG_TARGET_MAX, isMelee } from "./BotBrain";
 import { bleedOf, contractOf } from "../combat/targeting";
@@ -144,6 +144,10 @@ const RIFT = riftOf(getAbility("rift"))!;
 const RIFT_WAY = 14;
 const RIFT_ROUND = 2.5;
 const RIFT_ANGLES = 24;
+// Against a minecart: how far ahead it looks (m), and how far it may walk itself before the crash (m).
+const RIFT_CART_WAY = 6;
+const RIFT_WALK = 2.5;
+const RIFT_DELAY = getAbility("rift")?.release ?? 0;
 const IDOL_REACH = (idolOf(getAbility("idol"))?.radius ?? 6) - 0.5;
 const WALL_PATH = { min: 1.2, max: 16 };
 // Coming for the Arcanist itself: from closer only (further, its spells do more).
@@ -184,6 +188,8 @@ const IMAGE_WORTH = MELEE_RANGE + 1;
 const MIRROR_WORTH = 5;
 // A golem takes many blows: only worth them once it has this little life left (points).
 const GOLEM_WORTH = 160;
+// What the shot of Hands Up costs.
+const HELD_UP = getAbility("handsUp")?.effects.find((e) => e.type === "holdUp")?.amount ?? 200;
 const TOAD_REACH = (getAbility("toad")?.range ?? 25) - 1;
 
 // Seconds before the spell this enemy casts falls on its target (its flight included).
@@ -234,6 +240,26 @@ export function wallAgainstCharge(from: Position, charger: PlayerRuntime, target
   return cuts(barrier.speed * left) ? at : undefined;
 }
 
+// The same against a minecart, which runs straight on: as near ahead of it as it still comes in time.
+export function wallAgainstCart(from: Position, rider: PlayerRuntime, barrier: Barrier): Position | undefined {
+  const way = rider.forced?.direction;
+  if (!way || !rider.cart) return undefined;
+  const ahead = (metres: number) => ({ x: rider.state.x + way.x * metres, z: rider.state.z + way.z * metres });
+  const { speed } = rider.cart.effect;
+  const least = speed * (barrier.delay + 0.1) + 1;
+  for (const run of [least, least + 2, least + 4]) {
+    const at = ahead(run);
+    const reach = distance(from, at);
+    if (reach < barrier.reach.min || reach > barrier.reach.max) continue;
+    const angle = facingTowards(from, at);
+    // (A line too near to its way, it would slide along it; and a net has walked by then.)
+    if (Math.abs(way.x * Math.sin(angle) + way.z * Math.cos(angle)) < 0.5) continue;
+    const walked = barrier.speed * Math.max(0, run / speed - barrier.delay);
+    if (wallBlocks(ahead(0), ahead(run + 4), iceWallLine({ x: at.x + Math.sin(angle) * walked, z: at.z + Math.cos(angle) * walked }, angle, barrier), PLAYER_RADIUS)) return at;
+  }
+  return undefined;
+}
+
 // An Ice Wall raised by an Arcanist at `from` across the way from a melee enemy to the ally it runs at (the Arcanist
 // itself, maybe): the point to raise it at and how well it cuts the way (the sine of its angle with the path times the
 // way around it, meters), at the best of a few points between them; undefined when no wall within reach cuts it well.
@@ -275,7 +301,8 @@ export function createSkirmishBrain(player: PlayerRuntime, combat: CombatSystem,
   const dawn = skirmishCatalogue("lame", 0);
   if (player.classDef.id === "lame" && player.classDef.abilities.some((id) => dawn.includes(id))) return new SkirmishDawnLame(player, combat, pathfinder);
   if (player.classDef.id === "lame") return new SkirmishLame(player, combat, pathfinder);
-  if (player.classDef.id === "tireur") return player.classDef.abilities.includes("glassBead") ? new SkirmishMirage(player, combat, pathfinder) : new SkirmishNightrunner(player, combat, pathfinder);
+  const mirage = skirmishCatalogue("tireur", 0);
+  if (player.classDef.id === "tireur") return player.classDef.abilities.some((id) => mirage.includes(id)) ? new SkirmishMirage(player, combat, pathfinder) : new SkirmishNightrunner(player, combat, pathfinder);
   if (player.classDef.id === "batisseur") return new SkirmishBatisseur(player, combat, pathfinder);
   if (player.classDef.id === "necromancien") return new SkirmishNecromancien(player, combat, pathfinder);
   return new SkirmishGardien(player, combat, pathfinder);
@@ -348,6 +375,35 @@ export abstract class SkirmishBot extends BotBrain {
     return drawn && this.combat.now - net.raisedAt >= ROUND_NET.delay * (1 + this.level.misjudge);
   }
 
+  // Out of sight, a shot would show it; at gunpoint, one it would die of is not worth any blow.
+  protected override holdsFire(): boolean {
+    return this.self.has("vanished") || this.atGunpoint;
+  }
+
+  private get atGunpoint(): boolean {
+    return this.self.has("heldUp") && this.self.state.hp <= HELD_UP && this.level.misjudge < 0.5;
+  }
+
+  protected override tryUse(abilityId: string, target?: PlayerRuntime, aim: GroundAim | null = null): boolean {
+    return !this.atGunpoint && super.tryUse(abilityId, target, aim);
+  }
+
+  // (What holds for every class comes on top of its own notes.)
+  protected override choose(choices: Parameters<BotBrain["choose"]>[0], urgentOnly = false) {
+    super.choose([...choices, this.outOfSand()], urgentOnly);
+  }
+
+  // A tornado on a fighter from afar: it steps out of it. (At close quarters, the blows are worth more.)
+  private outOfSand() {
+    if (isMelee(this.self) || this.self.immobilized || this.isCasting) return undefined;
+    const { x, z } = this.self.state;
+    const sand = this.combat.whirling.find((t) => t.team !== this.self.state.team && distance(t, { x, z }) <= t.effect.radius + 0.5);
+    if (!sand) return undefined;
+    const away = facingTowards(sand, { x, z });
+    const at = { x: x + Math.sin(away) * 4, z: z + Math.cos(away) * 4 };
+    return { name: "sort de la tornade", score: 57, urgent: true, act: () => (this.moveTo(at, 0.3), true) };
+  }
+
   protected override safeAt({ x, z }: Position): boolean {
     return this.shrinkRadius <= 0 || Math.hypot(x, z) <= this.shrinkRadius - 1;
   }
@@ -360,13 +416,47 @@ export abstract class SkirmishBot extends BotBrain {
     });
   }
 
+  // Something raised already will still bar its way there (a Charge, or a minecart) as it comes: it may be gone by then, and
+  // a net walks.
+  protected barred(enemy: PlayerRuntime, to: Position): boolean {
+    const walls = this.combat.raised.filter((w) => wallHolds(w, enemy.state.team));
+    if (!walls.length) return false;
+    const gap = distance(enemy.state, to);
+    const after = (t: number) => {
+      if (!enemy.cart) return chargeAhead(enemy, to, t);
+      const share = gap > 1e-6 ? Math.min(1, (enemy.cart.effect.speed * t) / gap) : 1;
+      return { at: { x: enemy.state.x + (to.x - enemy.state.x) * share, z: enemy.state.z + (to.z - enemy.state.z) * share }, arrived: share >= 1 };
+    };
+    let from: Position = enemy.state;
+    for (let t = 0.05; t < 2; t += 0.05) {
+      const { at, arrived } = after(t);
+      for (const { line, until, walk } of walls) {
+        if (until <= this.combat.now + t) continue;
+        const [dx, dz] = walk ? [Math.sin(walk.angle) * walk.speed * t, Math.cos(walk.angle) * walk.speed * t] : [0, 0];
+        if (wallBlocks(from, at, { ...line, x1: line.x1 + dx, z1: line.z1 + dz, x2: line.x2 + dx, z2: line.z2 + dz }, PLAYER_RADIUS)) return true;
+      }
+      if (arrived) return false;
+      from = at;
+    }
+    return false;
+  }
+
   // Where to raise this ability across a Charge it seizes, if it is ready.
   protected acrossCharge(abilityId: string, enemies: PlayerRuntime[], barrier: Barrier): { at: Position; from: Position } | undefined {
     if (!this.has(abilityId) || !this.isReady(abilityId)) return undefined;
     for (const { enemy, goal, moment } of this.charging(enemies)) {
-      const at = this.seizes(abilityId, enemy, moment) ? wallAgainstCharge(this.self.state, enemy, goal.state, barrier) : undefined;
+      const at = !this.barred(enemy, goal.state) && this.seizes(abilityId, enemy, moment) ? wallAgainstCharge(this.self.state, enemy, goal.state, barrier) : undefined;
       // (A net needs room to walk.)
       if (at && this.combat.netFits(this.self, getAbility(abilityId)!, this.aimAt(at))) return { at, from: enemy.state };
+    }
+    // A minecart: whoever is about to stand under its crash is no better off.
+    for (const enemy of enemies) {
+      if (!enemy.cart || !enemy.forced || !this.seizes(abilityId, enemy, enemy.cart.startedAt)) continue;
+      const at = wallAgainstCart(this.self.state, enemy, barrier);
+      if (!at || [this.self, ...this.otherAllies()].some((a) => distance(a.state, at) <= CART.impact.radius + 1)) continue;
+      // (The decor or something raised already stops it before.)
+      if (!this.combat.sees(enemy.state, at) || this.barred(enemy, at)) continue;
+      if (this.combat.netFits(this.self, getAbility(abilityId)!, this.aimAt(at))) return { at, from: enemy.state };
     }
     return undefined;
   }
@@ -416,10 +506,14 @@ export abstract class SkirmishBot extends BotBrain {
     return this.enemies().filter((e) => !e.owner);
   }
 
+  // Where each enemy was last seen.
+  private readonly seenAt = new Map<string, { x: number; z: number }>();
+
   // The enemy to strike: the team's target, or for a bot that does not follow it (clumsy), the nearest; a bot that
   // strays this round keeps an enemy drawn at random while it is in sight (another is drawn when it is gone).
   protected target(): PlayerRuntime | undefined {
     const foes = this.foes();
+    for (const { id, state } of foes) this.seenAt.set(id, { x: state.x, z: state.z });
     if (this.strays && foes.length > 0) {
       let stray = foes.find((f) => f.id === this.strayId);
       if (!stray) {
@@ -433,7 +527,7 @@ export abstract class SkirmishBot extends BotBrain {
     const clear = isMelee(this.self) ? foes : foes.filter((e) => !this.combat.hidden(this.self, e));
     const open = clear.length > 0 ? clear : foes;
     if (focus && this.followsFocus && open.includes(focus)) return focus;
-    return this.nearest(open) ?? (focus?.has("toad") ? undefined : focus);
+    return this.nearest(open) ?? (focus?.has("toad") || focus?.has("vanished") ? undefined : focus);
   }
 
   // The ally in danger (not oneself), and how pressing it is (0 to 1).
@@ -480,7 +574,7 @@ export abstract class SkirmishBot extends BotBrain {
       if (isImage(e)) return this.distanceTo(e) <= IMAGE_WORTH;
       // (A mirror breaks at one blow, but takes one: only worth it for who is right there.)
       if (isMirror(e)) return this.distanceTo(e) <= MIRROR_WORTH;
-      if (isGolem(e) && e.state.hp > GOLEM_WORTH) return false;
+      if ((isGolem(e) || isBallista(e) || e.state.classId === "specter") && e.state.hp > GOLEM_WORTH) return false;
       const chased = this.player_(e.targetId);
       return this.distanceTo(e) <= ELEMENTAL_WALK || (!!chased && chased.state.team === this.self.state.team);
     });
@@ -544,7 +638,9 @@ export abstract class SkirmishBot extends BotBrain {
   // No enemy to strike in sight: towards the team's target, else the nearest enemy, else the centre.
   protected advance() {
     const enemy = this.player_(this.reading?.focus) ?? this.nearest([...this.world.players.values()].filter((p) => p.alive && p.state.team !== this.self.state.team));
-    this.moveTo(enemy ? enemy.state : { x: 0, z: 0 }, enemy ? MELEE_RANGE - 1 : 2);
+    // (Vanished: to where she was last seen.)
+    const at = enemy?.has("vanished") ? this.seenAt.get(enemy.id) : enemy?.state;
+    this.moveTo(at ?? { x: 0, z: 0 }, at ? MELEE_RANGE - 1 : 2);
   }
 }
 
@@ -584,6 +680,7 @@ class SkirmishGardien extends SkirmishBot {
     // Rift: between the enemies who run at an ally with a weapon and that ally. Idol: on several enemies at once, or on
     // whoever is killing an ally.
     const rift = this.has("rift") && this.isReady("rift") && !this.self.has("disarmed") ? this.riftAcross() : undefined;
+    const parry = this.riftAgainstRun(this.foes());
     const held = this.has("idol") && this.isReady("idol") ? this.idolCatch() : [];
     this.choose(
       [
@@ -591,6 +688,7 @@ class SkirmishGardien extends SkirmishBot {
         // (Above the plain attack at its highest when it holds two or parts an ally in danger from its attacker.)
         held.length > 1 && { name: "plante son idole", score: 88 + held.length, urgent: true, act: () => this.tryUse("idol") },
         held.length === 1 && attacker === held[0] && { name: "détourne qui tue un allié", score: 52 + 40 * care, act: () => this.tryUse("idol") },
+        parry !== undefined && { name: "arrête une Charge d'une Faille", score: 91, urgent: true, act: () => this.tryUse("rift", undefined, { angle: parry, at: null }) },
         rift && { name: "fend le sol", score: 74 + 14 * rift.cut + 10 * care, act: () => this.tryUse("rift", undefined, { angle: rift.angle, at: null }) },
         weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
         // (Above the plain attack at its highest, 85: both come with the same steps.)
@@ -647,6 +745,49 @@ class SkirmishGardien extends SkirmishBot {
       if (cut > (best?.cut ?? 0)) best = { angle, cut };
     }
     return best;
+  }
+
+  // The way to open the Rift across a Charge at an ally, or a minecart, that it seizes: it comes in time, as far as can be
+  // from its ends. (Charged itself, it cannot: the Rift runs from its feet.)
+  private riftAgainstRun(enemies: PlayerRuntime[]): number | undefined {
+    if (!this.has("rift") || !this.isReady("rift") || this.self.has("disarmed")) return undefined;
+    const runs = this.charging(enemies).flatMap(({ enemy, goal, moment }) => {
+      if (goal === this.self || this.barred(enemy, goal.state)) return [];
+      const { at, arrived } = chargeAhead(enemy, goal.state, RIFT_DELAY + 0.05);
+      const gap = distance(at, goal.state) - CHARGE_STOP_DISTANCE;
+      return !arrived && gap > 1 && this.seizes("rift", enemy, moment) ? [{ from: at, way: facingTowards(at, goal.state), gap, room: 0 }] : [];
+    });
+    for (const enemy of enemies) {
+      const way = enemy.forced?.direction;
+      if (!enemy.cart || !way) continue;
+      const ahead = (metres: number) => ({ x: enemy.state.x + way.x * metres, z: enemy.state.z + way.z * metres });
+      const run = enemy.cart.effect.speed * (RIFT_DELAY + 0.1) + 1;
+      if (!this.combat.sees(enemy.state, ahead(run)) || this.barred(enemy, ahead(run + RIFT_CART_WAY)) || !this.seizes("rift", enemy, enemy.cart.startedAt)) continue;
+      runs.push({ from: ahead(run), way: Math.atan2(way.x, way.z), gap: RIFT_CART_WAY, room: CART.impact.radius + 1 });
+    }
+    let best: { angle: number; clear: number } | undefined;
+    for (const { from, way, gap, room } of runs) {
+      for (let i = 0; i < RIFT_ANGLES; i++) {
+        const angle = (i / RIFT_ANGLES) * Math.PI * 2;
+        if (Math.abs(Math.sin(angle - way)) < 0.5) continue;
+        const line = riftLine(this.self.state, angle, RIFT, (at) => this.combat.sees(this.self.state, at));
+        // Where it is stopped.
+        let at: Position | undefined;
+        for (let d = 0.5; d <= gap && !at; d += 0.5) {
+          const spot = { x: from.x + Math.sin(way) * d, z: from.z + Math.cos(way) * d };
+          if (wallBlocks(from, spot, line, PLAYER_RADIUS)) at = spot;
+        }
+        if (!at || !this.combat.sees(from, at)) continue;
+        const clear = Math.min(distance(at, { x: line.x1, z: line.z1 }), distance(at, { x: line.x2, z: line.z2 }));
+        if (clear <= (best?.clear ?? 1)) continue;
+        // (No ally under the crash of a minecart; nor itself, which goes on walking meanwhile.)
+        const stopped = at;
+        if (room && (distance(this.self.state, stopped) <= room + RIFT_WALK || this.otherAllies().some((a) => distance(a.state, stopped) <= room))) continue;
+        best = { angle, clear };
+      }
+      if (best) return best.angle;
+    }
+    return undefined;
   }
 
   // The enemies its idol would catch now.
@@ -1385,11 +1526,19 @@ const MIRAGE_DANGER = 5.5;
 // A mirror is a way out when the melee is at least this far from it (m).
 const MIRROR_CLEAR = 7;
 const PLACE_ANGLES = 12;
+// Out of sight, she gets this far from everyone (m) before anything else.
+const VANISHED_ROOM = 14;
+const LEAP_BACK = getAbility("veilLeap")?.effects.find((e) => e.type === "backLeap")?.distance ?? 8;
+const BOUNCE = getAbility("ricochet")?.effects.find((e) => e.type === "ricochet")?.reach ?? 8;
+const STUN_BEAD = getAbility("stunBead")!;
+const SAND = tornadoOf(getAbility("sandTornado"))!;
 const PLACE_AIM_ERROR = Math.PI / 5;
 
 class SkirmishMirage extends SkirmishBot {
   protected decide(urgentOnly: boolean) {
     const self = this.self;
+    // A spell under way goes to its end (moving would cut it).
+    if (this.isCasting) return;
     const enemies = this.foes();
     const melee = enemies.filter(isMelee);
     const mirrors = this.combat.mirrorsOf(self);
@@ -1414,18 +1563,35 @@ class SkirmishMirage extends SkirmishBot {
     const struck = bursts.reduce((sum, { count }) => sum + count, 0);
     const kills = bursts.some(({ e, count }) => count > 0 && e.state.hp <= NOON.amount * count);
     // (Never before a kill, an escape or the way back inside: it would start the global cooldown.)
+    // Out of sight: clear of everyone first, the shot that shows her afterwards.
+    const hunted = self.has("vanished") ? enemies.filter((e) => this.distanceTo(e) < VANISHED_ROOM) : [];
+    const closing = this.nearest(threats);
+    const springs = closing && this.has("veilLeap") && this.isReady("veilLeap") && !self.immobilized && this.clearBehind(closing, melee) ? closing : undefined;
+    // The heavy bead: on who is casting, on who runs at her, else on the team's target.
+    const stunnable = (e: PlayerRuntime) => !e.incapacitated && !e.has("immuneStun") && this.distanceTo(e) <= STUN_BEAD.range - 1 && this.sees(e);
+    const canStun = this.has("stunBead") && this.isReady("stunBead") && threats.length === 0;
+    const comer = canStun ? this.nearest(melee.filter((e) => stunnable(e) && e.targetId === self.id && this.distanceTo(e) > 8)) : undefined;
+    const near = this.has("ricochet") && target ? Math.min(2, enemies.filter((e) => e !== target && distance(e.state, target.state) <= BOUNCE).length) : 0;
+    const sand = this.has("sandTornado") && this.isReady("sandTornado") && threats.length === 0 ? this.sandWay(enemies) : undefined;
     const spot = !kills && !escapes && !this.outsideZone() && this.has("standingMirror") && this.isReady("standingMirror") && mirrors.length < PLACE.count && this.mirrorSpot(target, melee, canNoon);
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
         kills && { name: "achève d'un Plein midi", score: 93, urgent: true, act: () => this.tryUse("highNoon") },
+        hunted.length > 0 && { name: "s'éloigne sans être vue", score: 94, urgent: true, act: () => this.flee(hunted) },
+        threats.length > 0 && this.has("vanish") && this.isReady("vanish") && { name: "disparaît", score: 58 + 32 * (1 - life), urgent: true, act: () => this.tryUse("vanish") },
+        springs && { name: "bondit en arrière", score: 86, urgent: true, act: () => this.springBack(springs) },
+        comer && { name: "assomme qui vient sur elle", score: 74, act: () => this.cast("stunBead", comer) },
+        canStun && target && stunnable(target) && { name: "assomme la cible commune", score: 50 + 30 * offense, act: () => this.cast("stunBead", target) },
+        sand && { name: "lance une tornade", score: 58 + 12 * (sand.count - 1) + 14 * offense, act: () => this.tryUse("sandTornado", undefined, { angle: sand.angle, at: null }) },
+        target && this.has("ricochet") && this.isReady("ricochet") && { name: "ricochet sur la cible commune", score: 47 + 40 * offense + 6 * near, act: () => this.cast("ricochet", target) },
         escapes && { name: "s'échappe par un miroir", score: 88, urgent: true, act: () => this.tryUse("passage", undefined, this.aimAt(refuge.mirror.state)) },
         // (With a mirror for the way out still to come, it can wait for a second enemy.)
         struck > 0 && { name: "fait éclater ses miroirs", score: 62 + 14 * (struck - 1) + 10 * offense, act: () => this.tryUse("highNoon") },
         threats.length > 0 && { name: "fuit la mêlée", score: 58 + 25 * (1 - life), urgent: true, act: () => this.flee(threats) },
         spot && { name: "pose un miroir", score: spot.score, act: () => this.place(spot.at) },
         pest && { name: "abat une unité", score: 48 + 25 * pest.threat, act: () => this.shoot(pest.imp) },
-        target && this.isReady("glassBead") && { name: "bille sur la cible commune", score: 46 + 40 * offense, act: () => this.cast("glassBead", target) },
+        target && this.has("glassBead") && this.isReady("glassBead") && { name: "bille sur la cible commune", score: 46 + 40 * offense, act: () => this.cast("glassBead", target) },
         closest && this.distanceTo(closest) < MIRAGE_DISTANCE && { name: "garde ses distances", score: 30, act: () => this.flee([closest]) },
         stray && { name: "rejoint son équipe", score: 20, act: () => this.moveTo(stray.state, 6) },
         target && { name: "tire sur la cible commune", score: 15, act: () => this.shoot(target) },
@@ -1433,6 +1599,34 @@ class SkirmishMirage extends SkirmishBot {
       ],
       urgentOnly,
     );
+  }
+
+  // A leap away from this one lands on free ground, farther from every blade.
+  private clearBehind(threat: PlayerRuntime, melee: PlayerRuntime[]): boolean {
+    const { x, z } = this.self.state;
+    const away = facingTowards(threat.state, this.self.state);
+    const at = { x: x + Math.sin(away) * LEAP_BACK, z: z + Math.cos(away) * LEAP_BACK };
+    return this.inZone(at) && this.combat.sees(this.self.state, at) && melee.every((e) => distance(e.state, at) > MIRAGE_DANGER);
+  }
+
+  // (She leaps backwards: facing the one she flees.)
+  private springBack(threat: PlayerRuntime): boolean {
+    this.stop();
+    this.combat.setTarget(this.self.id, threat.id);
+    this.combat.faceTarget(this.self.id);
+    return this.tryUse("veilLeap");
+  }
+
+  // The way along which a tornado meets the most enemies, the melee running at her above all.
+  private sandWay(enemies: PlayerRuntime[]): { angle: number; count: number } | undefined {
+    const reach = SAND.speed * SAND.duration * 0.6;
+    const near = enemies.filter((e) => this.distanceTo(e) <= reach && this.combat.sees(this.self.state, e.state));
+    const ways = near.map((e) => {
+      const angle = facingTowards(this.self.state, e.state);
+      const to = { x: this.self.state.x + Math.sin(angle) * reach, z: this.self.state.z + Math.cos(angle) * reach };
+      return { angle, count: near.filter((o) => distanceToStretch(o.state, this.self.state, to) <= SAND.radius).length };
+    });
+    return ways.sort((a, b) => b.count - a.count)[0];
   }
 
   private inZone({ x, z }: Position): boolean {
@@ -1479,6 +1673,9 @@ class SkirmishMirage extends SkirmishBot {
 
 const BLAST = getAbility("buckshot")!;
 const POINT_BLANK = 4.2;
+const HANDS_UP_REACH = (getAbility("handsUp")?.range ?? 20) - 0.5;
+const RAVEN_REACH = (getAbility("thievingRaven")?.range ?? 20) - 1;
+const TRAP = trapOf(getAbility("wolfTrap"))!;
 const GRAPPLE_REACH = { min: 7, max: (getAbility("grapple")?.range ?? 15) - 0.5 };
 const SMOKE_RADIUS = getAbility("smokeBomb")?.effects.find((e) => e.type === "smoke")?.radius ?? 5;
 
@@ -1511,9 +1708,25 @@ class SkirmishNightrunner extends SkirmishBot {
           .filter((a) => this.distanceTo(a) >= GRAPPLE_REACH.min && this.distanceTo(a) <= GRAPPLE_REACH.max && enemies.every((e) => !isMelee(e) || distance(e.state, a.state) > 6))
           .sort((a, b) => this.distanceTo(b) - this.distanceTo(a))[0]
       : undefined;
+    // The butt of his gun: on who casts beside him, else to be rid of a blade when it goes badly.
+    const canButt = this.has("gunButt") && this.isReady("gunButt");
+    const atHand = canButt ? enemies.filter((e) => this.distanceTo(e) <= MELEE_RANGE && this.sees(e)) : [];
+    const casting = atHand.find((e) => e.state.castAbility && this.seizes("gunButt", e, e.state.castSeq));
+    const pushed = life < 0.6 ? this.nearest(atHand.filter(isMelee)) : undefined;
+    const mugged = this.has("thievingRaven") && this.isReady("thievingRaven") ? this.nearest(enemies.filter((e) => (e.has("divineShield") || e.has("bubble")) && this.distanceTo(e) <= RAVEN_REACH && this.sees(e))) : undefined;
+    const snare = this.has("wolfTrap") && this.isReady("wolfTrap") ? this.trapSpot(enemies) : undefined;
+    // (A target that could do nothing for 3 s anyway is not worth it.)
+    const threatens = !!target && gap <= HANDS_UP_REACH && this.has("handsUp") && this.isReady("handsUp") && !target.incapacitated && this.sees(target);
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        casting && { name: "coupe une incantation d'un coup de crosse", score: 85, urgent: true, act: () => this.tryUse("gunButt", casting) },
+        pushed && { name: "repousse la mêlée", score: 60 + 30 * (1 - life), urgent: true, act: () => this.tryUse("gunButt", pushed) },
+        mugged && { name: "vole un bouclier", score: 86, act: () => this.cast("thievingRaven", mugged) },
+        target && !mugged && this.has("thievingRaven") && this.isReady("thievingRaven") && { name: "lâche son corbeau", score: 47 + 30 * offense, act: () => this.cast("thievingRaven", target) },
+        target && threatens && { name: "tient la cible en joue", score: 60 + 28 * offense, act: () => this.cast("handsUp", target) },
+        target && this.has("poisonBolt") && this.isReady("poisonBolt") && !target.has("venom") && { name: "empoisonne la cible", score: 54 + 34 * offense, act: () => this.cast("poisonBolt", target) },
+        snare && { name: "pose un piège", score: 64, act: () => this.tryUse("wolfTrap", undefined, this.aimAt(snare)) },
         harbour && { name: "se hisse vers un allié", score: 87, urgent: true, act: () => this.useAside("grapple", harbour) },
         aimedAt > 0 && { name: "disparaît dans la fumée", score: 45 + 45 * (1 - life) + 8 * (aimedAt - 1), urgent: life < 0.6, act: () => this.tryUse("smokeBomb") },
         shields && { name: "cache un allié dans la fumée", score: 50 + 35 * shields.urgency, urgent: true, act: () => this.tryUse("smokeBomb") },
@@ -1521,15 +1734,34 @@ class SkirmishNightrunner extends SkirmishBot {
         // (Not on one about to fall: it would pay nothing.)
         target && !prey && this.has("contract") && this.isReady("contract") && this.hpRatio(target) > 0.25 && { name: "signe un Contrat", score: 72 + 18 * offense, act: () => this.cast("contract", target) },
         target && leaps && { name: "se hisse jusqu'à sa proie", score: 40 + 32 * offense + (target === prey ? 14 : 0), act: () => this.cast("grapple", target) },
-        target && gap <= BLAST.range - 1 && this.isReady("buckshot") && { name: "décharge sur la cible", score: 48 + 40 * offense - (leaps ? 14 : 0), act: () => this.cast("buckshot", target) },
+        target && gap <= BLAST.range - 1 && this.has("buckshot") && this.isReady("buckshot") && { name: "décharge sur la cible", score: 48 + 40 * offense - (leaps ? 14 : 0), act: () => this.cast("buckshot", target) },
         pest && { name: "abat une unité", score: 46 + 25 * pest.threat, act: () => this.shoot(pest.imp) },
-        target && gap > POINT_BLANK && life > 0.3 && { name: "vient à bout portant", score: 34 + 20 * offense, act: () => this.close(target) },
+        target && gap > POINT_BLANK && life > 0.3 && this.has("buckshot") && { name: "vient à bout portant", score: 34 + 20 * offense, act: () => this.close(target) },
         stray && { name: "rejoint son équipe", score: 20, act: () => this.moveTo(stray.state, 6) },
         target && { name: "tire sur la cible commune", score: 15, act: () => this.shoot(target) },
         { name: "avance", score: 10, act: () => this.advance() },
       ],
       urgentOnly,
     );
+  }
+
+  // Where a blade running at him, or at an ally beside him, will walk in a moment.
+  private trapSpot(enemies: PlayerRuntime[]): Position | undefined {
+    const laid = this.combat.laidTraps.filter((t) => t.casterId === this.self.id);
+    if (this.combat.trapRefusal(this.self, getAbility("wolfTrap")!)) return undefined;
+    for (const enemy of enemies.filter(isMelee)) {
+      const victim = this.player_(enemy.targetId);
+      if (!victim || victim.state.team !== this.self.state.team || enemy.has("root") || enemy.has("immuneRoot")) continue;
+      const gap = distance(enemy.state, victim.state);
+      // (Ready only after a while: it has to be that far still.)
+      if (gap < 6 || gap > 18) continue;
+      const share = 2 / gap;
+      const at = { x: victim.state.x + (enemy.state.x - victim.state.x) * share, z: victim.state.z + (enemy.state.z - victim.state.z) * share };
+      // (Never two on the same spot: both would snap on the same one.)
+      if (laid.some((t) => distance(t, at) < 2 * TRAP.radius + 1)) continue;
+      if (this.distanceTo(at) <= TRAP.reach.max && this.combat.sees(this.self.state, at)) return at;
+    }
+    return undefined;
   }
 
   private close(target: PlayerRuntime): boolean {
@@ -1557,12 +1789,25 @@ const DIG_AWAY = 0.35;
 // A pillar hides someone from a spell from this far ahead of them (m), if the cast still lasts this long (s).
 const COVER_AHEAD = 2.2;
 const COVER_CAST = 0.3;
+const BALLISTA = ballistaOf(getAbility("ballista"))!;
+const BALLISTA_REACH = (getAbility("ballistaBolt")?.range ?? 20) - 3;
+const CART = minecartOf(getAbility("minecart"))!;
+// He looks that far for what stops his cart (m), and does not ride it under this share of his life (it crashes).
+const CART_LOOK = 40;
+const CART_LIFE = 0.4;
+// What the stun of the crash is worth (damage), to him or to them.
+const CRASH_STUN = 120;
+const PUFF = getAbility("cigarPuff")!;
+const TREMOR = getAbility("tremor")!;
+const TREMOR_RELAY = TREMOR.effects.find((e) => e.type === "pillarRelay")?.radius ?? 4;
 
 const aimFrom = ({ x, z }: Position, at: Position) => ({ angle: facingTowards({ x, z }, at), at: { x: at.x, z: at.z } });
 
 class SkirmishBatisseur extends SkirmishBot {
   protected decide(urgentOnly: boolean) {
     const self = this.self;
+    // What he is at goes to its end (moving would cut it).
+    if (this.isCasting) return;
     const enemies = this.foes();
     const target = this.target();
     const offense = this.offense;
@@ -1582,6 +1827,13 @@ class SkirmishBatisseur extends SkirmishBot {
     const refuge = canDig && life < DIG_AWAY && chasers.length > 0 ? this.digAway(chasers) : undefined;
     const laid = this.combat.dynamiteOf(self);
     const blown = laid ? enemies.filter((e) => distance(laid, e.state) <= DYNAMITE.radius - 0.3 && this.combat.sees(laid, e.state)) : [];
+    const topples = this.has("heavyBlow") && this.isReady("heavyBlow") && gap > MELEE_RANGE ? this.fallsOn(enemies) : false;
+    const ride = this.has("minecart") && this.isReady("minecart") && life > CART_LIFE && !self.immobilized ? this.cartWay(enemies) : undefined;
+    const shaken = this.has("tremor") && this.isReady("tremor") ? enemies.filter((e) => this.shakes(e)) : [];
+    const cut = shaken.some((e) => e.state.castAbility && this.seizes("tremor", e, e.state.castSeq));
+    // His smoke: whoever fights with a weapon misses, the others have to come closer.
+    const puffed = this.has("cigarPuff") && this.isReady("cigarPuff") && target && gap <= PUFF.radius! - 0.5 && (isMelee(target) || !!target.classDef.autoAttack.range) && this.sees(target);
+    const sets = target && this.has("ballista") && this.isReady("ballista") && gap <= BALLISTA_REACH && this.sees(target) ? this.ballistaSpot(target) : undefined;
     // (Above the plain attack at its highest, 85: they come on top of it.)
     this.choose(
       [
@@ -1589,6 +1841,13 @@ class SkirmishBatisseur extends SkirmishBot {
         parry && { name: "arrête une Charge d'un pilier", score: 94, urgent: true, act: () => this.raise("pillar", parry.at, parry.from) },
         cover && { name: "cache un allié derrière un pilier", score: 93, urgent: true, act: () => this.raise("pillar", cover.at, cover.from) },
         weapons && { name: "ramasse ses armes", score: 92, urgent: true, act: () => (this.moveTo(weapons, 0.3), true) },
+        topples && { name: "abat un pilier sur un ennemi", score: 91, act: () => this.tryUse("heavyBlow") },
+        target && gap <= MELEE_RANGE && this.has("heavyBlow") && this.isReady("heavyBlow") && { name: "frappe un grand coup", score: 87, act: () => this.tryUse("heavyBlow", target) },
+        cut && { name: "coupe une incantation d'une secousse", score: 93, urgent: true, act: () => this.tryUse("tremor") },
+        shaken.length > 0 && { name: "fait trembler le sol", score: 85 + 2 * shaken.length, act: () => this.tryUse("tremor") },
+        ride && { name: "fonce en wagonnet", score: 84 + Math.min(8, ride.worth / 40), act: () => this.tryUse("minecart", undefined, { angle: ride.angle, at: null }) },
+        target && puffed && { name: "souffle sa fumée", score: 86 + (self.targetId === target.id && target.targetId === self.id ? 3 : 0), act: () => this.tryUse("cigarPuff", target) },
+        sets && { name: "monte sa baliste", score: 88, act: () => this.tryUse("ballista", undefined, aimFrom(self.state, sets)) },
         blown.length > 0 && { name: "fait sauter sa dynamite", score: 90 + blown.length, act: () => this.tryUse("dynamite") },
         refuge && { name: "s'enfuit par un tunnel", score: 88, urgent: true, act: () => this.tryUse("tunnel", undefined, aimFrom(self.state, refuge)) },
         way && { name: "creuse jusqu'à la cible", score: 86, act: () => this.tryUse("tunnel", undefined, aimFrom(self.state, way)) },
@@ -1602,6 +1861,59 @@ class SkirmishBatisseur extends SkirmishBot {
       ],
       urgentOnly,
     );
+  }
+
+  // A pillar at hand would come down on one of them.
+  private fallsOn(enemies: PlayerRuntime[]): boolean {
+    // (The blow fells the nearest only.)
+    return this.combat.pillarsAtHand(this.self).slice(0, 1).some((pillar) => {
+      const foot = middleOf(pillar.line);
+      const angle = this.combat.fellAngle(this.self, pillar);
+      const top = { x: foot.x + Math.sin(angle) * PILLAR.length, z: foot.z + Math.cos(angle) * PILLAR.length };
+      return enemies.some((e) => !e.isMoving && distanceToStretch(e.state, foot, top) <= PILLAR.width / 2);
+    });
+  }
+
+  private shakes(enemy: PlayerRuntime): boolean {
+    if (this.distanceTo(enemy) <= TREMOR.radius! - 0.3 && this.sees(enemy)) return true;
+    return this.combat.raised.some((w) => w.kind === "pillar" && w.team === this.self.state.team && distance(middleOf(w.line), enemy.state) <= TREMOR_RELAY + w.line.half - 0.3);
+  }
+
+  // Straight at one of them: whom he knocks over on the way, whom he crushes at the end, less what the crash costs him.
+  private cartWay(enemies: PlayerRuntime[]): { angle: number; worth: number } | undefined {
+    const { x, z } = this.self.state;
+    let best: { angle: number; worth: number } | undefined;
+    for (const enemy of enemies) {
+      const angle = facingTowards(this.self.state, enemy.state);
+      let run = 0;
+      let end = { x, z };
+      while (run < CART_LOOK) {
+        const next = { x: x + Math.sin(angle) * (run + 1), z: z + Math.cos(angle) * (run + 1) };
+        if (!this.combat.sees(end, next)) break;
+        end = next;
+        run++;
+      }
+      const passed = enemies.filter((e) => distanceToStretch(e.state, this.self.state, end) <= CART.radius - 0.3);
+      // (Those thrown aside near the end are still under the crash.)
+      const crushed = enemies.filter((e) => distance(e.state, end) <= CART.impact.radius - 0.3);
+      const cutting = passed.filter((e) => e.state.castAbility).length;
+      const cost = CART.impact.damage + CRASH_STUN;
+      // (A cast cut on the way: the crash does not stun him.)
+      const worth = passed.length * (CART.damage + 40) + cutting * 60 + crushed.length * cost - (cutting > 0 ? CART.impact.damage : cost);
+      if (run >= 4 && worth > 0 && (!best || worth > best.worth)) best = { angle, worth };
+    }
+    return best;
+  }
+
+  // A few steps from him, where it sees the target, on the side away from it.
+  private ballistaSpot(target: PlayerRuntime): Position | undefined {
+    const { x, z } = this.self.state;
+    const back = facingTowards(target.state, this.self.state);
+    for (const turn of [0, 0.9, -0.9, 1.8, -1.8]) {
+      const at = { x: x + Math.sin(back + turn) * BALLISTA.reach.usual, z: z + Math.cos(back + turn) * BALLISTA.reach.usual };
+      if (this.combat.sees(this.self.state, at) && this.combat.sees(at, target.state)) return at;
+    }
+    return undefined;
   }
 
   // Beside the target, on his side of it when he can: it stands 2 s, then takes 1 s to fall (who runs is long gone; who
@@ -1671,6 +1983,8 @@ const NET_REACH = { min: 2, max: 12 };
 const NET = netOf(getAbility("net"))!;
 export const NET_BARRIER: Barrier = { reach: NET.reach, length: NET.width, thickness: 0.2, delay: 0, speed: NET.speed };
 const NECROMANCER_DANGER = 5;
+const LINK_REACH = (getAbility("baleLink")?.range ?? 15) - 2;
+const DEAD_REACH = (getAbility("raiseDead")?.range ?? 20) - 0.5;
 const NECROMANCER_DISTANCE = 12;
 
 class SkirmishNecromancien extends SkirmishBot {
@@ -1713,9 +2027,19 @@ class SkirmishNecromancien extends SkirmishBot {
     // Who does not rot yet, the team's target first. (She stands still to cast it: much less worth it with a blade on her.)
     const fresh = (e: PlayerRuntime) => !e.has("blighted") && this.distanceTo(e) <= BLIGHT_REACH && this.sees(e);
     const rots = this.has("blight") && this.isReady("blight") ? (target && fresh(target) ? target : this.nearest(enemies.filter(fresh))) : undefined;
+    const pressed = threats.length > 0 ? 30 : 0;
+    const life = this.hpRatio(self);
+    const dead = this.has("raiseDead") && this.isReady("raiseDead") && enemies.length > 0 && [...this.world.players.values()].some((p) => !p.alive && !p.owner && this.distanceTo(p) <= DEAD_REACH && this.combat.sees(self.state, p.state));
+    // The link: on who stands in reach, rather not the one her team is striking (she would pay for it).
+    const struck = threats.length > 0 || enemies.some((e) => e.targetId === self.id || e.castTargetId === self.id);
+    const bound = struck && this.has("baleLink") && this.isReady("baleLink") ? this.nearest(enemies.filter((e) => this.distanceTo(e) <= LINK_REACH && this.sees(e) && !e.has("magicImmune")).sort((a, b) => Number(a === target) - Number(b === target)).slice(0, 2)) : undefined;
     this.choose(
       [
         this.outsideZone() && { name: "rentre dans la zone", score: 95, urgent: true, act: () => this.backInside() },
+        bound && { name: "se lie à un ennemi", score: 60 + 32 * (1 - life), urgent: life < 0.6, act: () => this.useAside("baleLink", bound) },
+        dead && { name: "relève un mort", score: 66 + 22 * offense - pressed, act: () => this.tryUse("raiseDead") },
+        target && this.has("consumption") && this.isReady("consumption") && !target.has("withered") && { name: "consume la cible", score: 52 + 32 * offense * this.hpRatio(target) - pressed, act: () => this.cast("consumption", target) },
+        target && this.has("baleBolt") && { name: "trait maléfique sur la cible", score: 42 + 34 * offense + (target.has("blighted") ? 8 : 0) - pressed, act: () => this.cast("baleBolt", target) },
         parry && { name: "arrête une Charge d'un filet", score: 91, urgent: true, act: () => this.raise("net", parry.at) },
         caster && { name: "effraie qui incante", score: 84, urgent: true, act: () => this.cast("dread", caster) },
         swept && { name: "repousse la mêlée d'un filet", score: 62 + 8 * threats.length + 15 * (1 - this.hpRatio(self)), urgent: threats.length > 0, act: () => this.sweep(swept) },

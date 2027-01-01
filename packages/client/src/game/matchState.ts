@@ -1,3 +1,5 @@
+import type { TornadoShown } from "./duneFx";
+import type { TrapShown } from "./trapFx";
 import type { SmokeShown } from "./smokeFx";
 import type { ShelterShown } from "./umbrellasAway";
 import type { MatchPhase, PartyAnnounce, PartyPlace } from "@arena/shared";
@@ -33,6 +35,9 @@ export interface MatchStateView {
   shelters?: Map<string, ShelterShown>;
   // The Nightrunners' smoke.
   smokes?: Map<string, SmokeShown>;
+  // The Nightrunner's traps, the Mirage's sand tornadoes.
+  traps?: Map<string, TrapShown>;
+  tornadoes?: Map<string, TornadoShown>;
   // The Builders' sticks of dynamite.
   dynamites?: Map<string, { x: number; z: number; duration: number; team: number; owner: string; laidAt: number }>;
   // Private room (party "": public match), see server/src/state.ts.

@@ -4,6 +4,7 @@
 import {
   resistsChange,
   distance,
+  inGuardCone,
   ignoresLineOfSight,
   isFacing,
   isMagic,
@@ -44,6 +45,13 @@ export function untouchable(source: PlayerRuntime, target: PlayerRuntime): boole
 export function pickTarget(players: ReadonlyMap<string, PlayerRuntime>, caster: PlayerRuntime, ability: AbilityDef): string | null {
   if (ability.target === "self" || ability.target === "enemiesAround") return caster.id;
   const current = caster.targetId ? players.get(caster.targetId) : undefined;
+  if (ability.target === "deadAnyone") {
+    // The dead one targeted, else the nearest. (None: the caster, which is refused.)
+    const dead = (p: PlayerRuntime) => !p.alive && !p.owner;
+    if (current && dead(current)) return current.id;
+    const near = (p: PlayerRuntime) => distance(p.state, caster.state);
+    return [...players.values()].filter(dead).sort((a, b) => near(a) - near(b))[0]?.id ?? caster.id;
+  }
   if (ability.target === "ally") {
     // Sans allié vivant ciblé, un soin ou un buff s'applique au lanceur.
     return current?.alive && !areEnemies(caster, current) && !isPlanted(current) ? current.id : caster.id;
@@ -63,11 +71,14 @@ export function validateTarget(players: ReadonlyMap<string, PlayerRuntime>, cast
 
   const enemy = areEnemies(caster, target);
   if (ability.target === "enemy" && !enemy) return "notHostile";
-  if (ability.target !== "enemy" && ability.target !== "otherAnyone" && enemy) return "hostile";
+  const anyone = ability.target === "otherAnyone" || ability.target === "deadAnyone";
+  if (ability.target !== "enemy" && !anyone && enemy) return "hostile";
   if (untouchable(caster, target)) return "scattered";
   if (ability.target === "otherAlly" && (target === caster || isPlanted(target))) return "needOtherAlly";
   if (ability.target === "otherAnyone" && target === caster) return "noTarget";
-  if (ability.target === "deadAlly") {
+  if (ability.target === "deadAnyone") {
+    if (target.alive || target.owner) return "noDead";
+  } else if (ability.target === "deadAlly") {
     if (target.alive) return "targetNotDead";
   } else if (!target.alive) {
     return "targetDead";
@@ -114,6 +125,7 @@ export function affectedBy(players: ReadonlyMap<string, PlayerRuntime>, caster: 
       areEnemies(caster, p) === offensive &&
       !(offensive && untouchable(caster, p)) &&
       distance(center.state, p.state) <= ability.radius! &&
+      (!ability.cone || inGuardCone(caster.state, { angle: ability.cone, length: ability.radius! }, p.state)) &&
       (throughWalls || sees(center.state, p.state)),
   );
 }

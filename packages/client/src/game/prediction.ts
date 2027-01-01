@@ -9,6 +9,7 @@ import {
   type MoveInput,
   type MovementBody,
   type MovementEffect,
+  type Body,
   type Position,
   type WallLine,
 } from "@arena/shared";
@@ -74,8 +75,8 @@ export interface PredictionContext {
   serverTime: number;
   // Ice walls standing (the Arcanist's Ice Wall): held behind them as on the server.
   walls?: readonly WallLine[];
-  // Enemy golems: nobody walks through one.
-  bodies?: readonly Position[];
+  // Enemy golems, and mirrors: nobody walks through one.
+  bodies?: readonly Body[];
 }
 
 export class MovementPredictor {

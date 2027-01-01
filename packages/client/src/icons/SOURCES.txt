@@ -82,11 +82,16 @@ mirrorImage ← lorc/two-shadows
 toad ← lorc/frog
 elementalBolt ← (copie de firebolt)
 contract ← delapouite/crosshair
+consumption ← lorc/half-heart
+baleLink ← lorc/crossed-chains
+vanish ← delapouite/invisible
+handsUp ← delapouite/convergence-target
+thievingRaven ← lorc/raven
 Effets sans compétence propre (icons/effects/) :
 stun ← delapouite/knocked-out-stars
 root ← delapouite/tree-roots
 snare ← lorc/snail
-blinded ← delapouite/blindfold
+effects/blinded, effects/shortSight (et leurs médaillons blindedSign, shortSightSign au-dessus de la tête) ← dessinés pour le jeu, en aplats (2027-01-01)
 pacified ← delapouite/peace-dove
 Classes (icons/classes/, sceau des annonces et tableau de fin) :
 gardien ← lorc/checked-shield

@@ -7,7 +7,7 @@ import { refreshWorld } from "./bones";
 import { createCrouch, turnBone } from "./crouch";
 import type { Side } from "./heldItems";
 import { FistAim, playingClip, type Aim, type FollowsClips } from "./pairedBlades";
-import { pickPose, type PickPose } from "./pickSwing";
+import { mixed, pickPose, type PickPose } from "./pickSwing";
 
 // What the two Marksmen carry, moved in code (2026-12-30): the sling the Mirage whirls for as long as she moves, which
 // swings a little before it hangs still; her sails and her vials; the Nightrunner's guns, which point where he shoots.
@@ -85,6 +85,14 @@ export interface Sling extends FollowsClips {
   // She throws, for this long (s). whip: where the sling points meanwhile (world), when the gesture leads it;
   // whirls: round and round, very fast; leaves: when its (last) bead is gone from the cup (s).
   throws(seconds: number, whip?: () => Vector3 | null, whirls?: boolean, leaves?: number): void;
+  // The throw is cut short.
+  rests(): void;
+  // Its bead is drawn by something else (BeadFx.charge), until it rests.
+  empty: boolean;
+  // Where its bead is (world).
+  cup(out: Vector3): Vector3;
+  // She hides: it does not turn as she runs.
+  quiet: boolean;
   readonly state: SlingState;
 }
 
@@ -99,6 +107,7 @@ export function mountSling(scene: Scene, holder: TransformNode, body: TransformN
   const fist = new FistAim(holder, body);
   const motion = new Motion(body);
   const reach = lengthOf(swing);
+  const cupAt = new Vector3(0, reach, 0);
   // (FistAim counts outwards, from the body.)
   const outwards = Math.sign(Vector3.TransformCoordinates(refreshWorld(holder).getTranslation(), Matrix.Invert(refreshWorld(body))).x) || 1;
   swing.rotationQuaternion = Quaternion.Identity();
@@ -108,6 +117,8 @@ export function mountSling(scene: Scene, holder: TransformNode, body: TransformN
   let throwing = 0;
   let whip: (() => Vector3 | null) | undefined;
   let whirls = false;
+  let quiet = false;
+  let empty = false;
   // Around the handle, from the top; its pace (radians a second), and which way takes the top forwards.
   let angle = Math.PI;
   let pace = 0;
@@ -133,7 +144,7 @@ export function mountSling(scene: Scene, holder: TransformNode, body: TransformN
     motion.update(dt);
     throwing = Math.max(0, throwing - dt);
     leaving -= dt;
-    const loaded = leaving > 0 || leaving <= -RELOAD;
+    const loaded = !empty && (leaving > 0 || leaving <= -RELOAD);
     for (const mesh of bead) if (mesh.isEnabled(false) !== loaded) mesh.setEnabled(loaded);
     const clip = playingClip(clips);
     const going = motion.velocity.length();
@@ -142,7 +153,7 @@ export function mountSling(scene: Scene, holder: TransformNode, body: TransformN
     if (led) state = "throws";
     // (From where the throw leaves it, with the speed it has.)
     else if (state === "throws") state = "hangs";
-    const moves = !led && held && ((throwing > 0 && !whip) || going > (state === "whirls" ? STOPS : MOVES));
+    const moves = !led && held && ((throwing > 0 && !whip) || (!quiet && going > (state === "whirls" ? STOPS : MOVES)));
     if (moves && state !== "whirls") {
       const { up, across } = plane();
       // From where it hangs.
@@ -203,6 +214,24 @@ export function mountSling(scene: Scene, holder: TransformNode, body: TransformN
       whirls = round;
       throwing = Math.max(throwing, seconds);
       whip = leads;
+    },
+    cup: (out) => Vector3.TransformCoordinatesToRef(cupAt, refreshWorld(swing), out),
+    rests: () => {
+      throwing = 0;
+      leaving = -Infinity;
+      empty = false;
+    },
+    get empty() {
+      return empty;
+    },
+    set empty(drawn) {
+      empty = drawn;
+    },
+    get quiet() {
+      return quiet;
+    },
+    set quiet(hides) {
+      quiet = hides;
     },
     follow: (animations, originals) => {
       clips = originals ? [animations, originals] : [animations];
@@ -611,6 +640,8 @@ export function levelled(arm: { upper: TransformNode; out: number; placed(bone: 
 interface Blow {
   pose: PickPose;
   aside: number;
+  // How far his hips are turned already (radians, to his right): his back turns that much less, his neck undoes it.
+  hips: number;
 }
 // The share of the blow's turn and lean each bone of the back takes; the neck gives some of the lean back: he looks at it.
 const BACK_BONES = [["spine_01", 0.25], ["spine_02", 0.35], ["spine_03", 0.4]] as const;
@@ -645,14 +676,14 @@ function carryArm(scene: Scene, bones: ReadonlyMap<string, TransformNode>, side:
         ahead.normalize();
         right.normalize();
         const lean = ((blow.pose.lean * Math.PI) / 180) * w;
-        const coil = (blow.pose.coil * Math.PI) / 180;
+        const coil = (blow.pose.coil * Math.PI) / 180 - blow.hips;
         for (const { bone, share: part } of back) {
           turnBone(bone, Quaternion.RotationAxis(Vector3.UpReadOnly, (blow.aside * share + coil) * part * w));
           turnBone(bone, Quaternion.RotationAxis(right, lean * part));
         }
         // (His eyes stay on the target.)
         if (neck) {
-          turnBone(neck, Quaternion.RotationAxis(Vector3.UpReadOnly, -coil * w));
+          turnBone(neck, Quaternion.RotationAxis(Vector3.UpReadOnly, -coil * w - blow.hips));
           turnBone(neck, Quaternion.RotationAxis(right, -lean * LOOKS));
         }
       }
@@ -700,7 +731,11 @@ const STRIKES_ASIDE = 1.3;
 const BEHIND = 2.4;
 // How long a blow cut short takes to fade (s): longer than the hands take to let go.
 const BLOW_OUT = 0.14;
+// How long he takes from one blow into the next (s).
+const BLOW_INTO = 0.12;
 const STANDS = /Idle/;
+// Played over what he was doing: he stands through them if he stood.
+const REACTS = /^(Hit_(Chest|Head)|Sword_Block)$/;
 // How much of his weight goes into it as he runs.
 const RUN_WEIGHT = 0.3;
 
@@ -730,7 +765,12 @@ export function mountPickaxe(scene: Scene, holder: TransformNode, body: Transfor
   let ends = false;
   let fades = 1;
   let aside = 0;
+  // What he showed as another blow began, and how much of it is left.
+  let shown: PickPose | null = null;
+  let before: PickPose | null = null;
+  let goes = 0;
   let stands = 1;
+  let still = true;
   let aim: () => Vector3 | null = () => null;
   const slid = new Vector3();
   const observer = scene.onBeforeRenderObservable.add(() => {
@@ -744,11 +784,15 @@ export function mountPickaxe(scene: Scene, holder: TransformNode, body: Transfor
     else if (held > 0) held -= dt;
     else time += dt;
     if (fades <= 0) time = Infinity;
-    const full = pickPose(time);
+    goes = Math.max(0, goes - dt / BLOW_INTO);
+    const next = pickPose(time);
+    const full = next && before && goes > 0 ? mixed(before, next, eased(1 - goes)) : next;
     const left = eased(fades);
-    const pose = full && { ...full, share: full.share * left, lean: full.lean * left, coil: full.coil * left, drop: full.drop * left, shift: full.shift * left };
+    const pose = full && { ...full, share: full.share * left, lean: full.lean * left, coil: full.coil * left, drop: full.drop * left, shift: full.shift * left, sway: full.sway * left, twist: full.twist * left, step: full.step * left, heel: full.heel * left };
+    shown = pose;
+    const turns = (degrees: number) => (degrees * Math.PI) / 180;
     // Standing, he puts his weight into it; running, a little: his stride goes on.
-    const still = !!clip && STANDS.test(clip.name);
+    if (clip && !REACTS.test(clip.name)) still = STANDS.test(clip.name);
     stands = Math.max(RUN_WEIGHT, Math.min(1, stands + (still ? dt : -dt) / 0.15));
     const target = pose && aim();
     if (target) {
@@ -757,16 +801,26 @@ export function mountPickaxe(scene: Scene, holder: TransformNode, body: Transfor
       // (Behind him, it stays on the side it was: he would sweep all the way round.)
       const side = Math.abs(bearing) > BEHIND && aside !== 0 ? Math.sign(aside) : Math.sign(bearing);
       const angle = side * Math.min(STRIKES_ASIDE, Math.abs(bearing));
-      aside = time <= dt ? angle : aside + (angle - aside) * (1 - Math.exp(-14 * dt));
+      aside = time <= dt && !before ? angle : aside + (angle - aside) * (1 - Math.exp(-14 * dt));
     }
     crouch?.begin();
+    let hips = 0;
     if (pose) {
       const own = refreshWorld(body);
       const ahead = Vector3.TransformNormalFromFloatsToRef(Math.sin(aside), 0, Math.cos(aside), own, new Vector3());
       const size = ahead.length();
-      crouch?.lay(ahead.scale(pose.shift * stands).addInPlaceFromFloats(0, -pose.drop * stands * size, 0), ahead.scale(1 / size));
+      const right = Vector3.TransformNormalFromFloatsToRef(Math.cos(aside), 0, -Math.sin(aside), own, new Vector3());
+      // His legs work only as he stands (else his stride has them).
+      const planted = (stands - RUN_WEIGHT) / (1 - RUN_WEIGHT);
+      const move = ahead.scale(pose.shift * stands).addInPlaceFromFloats(0, -pose.drop * stands * size, 0).addInPlace(right.scale(pose.sway * planted));
+      if (crouch) hips = turns(pose.twist * planted);
+      const feet = [
+        { move: ahead.scale(pose.step * planted).addInPlaceFromFloats(0, pose.lift * planted * size, 0), heel: 0 },
+        { move: Vector3.Zero(), heel: turns(pose.heel * planted) },
+      ] as const;
+      crouch?.lay(move, ahead.scale(1 / size), hips, planted > 0 ? feet : undefined);
     }
-    const across = carrier.carry(carried, holder, dt, pose && { pose, aside });
+    const across = carrier.carry(carried, holder, dt, pose && { pose, aside, hips });
     fist.turn(carried ? across : null, dt, pose ? 12 : 3);
     Vector3.LerpToRef(PICK_FORE_END, slid.set(0, pose?.slide ?? 0, 0), pose?.share ?? 0, slid);
     support.hold(carried ? holder : null, dt, CARRY_IN, slid);
@@ -774,11 +828,13 @@ export function mountPickaxe(scene: Scene, holder: TransformNode, body: Transfor
   return {
     strike: (target) => {
       aim = target;
+      before = shown;
+      goes = before ? 1 : 0;
       time = 0;
       held = 0;
       ends = false;
       fades = 1;
-      aside = 0;
+      if (!before) aside = 0;
     },
     rest: () => {
       ends ||= !!pickPose(time);
@@ -817,6 +873,8 @@ export function between(first: Vector3, second: Vector3, toFirst: Vector3, toSec
 // How far a full run folds the sails back, and how they beat (radians).
 const FOLD = 0.42;
 const BEAT = 0.05;
+// Wide open.
+const SPREAD = -0.7;
 
 // Stood on the ground as a mirror, a sail leaves her back; it unfolds there again once the mirror is gone (s).
 const TAKEN = 0.12;
@@ -825,6 +883,8 @@ const BACK = 0.35;
 export interface Sails {
   // Which of them stand on the ground.
   away(l: boolean, r: boolean): void;
+  // Thrown wide open (she comes out of her somersault).
+  spread: boolean;
   // How much of it shows (0 to 1).
   size(side: Side): number;
 }
@@ -879,9 +939,11 @@ export function mountSway(scene: Scene, holder: TransformNode, body: TransformNo
           one.part.scaling.copyFrom(one.full).scaleInPlace(Math.max(0.02, away ? size : 1 + 2.7 * s * s * s + 1.7 * s * s));
         }
         // Pushed back by the wind of the run, a little open when she backs away.
-        const wanted = FOLD * Math.max(-0.4, Math.min(1.3, speed.z / RUN)) + BEAT * (0.5 + pace) * Math.sin(phase + (one.side > 0 ? 0 : 0.6));
-        one.vx += ((wanted - one.x) * 90 - one.vx * 9) * dt;
-        one.x += one.vx * dt;
+        const wanted = sails.spread ? SPREAD : FOLD * Math.max(-0.4, Math.min(1.3, speed.z / RUN)) + BEAT * (0.5 + pace) * Math.sin(phase + (one.side > 0 ? 0 : 0.6));
+        // (A long frame would throw a stiff spring off.)
+        const step = Math.min(dt, 0.05);
+        one.vx += ((wanted - one.x) * (sails.spread ? 260 : 90) - one.vx * (sails.spread ? 20 : 9)) * step;
+        one.x += one.vx * step;
         turn.copyFrom(Quaternion.RotationAxis(Vector3.UpReadOnly, one.side * one.x));
       } else {
         const shake = 9 * pace * Math.sin(phase + one.phase);
@@ -894,7 +956,7 @@ export function mountSway(scene: Scene, holder: TransformNode, body: TransformNo
       turn.multiplyToRef(one.rest, one.part.rotationQuaternion!);
     }
   });
-  const sails: Sails = { away: (l, r) => Object.assign(gone, { l, r }), size: (side) => parts.find((one) => one.sail && one.side === (side === "l" ? 1 : -1))?.size ?? 0 };
+  const sails: Sails = { spread: false, away: (l, r) => Object.assign(gone, { l, r }), size: (side) => parts.find((one) => one.sail && one.side === (side === "l" ? 1 : -1))?.size ?? 0 };
   return { sails: parts.some((one) => one.sail) ? sails : null, setLit: () => {}, dispose: () => observer.remove() };
 }
 const turn = new Quaternion();

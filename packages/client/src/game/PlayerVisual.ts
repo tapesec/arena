@@ -1,3 +1,4 @@
+import { Material } from "@babylonjs/core/Materials/material";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
@@ -11,7 +12,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { Scene } from "@babylonjs/core/scene";
-import { AUTO_SHOT_RELEASE, digs, getAbility, guardConeOf, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
+import { digs, getAbility, guardConeOf, isSummon, terrainHeight, type ClassId, type EffectKind } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import { ElementalModel } from "./elementalModel";
 import { preloadCreature, ToadModel } from "./toadModel";
@@ -20,6 +21,8 @@ import { SailsOut } from "./marksmanGear";
 import { MirrorModel, preloadMirror } from "./mirrorModel";
 import { HOOK_FILE, type HookModel } from "./moonHook";
 import { preloadWorks } from "./worksFx";
+import { BallistaModel, CART_FLOOR } from "./siegeFx";
+import { BALE } from "./baleFx";
 import type { SpellLight } from "./spellLights";
 import type { PredictedBody } from "./prediction";
 import { REDUCED_MOTION } from "./WorldOverlay";
@@ -34,6 +37,8 @@ import { createGolfSwing, type GolfSwing } from "./golfSwing";
 import { createFallGesture, type FallGesture } from "./fallGesture";
 import { createShots, liveBonePosition, type ShotGesture, type Shots } from "./shotGesture";
 import { VOLLEY_ENDS } from "./slingThrow";
+import { createSneak, type Sneak } from "./sneak";
+import { createSomersault, type Somersault } from "./somersault";
 import { BODY_CENTER } from "./codeVisuals";
 import { shootsBolts } from "./spellFx";
 import type { SoundName } from "../audio/AudioManager";
@@ -59,6 +64,8 @@ export interface PlayerView {
   classId: ClassId | "";
   // A summoned unit's summoner (empty for the players).
   owner?: string;
+  // A ghost: whose, "class-team" (Raise the Dead).
+  guise?: string;
   team: number;
   x: number;
   z: number;
@@ -113,6 +120,18 @@ const SHOT_STOPPERS = ["stun", "mez", "toad"] as const;
 // The image an Arcanist leaves (Mirror Image): its own shape, all of arcane light.
 const IMAGE_COLOR = new Color3(0.62, 0.36, 1);
 const IMAGE_ALPHA = 0.62;
+// The ghost of a dead fighter (Raise the Dead): its own shape, all of cold green light, floating off the ground (m).
+const GHOST_ALPHA = 0.54;
+const GHOST_HOVER = { height: 0.42, sway: 0.09, pace: 2.1 };
+// Vanished, her own side sees her through.
+const VEILED = 0.5;
+// A cast is over this long before its gesture is: the throw that ends it may be told a moment later (ms).
+const CAST_GRACE = 120;
+// The meshes drawn through for now, by material.
+const seenThrough = new WeakMap<Material, Set<AbstractMesh>>();
+const opaqueModes = new WeakMap<Material, number | null>();
+// Struck with the pickaxe in both hands, over his run, like his basic attack.
+const PICK_BLOWS = new Set(["heavyBlow", "tremor"]);
 
 // Hit flash when the local player's attack or ability lands: a bright overlay that fades out over HIT_FLASH_MS,
 // with a small squash of the body (HIT_SQUASH of its height at the impact, recovering over the same time).
@@ -186,6 +205,10 @@ export class PlayerVisual {
   private idol: IdolModel | null = null;
   // One of the Mirage's mirrors.
   private mirror: MirrorModel | null = null;
+  // The ballista of the Builder (see siegeFx.ts).
+  private ballista: BallistaModel | null = null;
+  // How high he stands in his minecart (m).
+  private aboard = 0;
   private readonly sailsOut = new SailsOut();
   private readonly standing: string[] = [];
   // What it is changed into (see toadModel.ts), its character hidden meanwhile.
@@ -278,6 +301,16 @@ export class PlayerVisual {
     this.hitbox.parent = this.root;
   }
 
+  // A unit that is a thing of its own, not a character.
+  private get crafted(): boolean {
+    return !!(this.elemental || this.idol || this.mirror || this.ballista);
+  }
+
+  // Gone from the sight of its enemies (Mirage, the ability): we are one of them.
+  get unseen(): boolean {
+    return this.isAlive && !this.ally && this.hasEffect("vanished");
+  }
+
   get isAlive(): boolean {
     return this.state.hp > 0;
   }
@@ -352,14 +385,19 @@ export class PlayerVisual {
       if (forced && height > 0) {
         this.lift(this.state.forcedAirTime ?? 0, height);
         this.liftForced = true;
+        if (forced === "leap" && this.isAlive) this.somersault?.play(this.state.forcedAirTime ?? 0);
+        else this.somersault?.stop();
       } else if (this.liftForced) {
         // The flight ended (landed, or cut short by a wall): back on the ground.
         this.liftLeft = 0;
         this.liftForced = false;
+        this.somersault?.land();
       }
     }
     const falling = this.isAlive && this.liftForced && THROWN.has(forced);
     if (this.fall) this.fall.falling = falling;
+    if (!this.isAlive) this.somersault?.stop();
+    if (this.somersault && this.model?.sails) this.model.sails.spread = this.somersault.open;
     if (this.model?.guns) this.model.guns.oneHanded = falling;
     // Projeté en l'air : une parabole de liftTop mètres sur la durée du vol.
     this.liftHeight = 0;
@@ -378,6 +416,13 @@ export class PlayerVisual {
       this.liftHeight -= this.sunk;
       this.root.position.y -= this.sunk;
     }
+
+    // In his minecart, he stands on its floor; a ghost floats.
+    this.aboard += ((this.ridesCart ? CART_FLOOR : 0) - this.aboard) * (1 - Math.exp(-14 * dt));
+    if (this.aboard < 0.005) this.aboard = 0;
+    const raised = this.aboard + (this.isGhost && this.isAlive ? GHOST_HOVER.height + GHOST_HOVER.sway * Math.sin((performance.now() / 1000) * GHOST_HOVER.pace) : 0);
+    this.liftHeight += raised;
+    this.root.position.y += raised;
 
     // L'équipe est attribuée au lancement de la partie, après l'arrivée du joueur ; celle du joueur local arrive
     // avec son propre état.
@@ -399,6 +444,7 @@ export class PlayerVisual {
     // Classe ou camp changé : le personnage de sa classe et de son camp.
     const camp = this.team;
     if (this.state.classId !== this.modelClass || camp !== this.modelCamp) this.loadModel(camp);
+    this.updateVeil();
     this.updateAnimation();
     if (this.flashAt >= 0) this.updateHitFlash(performance.now());
   }
@@ -406,7 +452,7 @@ export class PlayerVisual {
   // The local player's attack or ability landed on this character: a short bright flash and a small squash.
   // killing: the blow that kills (it flashes even if the death already arrived, e.g. at a projectile's impact).
   flashHit(strong: boolean, killing = false) {
-    if (this.disposed || (!this.isAlive && !killing) || this.toad || this.isImage) return;
+    if (this.disposed || (!this.isAlive && !killing) || this.toad || this.isImage || this.isGhost) return;
     // A previous flash still running on other meshes (the model replaced the capsule): cleared first.
     if (this.flashAt >= 0) this.endHitFlash();
     this.flashMeshes = this.model ? this.model.meshes.filter((mesh) => !NO_FLASH_PIECES.test(mesh.name)) : [this.body, this.nose];
@@ -492,13 +538,46 @@ export class PlayerVisual {
   private whirlsUntil = 0;
 
   // A gesture over the run, and the weapon that goes with it.
-  private shoot(gesture: ShotGesture | null | undefined, aim: () => Vector3 | null) {
+  private shoot(gesture: ShotGesture | null | undefined, aim: () => Vector3 | null, abilityId = "") {
     if (!gesture) return;
+    const prepared = !!this.castGesture;
+    if (this.castGesture) {
+      this.castGesture = null;
+      this.model?.sling?.rests();
+    }
     gesture.play(aim);
     this.whirlsUntil = gesture.whirls ? performance.now() + VOLLEY_ENDS * 1000 : 0;
     this.model?.guns?.point(gesture.side, aim, gesture.length, gesture);
     if (gesture.side === "r") this.model?.wand?.throws(gesture.length, gesture.whip);
-    if (gesture.side === "r") this.model?.sling?.throws(gesture.length, gesture.whip, gesture.whirls, gesture.whirls ? VOLLEY_ENDS : AUTO_SHOT_RELEASE);
+    if (gesture.side === "r") this.model?.sling?.throws(gesture.length, gesture.whip, gesture.whirls, prepared ? 0 : abilityId === "glassBead" ? VOLLEY_ENDS : gesture.after);
+  }
+
+  // The gesture of a cast, for as long as it goes on.
+  private castGesture: ShotGesture | null = null;
+  // (Each cast once: its throw may be told while it still shows.)
+  private castSeen = -1;
+  private castOver = 0;
+  private updateCastGesture() {
+    const { castAbility, castSeq } = this.state;
+    const now = performance.now();
+    const gesture = this.isAlive && castAbility ? this.shots?.casts.get(castAbility) : undefined;
+    if (gesture && castSeq !== this.castSeen) {
+      gesture.play(() => null);
+      this.castGesture = gesture;
+      // (Its bead is drawn apart, growing: see BeadFx.charge.)
+      this.model?.sling?.throws(gesture.length, gesture.whip, false, Infinity);
+      if (this.model?.sling) this.model.sling.empty = true;
+    }
+    if (gesture) {
+      this.castSeen = castSeq;
+      this.castOver = now;
+    } else if (this.castGesture && now - this.castOver > CAST_GRACE) this.dropCast();
+  }
+  private dropCast() {
+    if (!this.castGesture) return;
+    this.castGesture.leave();
+    this.castGesture = null;
+    this.model?.sling?.rests();
   }
 
   // A heavy blow lands (MeleeFx): its animations stop for a moment, then go on where they were.
@@ -574,10 +653,16 @@ export class PlayerVisual {
 
   // target: whom it is used on, if anyone.
   playAbility(abilityId: string, target?: PlayerVisual) {
+    // (A ghost strikes as it did when it lived.)
+    if (abilityId === "specterTouch") return this.playAttack(target);
+    if (PICK_BLOWS.has(abilityId) && this.isAlive && !this.hasEffect("stun")) {
+      const at = new Vector3();
+      this.model?.pickaxe?.strike(() => (!target || target === this || target.root.isDisposed() ? null : at.copyFrom(target.root.getAbsolutePosition())));
+    }
     this.animator?.ability(abilityId);
     if (this.isAlive && !this.hasEffect("stun")) {
       const aim = new Vector3();
-      this.shoot(this.shots?.abilities.get(abilityId), () => (!target || target === this || target.root.isDisposed() ? null : aim.copyFrom(target.root.getAbsolutePosition())));
+      this.shoot(this.shots?.abilities.get(abilityId), () => (!target || target === this || target.root.isDisposed() ? null : aim.copyFrom(target.root.getAbsolutePosition())), abilityId);
     }
     if (abilityId !== "batteringRam") this.swing?.finish();
     else if (this.isAlive) this.swing?.play();
@@ -610,6 +695,14 @@ export class PlayerVisual {
   }
   flashMirror() {
     this.mirror?.flash();
+  }
+
+  // The ballista: where its bolt leaves from (null for the others), and its recoil.
+  ballistaNose(): Vector3 | null {
+    return this.ballista?.mouth() ?? null;
+  }
+  recoil() {
+    this.ballista?.shoot();
   }
 
   // Personnage animé (null tant qu'il n'est pas chargé ou si la classe n'en a pas).
@@ -655,9 +748,15 @@ export class PlayerVisual {
     this.swing = null;
     this.fall?.dispose();
     this.fall = null;
+    this.somersault?.dispose();
+    this.somersault = null;
+    this.sneak?.dispose();
+    this.sneak = null;
+    this.castGesture = null;
     this.shots?.dispose();
     this.shots = null;
     this.animator?.dispose();
+    this.unveil();
     this.model?.dispose();
     this.model = null;
     this.animator = null;
@@ -671,19 +770,25 @@ export class PlayerVisual {
     this.idol = null;
     this.mirror?.dispose();
     this.mirror = null;
+    this.ballista?.dispose();
+    this.ballista = null;
     // An image wears the character of the Arcanist who left it.
     const image = this.isImage;
-    if (isSummon(this.modelClass) && !image && this.modelClass !== "golem") {
+    const ghost = this.isGhost;
+    if (isSummon(this.modelClass) && !image && !ghost && this.modelClass !== "golem") {
       if (!this.bolts) return;
       if (this.modelClass === "idol") this.idol = new IdolModel(this.scene, this.root, this.bolts, this.assets, camp);
+      else if ((this.modelClass as string) === "ballista") this.ballista = new BallistaModel(this.scene, this.root, this.bolts, this.assets);
       else if (this.modelClass === "mirror") this.mirror = new MirrorModel(this.scene, this.root, this.bolts, this.assets);
       else this.elemental = new ElementalModel(this.scene, this.root, this.bolts, camp);
       this.root.rotation.y = this.state.facing;
       this.showCapsule(false);
       return;
     }
-    const shown = image ? "arcaniste" : this.modelClass;
-    if (image) {
+    const [deadClass, deadTeam] = (this.state.guise ?? "").split("-");
+    const shown = image ? "arcaniste" : ghost ? deadClass : this.modelClass;
+    const look = ghost ? Number(deadTeam) || 0 : camp;
+    if (image || ghost) {
       this.root.rotation.y = this.state.facing;
       this.showCapsule(false);
     }
@@ -692,9 +797,9 @@ export class PlayerVisual {
     if (this.modelClass === "tireur" && camp === 0) preloadMirror(this.assets);
     if (this.modelClass === "tireur" && camp === 1) void this.assets.prop(HOOK_FILE).then((hook) => (this.hook = hook));
     if (this.modelClass === "arcaniste") preloadCreature(this.assets, camp);
-    preloadWorks(this.assets, this.modelClass);
+    preloadWorks(this.assets, this.modelClass, camp);
     const token = ++this.loadToken;
-    void this.assets.create(shown, this.root, classClips(shown), gameCharacter(shown, camp)).then((model) => {
+    void this.assets.create(shown, this.root, classClips(shown), gameCharacter(shown, look)).then((model) => {
       if (!model) return;
       // Le joueur a changé de classe ou a disparu pendant le chargement.
       if (token !== this.loadToken || this.disposed) {
@@ -707,12 +812,16 @@ export class PlayerVisual {
       if (this.hovered) this.setHovered(this.hovered);
       // Calage des animations de compétence réglé sur la page animation-lab.html.
       this.animator = new CharacterAnimator(model.animations, model.set, TUNING[shown]);
-      if (image) {
-        for (const mesh of model.meshes) Object.assign(mesh, { renderOverlay: true, overlayColor: IMAGE_COLOR, overlayAlpha: IMAGE_ALPHA });
+      if (image || ghost) {
+        for (const mesh of model.meshes) Object.assign(mesh, { renderOverlay: true, overlayColor: ghost ? BALE : IMAGE_COLOR, overlayAlpha: ghost ? GHOST_ALPHA : IMAGE_ALPHA });
         this.showCapsule(false);
         return;
       }
       if (shootsBolts(this.modelClass)) this.shots = createShots(this.scene, this.root, model.bones, model.animations, model.model, model.throwsWith, model.chestAside);
+      if (this.modelClass === "tireur" && this.camp === 0) {
+        this.sneak = createSneak(this.scene, this.root, model.bones);
+        this.somersault = createSomersault(this.scene, this.root, model.bones);
+      }
       if (this.modelClass === "gardien") {
         const swing = (this.swing = createGolfSwing(this.scene, this.root, model.bones, model.weapons));
         if (swing) model.letGo = () => swing.stop();
@@ -734,6 +843,8 @@ export class PlayerVisual {
     if (previous && this.model) for (const mesh of [this.body, this.nose]) mesh.renderOutline = false;
     // Personnage chargé : son contour sombre prend la couleur du survol, plus épais, puis revient.
     if (this.model) {
+      // (Seen through, it has none: it comes back with her.)
+      if (this.veil) return;
       if (color) outline(this.model.meshes, color, HOVER_OUTLINE_WIDTH);
       else outline(this.model.meshes);
       return;
@@ -758,6 +869,67 @@ export class PlayerVisual {
     return (this.modelClass as string) === "mirrorImage";
   }
 
+  private get isGhost(): boolean {
+    return (this.modelClass as string) === "specter";
+  }
+
+  private get ridesCart(): boolean {
+    return this.isAlive && (this.state.forced === "cart" || this.state.castAbility === "minecart");
+  }
+
+  // Vanished: nothing of her is left to her enemies; her own side sees her through.
+  private sneak: Sneak | null = null;
+  private somersault: Somersault | null = null;
+  private veil: { shown: CharacterInstance } | null = null;
+  private away = false;
+  private updateVeil() {
+    const hides = this.isAlive && this.hasEffect("vanished");
+    if (this.sneak) this.sneak.on = hides;
+    if (this.model?.sling) this.model.sling.quiet = hides;
+    const unseen = this.unseen;
+    if (unseen !== this.away) {
+      this.away = unseen;
+      this.root.setEnabled(!unseen);
+    }
+    const veiled = this.isAlive && this.ally && this.hasEffect("vanished") ? this.model : null;
+    if (veiled === (this.veil?.shown ?? null)) return;
+    if (this.veil) this.seeThrough(this.veil.shown, false);
+    if (veiled) this.seeThrough(veiled, true);
+    this.veil = veiled && { shown: veiled };
+    if (!veiled) this.setHovered(this.hovered);
+  }
+  // (Its materials are shared: given back before it goes.)
+  private unveil() {
+    if (this.veil) this.seeThrough(this.veil.shown, false);
+    this.veil = null;
+  }
+  private seeThrough(model: CharacterInstance, veiled: boolean) {
+    for (const mesh of model.meshes) {
+      // (Her back does not show through her front. Two Mirages may share a material: it stays as long as one needs it.)
+      if (mesh.material) {
+        const users = seenThrough.get(mesh.material) ?? new Set();
+        seenThrough.set(mesh.material, users);
+        if (veiled) users.add(mesh);
+        else users.delete(mesh);
+        for (const user of users) if (user.isDisposed()) users.delete(user);
+        mesh.material.needDepthPrePass = users.size > 0;
+        // (The models say their materials are opaque: the engine would leave visibility out. Said by none, it looks at it, mesh by
+        // mesh.)
+        if (users.size > 0 && !opaqueModes.has(mesh.material)) {
+          opaqueModes.set(mesh.material, mesh.material.transparencyMode);
+          mesh.material.transparencyMode = mesh.material.transparencyMode === Material.MATERIAL_ALPHATEST ? Material.MATERIAL_ALPHATESTANDBLEND : null;
+        } else if (!users.size && opaqueModes.has(mesh.material)) {
+          mesh.material.transparencyMode = opaqueModes.get(mesh.material)!;
+          opaqueModes.delete(mesh.material);
+        }
+      }
+      if (mesh.isDisposed()) continue;
+      mesh.visibility = veiled ? VEILED : 1;
+      // (Or the dark of its outline would show through it. It comes back with setHovered.)
+      if (veiled) mesh.renderOutline = false;
+    }
+  }
+
   // The character is hidden while it is a toad; an image is gone as soon as it is struck.
   private updateGuise(dt: number) {
     const toad = this.isAlive && this.hasEffect("toad");
@@ -770,23 +942,24 @@ export class PlayerVisual {
     this.toad?.update(dt);
     // (Only when it changes: the Blade's bats hide her too.)
     const changed = !!this.toad?.ready;
-    const hidden = changed || (this.isImage && !this.isAlive) ? this.model : null;
+    const hidden = changed || ((this.isImage || this.isGhost) && !this.isAlive) ? this.model : null;
     if (hidden !== this.hiddenModel) {
       if (this.hiddenModel && this.hiddenModel === this.model) this.hiddenModel.setShown(true);
       hidden?.setShown(false);
       this.hiddenModel = hidden;
     }
-    if (!this.model && !this.elemental && !this.idol && !this.mirror) this.body.setEnabled(!changed);
+    if (!this.model && !this.crafted) this.body.setEnabled(!changed);
   }
 
   private updateAnimation() {
-    if (this.elemental || this.idol || this.mirror) {
+    if (this.crafted) {
       const now = performance.now();
       const dt = Math.max((now - this.lastTime) / 1000, 1e-3);
       this.lastTime = now;
       this.elemental?.update(dt, this.isAlive);
       this.idol?.update(dt, this.isAlive, this.state.hp);
       this.mirror?.update(dt, this.isAlive);
+      this.ballista?.update(dt, this.isAlive);
       return;
     }
     const now = performance.now();
@@ -817,11 +990,13 @@ export class PlayerVisual {
     this.updateGuardCone();
     if (!this.isAlive || this.state.forced || SWING_STOPPERS.some((kind) => this.hasEffect(kind))) this.swing?.stop();
     if (!this.isAlive || SHOT_STOPPERS.some((kind) => this.hasEffect(kind))) {
+      this.dropCast();
       this.shots?.leave();
       this.whirlsUntil = 0;
       this.model?.guns?.rest();
       this.model?.pickaxe?.rest();
     }
+    this.updateCastGesture();
     // Held by a heavy blow (hitStop): the animator would start walking or idling again.
     if (performance.now() < this.frozenUntil) return;
     this.animator?.update({
@@ -835,8 +1010,9 @@ export class PlayerVisual {
       rampart: this.hasEffect("rampart"),
       rooted: this.hasEffect("root"),
       pacified: this.hasEffect("pacified"),
-      forward: this.forwardSpeed,
-      right: this.rightSpeed,
+      // (Carried along: his legs are still.)
+      forward: this.ridesCart || this.isGhost ? 0 : this.forwardSpeed,
+      right: this.ridesCart || this.isGhost ? 0 : this.rightSpeed,
     });
     // Le bâton passe dans le dos pendant l'incantation et le geste du sort, puis revient en main.
     this.model?.setStowed(this.isAlive && (casting || (this.animator?.performingAbility ?? false)));
@@ -874,18 +1050,22 @@ export class PlayerVisual {
     this.toad?.dispose();
     this.idol?.dispose();
     this.mirror?.dispose();
+    this.ballista?.dispose();
     this.elemental?.dispose();
     this.swing?.dispose();
     this.fall?.dispose();
+    this.somersault?.dispose();
+    this.sneak?.dispose();
     this.shots?.dispose();
     this.animator?.dispose();
+    this.unveil();
     this.model?.dispose();
     this.root.dispose(false, true);
   }
 
   // Un mort est couché au sol et grisé (le personnage animé joue sa propre animation de mort).
   private applyLifeState() {
-    if (this.model || this.elemental || this.idol || this.mirror) return;
+    if (this.model || this.crafted) return;
     const alive = this.isAlive;
     this.body.rotation.x = alive ? 0 : Math.PI / 2;
     this.body.position.y = alive ? BODY_HEIGHT / 2 : 0.5;

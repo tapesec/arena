@@ -48,6 +48,8 @@ export const TOAD = { speed: 0.4, stray: 3, regen: 0.05, back: 0.25 };
 // The Necromancer's golem: no enemy walks closer to its middle than its radius and their own (m); it stops this far from its
 // target (m), so that whoever it corners always has a way out along the walls.
 export const GOLEM = { radius: 0.8, stop: 2 };
+// The Mirage's mirrors stand in everyone's way, hers too (2027-01-01): one goes round them.
+export const MIRROR_RADIUS = 0.45;
 // Mirror Image, Dynamite, Golem: a second press this soon (s) after the first is a double tap, not a wish to use it again.
 export const MIRROR_DOUBLE_TAP = 0.4;
 

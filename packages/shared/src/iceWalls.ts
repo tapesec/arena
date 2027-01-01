@@ -355,18 +355,24 @@ export function pushedByNet(pos: Position, net: WallLine, angle: number, step: n
   return push > 0 ? { x: pos.x + f.x * push, z: pos.z + f.z * push } : null;
 }
 
+// What stands in the way of a walker, round: a golem, or a mirror with its own radius.
+export interface Body extends Position {
+  radius?: number;
+}
+const reachOf = (body: Body) => (body.radius ?? GOLEM.radius) + PLAYER_RADIUS;
+
 // A long step (a Charge covers 2 m at once) stopped at the first golem it meets, instead of jumping over it.
-export function stopAtBodies(from: Position, to: Position, bodies: Iterable<Position>): Position {
+export function stopAtBodies(from: Position, to: Position, bodies: Iterable<Body>): Position {
   const [dx, dz] = [to.x - from.x, to.z - from.z];
   const length = Math.hypot(dx, dz);
   if (length < 1e-6) return to;
   const [ux, uz] = [dx / length, dz / length];
-  const reach = GOLEM.radius + PLAYER_RADIUS;
   let run = length;
   for (const body of bodies) {
     const [bx, bz] = [body.x - from.x, body.z - from.z];
     const ahead = bx * ux + bz * uz;
     const across = Math.abs(bx * -uz + bz * ux);
+    const reach = reachOf(body);
     // (Behind, or passed by.)
     if (ahead <= 0 || across >= reach) continue;
     run = Math.min(run, Math.max(0, ahead - Math.sqrt(reach * reach - across * across)));
@@ -376,11 +382,11 @@ export function stopAtBodies(from: Position, to: Position, bodies: Iterable<Posi
 
 // A step kept off the enemy golems: it never comes closer to one than their two radii, and slides round it. Whoever is
 // already closer is not pushed: it may only walk away.
-export function holdOffBodies(from: Position, to: Position, bodies: Iterable<Position>): Position {
+export function holdOffBodies(from: Position, to: Position, bodies: Iterable<Body>): Position {
   let next = to;
   for (const body of bodies) {
     const before = Math.hypot(from.x - body.x, from.z - body.z);
-    const reach = Math.min(GOLEM.radius + PLAYER_RADIUS, before);
+    const reach = Math.min(reachOf(body), before);
     const dx = next.x - body.x;
     const dz = next.z - body.z;
     const after = Math.hypot(dx, dz);

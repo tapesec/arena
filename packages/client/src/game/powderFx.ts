@@ -285,10 +285,12 @@ interface Quarrel {
   stopAt?: Vector3;
   // It was already in the air then: it is planted there at once.
   cut?: boolean;
+  // A bolt of the ballista: bigger, its feathers the red of the Builder.
+  heavy: boolean;
 }
 
 export class QuarrelFx {
-  private base: Mesh | null = null;
+  private readonly bases: { light: Mesh | null; heavy: Mesh | null } = { light: null, heavy: null };
   private material: ShaderMaterial | null = null;
   private quarrels: Quarrel[] = [];
   private readonly to = new Vector3();
@@ -299,8 +301,8 @@ export class QuarrelFx {
   constructor(private scene: Scene, private powder: PowderFx) {}
 
   // The crossbow shoots at target: nose gives where from, as the bolt leaves.
-  shoot(nose: () => Vector3 | null, target: TransformNode, by = "", release = AUTO_SHOT_RELEASE, flight = 0, speed?: number) {
-    this.quarrels.push({ by, age: 0, release, flight, speed, nose, target, from: new Vector3(), mesh: null, planted: null, hold: { at: new Vector3(), way: new Vector3(), inTarget: false } });
+  shoot(nose: () => Vector3 | null, target: TransformNode, by = "", release = AUTO_SHOT_RELEASE, flight = 0, speed?: number, heavy = false) {
+    this.quarrels.push({ by, heavy, age: 0, release, flight, speed, nose, target, from: new Vector3(), mesh: null, planted: null, hold: { at: new Vector3(), way: new Vector3(), inTarget: false } });
   }
 
   // The first one in the air from this shooter to this target is stopped here, and stays planted there.
@@ -340,6 +342,11 @@ export class QuarrelFx {
       // It moves with what it is in. (Never its child: a character that leaves disposes of the materials of its children,
       // and all the bolts share theirs.)
       if (one.hold.inTarget) {
+        // (Vanished: it would give her away.)
+        if (!one.target.isEnabled()) {
+          mesh.dispose();
+          return false;
+        }
         const world = refreshWorld(one.target);
         Vector3.TransformCoordinatesToRef(one.hold.at, world, mesh.position);
         Vector3.TransformNormalToRef(one.hold.way, world, this.way);
@@ -357,7 +364,7 @@ export class QuarrelFx {
     if (!one.mesh) {
       one.from.copyFrom(one.nose() ?? this.to);
       one.flight ||= autoShotFlight(Vector3.Distance(one.from, this.to), one.speed);
-      one.mesh = this.make();
+      one.mesh = this.make(one.heavy ? "heavy" : "light");
     }
     this.to.subtractToRef(one.from, this.way);
     const distance = this.way.length();
@@ -390,16 +397,16 @@ export class QuarrelFx {
     return true;
   }
 
-  private make(): Mesh {
-    this.base ??= this.build();
-    const mesh = this.base.clone("quarrel", null, true);
+  private make(kind: "light" | "heavy"): Mesh {
+    const base = (this.bases[kind] ??= this.build(kind === "heavy"));
+    const mesh = base.clone("quarrel", null, true);
     mesh.rotationQuaternion = new Quaternion();
     mesh.isPickable = false;
     mesh.setEnabled(true);
     return mesh;
   }
 
-  private build(): Mesh {
+  private build(heavy: boolean): Mesh {
     const part = (options: Parameters<typeof CreateCylinder>[1], y: number, color: Color3) => {
       const mesh = CreateCylinder("quarrel-part", { tessellation: 7, ...options }, this.scene);
       mesh.bakeTransformIntoVertices(TRANSLATE(y));
@@ -413,7 +420,8 @@ export class QuarrelFx {
       part({ height: LENGTH * 0.2, diameterTop: 0, diameterBottom: 0.17, tessellation: 4 }, -LENGTH * 0.1, steel),
       part({ height: LENGTH * 0.05, diameter: 0.105 }, -LENGTH * 0.21, steel),
     ];
-    // Three feathers, in his jade.
+    const feathers = heavy ? new Color3(0.86, 0.3, 0.14) : jade;
+    // Three feathers, in the color of its master.
     for (let i = 0; i < 3; i++) {
       const a = (i * Math.PI * 2) / 3;
       const [c, s] = [Math.cos(a), Math.sin(a)];
@@ -427,11 +435,12 @@ export class QuarrelFx {
       data.indices = [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6];
       const mesh = new Mesh("quarrel-part", this.scene);
       data.applyToMesh(mesh);
-      parts.push(paint(mesh, jade));
+      parts.push(paint(mesh, feathers));
     }
     const base = Mesh.MergeMeshes(parts, true)!;
     base.name = "quarrel";
-    this.material = new ShaderMaterial("quarrel", this.scene, { vertex: "quarrel", fragment: "quarrel" }, { attributes: ["position", "normal", "color"], uniforms: ["world", "viewProjection"] });
+    if (heavy) base.bakeTransformIntoVertices(Matrix.Scaling(1.9, 1.5, 1.9));
+    this.material ??= new ShaderMaterial("quarrel", this.scene, { vertex: "quarrel", fragment: "quarrel" }, { attributes: ["position", "normal", "color"], uniforms: ["world", "viewProjection"] });
     this.material.backFaceCulling = false;
     base.material = this.material;
     base.isPickable = false;
@@ -446,9 +455,10 @@ export class QuarrelFx {
 
   dispose() {
     this.clear();
-    this.base?.dispose();
+    this.bases.light?.dispose();
+    this.bases.heavy?.dispose();
     this.material?.dispose();
-    this.base = null;
+    this.bases.light = this.bases.heavy = null;
     this.material = null;
   }
 }

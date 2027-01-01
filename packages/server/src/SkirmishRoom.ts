@@ -56,7 +56,7 @@ import { Pathfinder } from "./bots/Pathfinder";
 import { announcements } from "./announcements";
 import { CombatSystem } from "./CombatSystem";
 import { Summons } from "./combat/Summons";
-import { syncDynamites, syncShelters, syncSmokes, syncWalls } from "./combat/walls";
+import { syncDynamites, syncTornadoes, syncTraps, syncShelters, syncSmokes, syncWalls } from "./combat/walls";
 import { reportError } from "./errorReporting";
 import { claimName, nameKey, randomName } from "./names";
 import { addressOf } from "./address";
@@ -119,6 +119,10 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     shelters: (shelters) => syncShelters(this.state, shelters),
     smokes: (smokes) => syncSmokes(this.state, smokes),
     dynamites: (dynamites) => syncDynamites(this.state, dynamites),
+    traps: (traps) => syncTraps(this.state, traps),
+    tornadoes: (tornadoes) => syncTornadoes(this.state, tornadoes),
+    ballista: (caster, at, effect) => this.summons.setUpBallista(caster, at, effect),
+    specter: (caster, dead, effect) => this.summons.raiseSpecter(caster, dead, effect),
     golem: (caster, target) => this.summons.raiseGolem(caster, target),
     summon: (caster, target, effect) => this.summons.spawn(caster, target, effect),
     idol: (caster, effect, abilityId) => this.summons.plant(caster, effect, abilityId),

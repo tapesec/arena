@@ -17,6 +17,7 @@ function self(overrides: Partial<SelfFrame> = {}, effects: EffectKind[] = []): S
     isBot: false,
     hp: 1000,
     maxHp: 1000,
+    lostHp: 0,
     cast: null,
     effects: effects.map((kind) => ({ kind, remaining: 5, duration: 5, sourceId: "x", source: "x" }) as SelfFrame["effects"][number]),
     classId: "arcaniste",
@@ -28,6 +29,9 @@ function self(overrides: Partial<SelfFrame> = {}, effects: EffectKind[] = []): S
     image: 0,
     charging: false,
     mirror: false,
+    traps: 0,
+    pillar: false,
+    dead: -1,
     ...overrides,
   };
 }
@@ -38,6 +42,7 @@ function enemy(overrides: Partial<TargetFrame> = {}): TargetFrame {
     isBot: false,
     hp: 1000,
     maxHp: 1000,
+    lostHp: 0,
     cast: null,
     effects: [],
     classId: "lame",
@@ -138,6 +143,12 @@ test("the Metamorphosis is refused on a summoned creature, not the other spells"
   }
 });
 
+test("the Nightrunner: no third trap while two are laid", () => {
+  const trap = ability("wolfTrap");
+  assert.equal(state(trap, self({ classId: "tireur", traps: 1 }), null), "ready");
+  assert.equal(abilityStatus(trap, self({ classId: "tireur", traps: 2 }), null).reason, errorText("trapsLaid"));
+});
+
 test("the Marksman: no mirror, no Passage nor High Noon; smoke hides an enemy; no Contract on a mirror", () => {
   for (const id of ["passage", "highNoon"]) {
     assert.equal(abilityStatus(ability(id), self({ classId: "tireur" }), null).reason, errorText("needMirror"));
@@ -147,4 +158,14 @@ test("the Marksman: no mirror, no Passage nor High Noon; smoke hides an enemy; n
   assert.equal(abilityStatus(ability("buckshot"), mine, enemy({ smoked: true })).reason, errorText("smoke"));
   assert.equal(state(ability("buckshot"), mine, enemy()), "ready");
   assert.equal(abilityStatus(ability("contract"), mine, enemy({ classId: "mirror" as TargetFrame["classId"] })).reason, errorText("summoned"));
+});
+
+test("the second abilities: Heavy Blow on a pillar at hand, Raise the Dead on any dead within reach", () => {
+  const builder = (overrides: Partial<SelfFrame>) => self({ classId: "batisseur", ...overrides });
+  assert.equal(state(ability("heavyBlow"), builder({}), null), "noTarget");
+  assert.equal(state(ability("heavyBlow"), builder({ pillar: true }), null), "ready");
+  const range = ability("raiseDead").range;
+  assert.equal(abilityStatus(ability("raiseDead"), self({ classId: "necromancien" }), null).reason, errorText("noDead"));
+  assert.equal(state(ability("raiseDead"), self({ classId: "necromancien", dead: range }), null), "ready");
+  assert.equal(state(ability("raiseDead"), self({ classId: "necromancien", dead: range + 1 }), null), "range");
 });

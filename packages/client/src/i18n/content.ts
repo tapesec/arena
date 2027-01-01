@@ -21,7 +21,7 @@ export function effectLabel(kind: string): string {
   return EFFECTS[kind as EffectKind]?.label ?? kind;
 }
 
-const SUMMON_NAMES_EN = { fireElemental: "Fire elemental", idol: "Idol", mirrorImage: "Mirror image", mirror: "Mirror", golem: "Golem" };
+const SUMMON_NAMES_EN = { fireElemental: "Fire elemental", idol: "Idol", mirrorImage: "Mirror image", mirror: "Mirror", golem: "Golem", ballista: "Ballista", specter: "Specter" };
 
 export function className(id: string): string {
   // Summoned units (the Arcanist's fire elementals).

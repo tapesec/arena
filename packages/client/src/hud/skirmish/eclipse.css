@@ -84,6 +84,14 @@ html.touch .ec-shade {
   -webkit-mask: var(--hole);
   mask: var(--hole);
 }
+/* Greatest life taken off for a while (Consumption): hatched violet, at the end of the ring. */
+.ec-lost {
+  background: repeating-linear-gradient(45deg, #b57bff 0 calc(var(--u) * 3), #3a1758 0 calc(var(--u) * 6));
+  -webkit-mask: var(--hole), conic-gradient(transparent calc(100% - var(--lost)), #000 0);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--hole), conic-gradient(transparent calc(100% - var(--lost)), #000 0);
+  mask-composite: intersect, add;
+}
 .ec-low { --ring: #ff4b3a; }
 .ec-low.ec-self,
 .ec-low.ec-ally { animation: ec-low 0.8s ease-in-out infinite alternate; }

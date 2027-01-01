@@ -635,14 +635,6 @@ body,
   animation-delay: 0.2s;
 }
 
-/* Near sight : deux yeux fermés, violets, qui clignent lentement. */
-.status-nearSight {
-  gap: 6px;
-  color: #d9b8ff;
-  filter: drop-shadow(0 0 2px #000);
-  animation: blink 2.4s ease-in-out infinite;
-}
-
 @keyframes blink {
   0%,
   100% {
@@ -848,7 +840,7 @@ body,
   background: #fff3c4;
   transition: transform 0.35s ease-in 0.25s;
 }
-.target-bar-trail.target-bar-snap {
+.target-bar .target-bar-snap {
   transition: none;
 }
 .target-bar-enemy .target-bar-fill {
@@ -856,6 +848,15 @@ body,
 }
 .target-bar-ally .target-bar-fill {
   background: linear-gradient(#7cf58a, #2fa443);
+}
+
+/* Greatest life taken off for a while (Consumption). */
+.target-bar-lost {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 0;
+  background: repeating-linear-gradient(45deg, #b57bff 0 2px, #3a1758 0 4px);
+  transition: width 0.2s ease-out;
 }
 
 @keyframes target-bob {

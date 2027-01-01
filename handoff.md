@@ -1,4 +1,4 @@
-# Passation — état au 2026-12-31
+# Passation — état au 2027-01-01
 
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
@@ -7,14 +7,13 @@
 >
 > **1. PR 129** (cigare, lampe, coup de pioche, dynamite de Jabal) : assets publiés le 2027-01-01 et sauvegardés dans le bucket de développement ; fusion faite le même jour, à l'accord du concepteur, une fois la CI verte (à vérifier avec `gh pr view 129` en cas de doute).
 >
-> **2. Ensuite : les nouvelles compétences**, décidées avec le concepteur, rien n'est codé. Tableau, chiffres et règles : `gdd-3v3.md`, « Compétences en plus pour Jabal, Tolla, Zahra et Knave » ; méthode : `recette-classes.md`. Nouvelle branche, **Jabal d'abord** (baliste, coup puissant, wagonnet, bouffée de cigare, secousse), complet (règles, bots, effets, sons, icônes), puis il teste avant Tolla, Zahra et Knave. Repères :
->    - elles s'ajoutent au catalogue (`MORE_ABILITIES`, `shared/src/skirmish.ts`), la barre garde quatre cases ;
->    - Jabal est dans le wagonnet, et prend lui aussi les dégâts et le stun quand il percute un obstacle ; aucun contrôle ne l'arrête en route ;
->    - à réutiliser : aveuglement du Coup de soleil et `nearSight` pour la bouffée, `topplePillar` pour le coup puissant, tir d'une invocation (`combat/Summons.ts`) pour la baliste ;
->    - les miroirs de Zahra deviennent infranchissables pour tout le monde, elle comprise (bots à adapter) ;
->    - encore seulement proposés : les 150 dégâts du coup puissant et les chiffres de la tornade ; nom à trouver pour la baisse de vie maximale.
->
-> **Retours du concepteur sur la PR 129** : dynamite validée (« très bien ») ; la fumée du cigare a été baissée deux fois, la dernière version et le nouveau coup de pioche attendent son avis. Son de la mèche jamais écouté. Les bots ne s'écartent pas d'une dynamite ennemie.
+> **2. Les 19 nouvelles compétences de Jabal, Tolla, Zahra et Knave : ÉCRITES le 2027-01-01**, branche `jabal-abilities`, poussée en PR brouillon (les retours du concepteur sur les quatre personnages sont appliqués ; lot de Tolla et salto de Zahra validés). Complètes : règles et tests, bots et barres préparées, effets, modèles, sons, icônes peintes, textes. Chiffres, choix faits en codant et mesures : `gdd-3v3.md`, « Compétences en plus pour Jabal, Tolla, Zahra et Knave » ; dessin : `direction-artistique-sorts.md`, dernière section. Filmées une par une. **Premiers retours du concepteur sur Jabal appliqués le 2027-01-01, à revoir par lui** : rails du wagonnet, geste de la pioche, bon moment du wagonnet, « Brise-charge » qui rend aussitôt la compétence (Faille, Mur, Filet, Nova), signes « aveuglé » et « vision réduite ». Repères :
+>    - le Tireur est déjà en ligne : à la fusion, celles de Zahra et de Knave arrivent chez les joueurs ; celles de Jabal et Tolla restent masquées avec leur classe ;
+>    - **avant la fusion, publier les assets** (`deploy-assets`, avec son accord) puis commiter `assets-manifest.json` : 4 GLB dans `models/summons/`, 20 icônes, 20 sons. D'ici là, le test « Manifeste des assets » échoue, c'est normal ;
+>    - sons générés par ElevenLabs et mesurés, jamais écoutés ; visée à la souris vérifiée dans Chrome sans fenêtre, au pouce jamais essayée ;
+>    - sources : icônes `~/devProject/tripo-out/interface-3v3/icones-2026-12-30/planche-*-2.png` et `planche-tireur-3.png`, films `~/devProject/tripo-out/controles/comp2/` ;
+>    - réglé avec lui le 2027-01-01 : Consomption = crâne 3D et deux fils verts, lien maléfique tressé, vie maximale perdue hachurée. **Lot de Tolla validé.** Knave : Carreau empoisonné à 6 s, Coup de crosse à 10 m, Haut les mains ! à 20 m, Piège à loup posé à 7,5 m, deux en réserve (la charge part quand il se referme : `storeReadyAt`). Corbeau : tourne plus haut et fond sur sa cible à chaque coup (`ravenFlight.ts`). Livre des compétences du salon : la liste défile sous son titre. Zahra : Mirage translucide (les matériaux des modèles se disent opaques, `seeThrough` l'enlève le temps qu'il faut) et course furtive ; fronde qui tourne pendant la Bille assommante, bille qui se charge, éclat 0,6 s avant le tir. Bond des voiles : salto arrière (`somersault.ts`). (`updateCrafts` lisait deux fois un itérateur : les grains d'or et le sable du retour du Mirage ne se voyaient pas.)
+>    - à trancher avec lui : le nom « Consomption », les 150 dégâts du Coup puissant, les chiffres de la tornade, la force du Ricochet (76 % entre bots) et de la barre « Haut les mains ! » de Knave (86 %).
 >
 > **À la reprise** : vérifier que la PR est bien fusionnée et le déploiement passé ; faire essayer par le concepteur le Pilier en deux temps et le Tunnel (dont un vrai téléphone, et leurs sons) ; chercher pourquoi la Lame du Crépuscule écrase Jabal entre bots ; puis, avec son accord, sortir les deux classes en vidant `UNRELEASED_CLASSES` (`recette-classes.md`). Partir d'une nouvelle branche depuis `main`.
 

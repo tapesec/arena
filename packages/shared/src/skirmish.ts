@@ -53,6 +53,10 @@ const MORE_ABILITIES: Record<string, string[]> = {
   arcaniste: ["frostbolt", "mirrorImage", "bubble", "toad"],
   "lame-0": ["thrownParasol", "backlight", "plantedParasol", "daybreak"],
   "lame-1": ["stalk", "bloodPact", "openWound", "bloodCall"],
+  "tireur-0": ["vanish", "stunBead", "veilLeap", "ricochet", "sandTornado"],
+  "tireur-1": ["poisonBolt", "handsUp", "gunButt", "wolfTrap", "thievingRaven"],
+  "batisseur-0": ["ballista", "heavyBlow", "minecart", "cigarPuff", "tremor"],
+  "necromancien-1": ["baleBolt", "consumption", "raiseDead", "baleLink"],
 };
 
 export const BAR_SIZE = 4;
@@ -141,6 +145,26 @@ const PREPARED_BARS: Record<string, string[][]> = {
     ["lacerate", "bite", "batSwarm", "stalk"],
     ["lacerate", "bite", "batSwarm", "bloodPact"],
     ["lacerate", "openWound", "batSwarm", "bloodCall"],
+  ],
+  "tireur-0": [
+    ["glassBead", "ricochet", "stunBead", "veilLeap"],
+    ["glassBead", "standingMirror", "highNoon", "vanish"],
+    ["glassBead", "ricochet", "sandTornado", "veilLeap"],
+  ],
+  "tireur-1": [
+    ["buckshot", "contract", "grapple", "poisonBolt"],
+    ["buckshot", "handsUp", "gunButt", "wolfTrap"],
+    ["buckshot", "contract", "thievingRaven", "smokeBomb"],
+  ],
+  "batisseur-0": [
+    ["pillar", "heavyBlow", "tremor", "dynamite"],
+    ["pillar", "heavyBlow", "ballista", "cigarPuff"],
+    ["heavyBlow", "minecart", "tunnel", "tremor"],
+  ],
+  "necromancien-1": [
+    ["baleBolt", "blight", "golem", "dread"],
+    ["baleBolt", "blight", "consumption", "net"],
+    ["baleBolt", "net", "raiseDead", "baleLink"],
   ],
 };
 

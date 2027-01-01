@@ -36,6 +36,8 @@ export type GameErrorCode =
   | "needGlint"
   // The Mirage: no mirror standing (Passage, High Noon).
   | "needMirror"
+  // The Nightrunner: all his traps are laid already.
+  | "trapsLaid"
   // The Builder: his pickaxe is not back.
   | "weaponAway"
   // The Necromancer: her net could not walk from there.
@@ -43,6 +45,10 @@ export type GameErrorCode =
   | "noExit"
   // A cloud of smoke hides the target.
   | "smoke"
+  // The Mirage is out of sight.
+  | "vanished"
+  // The Necromancer: nobody dead to raise within reach.
+  | "noDead"
   // Combo : ne part que juste après une autre technique (son identifiant est envoyé avec le code).
   | "combo"
   // Disarmed: no melee technique, no ability that needs the weapon.

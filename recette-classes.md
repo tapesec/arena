@@ -128,6 +128,7 @@ Lire d'abord `direction-artistique-sorts.md`.
 ```sh
 npx tsx scripts/film-ability.mts lame 1 lacerate,bite
 npx tsx scripts/film-ability.mts lame 0 parasol foe=pretre answer=smite gap=6
+npx tsx scripts/film-ability.mts necromancien 1 raiseDead corpse=2         # un mort à relever ; crowd=<m> : ennemis groupés ; watch=self, every=<s>
 npx tsx scripts/film-ability.mts pretre 0 divineShield on=self answer=auto   # toute compétence du catalogue ; sur soi
 FILM_SHIFT=1 npx tsx scripts/film-ability.mts gardien 1 batteringRam watch=foe   # suit l'ennemi ; un second film en même temps
 npx tsx scripts/film-ability.mts arcaniste 1 mirrorImage again=1100   # s'écarte puis rappuie (ms) : compétence à deux appuis

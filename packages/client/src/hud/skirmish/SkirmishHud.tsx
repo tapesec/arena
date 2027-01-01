@@ -94,7 +94,7 @@ function Mate({ member, camp, hotkey, tone = "ally", onSelect }: { member: Group
         onSelect();
       }}
     >
-      <Portrait classId={member.classId} camp={camp} hp={member.hp} maxHp={member.maxHp} tone={tone} />
+      <Portrait classId={member.classId} camp={camp} hp={member.hp} maxHp={member.maxHp} lostHp={member.lostHp} tone={tone} />
       <div className="ec-words">
         <div>
           {character} {hotkey && !IS_TOUCH && <kbd className="ec-hotkey">{hotkey}</kbd>}
@@ -162,7 +162,7 @@ function Self({ self, camp }: { self: SelfFrame; camp: number }) {
       onSelect={() => actions?.selectSelf()}
       portrait={
         <span className="ec-self-portrait">
-          <Portrait classId={self.classId} camp={camp} hp={self.hp} maxHp={self.maxHp} tone="self" />
+          <Portrait classId={self.classId} camp={camp} hp={self.hp} maxHp={self.maxHp} lostHp={self.lostHp} tone="self" />
           {wellTimed && (
             <span key={wellTimed.seq} className={`ec-timely${wellTimed.word === "dodge" ? " ec-timely-long" : ""}`} role="status">
               {t(`timely.${wellTimed.word}`)}
@@ -186,7 +186,7 @@ function Target({ target, camp }: { target: TargetFrame; camp: number }) {
       name={characterName(target.classId, target.isAlly ? camp : 1 - camp)}
       who={<Who unit={target} />}
       life={target.hp <= 0 ? t("frame.dead") : formatNumber(target.hp)}
-      portrait={<Portrait classId={target.classId} camp={target.isAlly ? camp : 1 - camp} hp={target.hp} maxHp={target.maxHp} tone={tone} />}
+      portrait={<Portrait classId={target.classId} camp={target.isAlly ? camp : 1 - camp} hp={target.hp} maxHp={target.maxHp} lostHp={target.lostHp} tone={tone} />}
       effects={<Effects effects={target.effects} />}
     >
       {target.cast ? (

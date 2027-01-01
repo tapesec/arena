@@ -77,7 +77,16 @@ export type EffectKind =
   | "weaponAway"
   // The Necromancer (3v3): rotting (dot), fleeing whatever its player asks.
   | "blighted"
-  | "feared";
+  | "feared"
+  // The Necromancer, more (2027-01-01): losing some of its greatest life (value: how much so far), bound to her.
+  | "withered"
+  | "baleLink"
+  // The Mirage: nobody of the other team sees her.
+  | "vanished"
+  // The Nightrunner: poisoned by his bolt (dot, and heals less), at gunpoint (its next action costs it dear), his raven on it.
+  | "venom"
+  | "heldUp"
+  | "raven";
 
 export type EffectCategory = "control" | "debuff" | "immunity" | "buff";
 
@@ -139,6 +148,12 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
   blighted: { label: "Flétrissure", category: "debuff" },
   feared: { label: "Effrayé", category: "control" },
   armorBroken: { label: "Armure brisée", category: "debuff" },
+  withered: { label: "Consomption", category: "debuff" },
+  baleLink: { label: "Lien maléfique", category: "debuff" },
+  vanished: { label: "Mirage", category: "buff" },
+  venom: { label: "Empoisonné", category: "debuff" },
+  heldUp: { label: "Haut les mains !", category: "debuff" },
+  raven: { label: "Corbeau voleur", category: "debuff" },
 };
 
 // Durée restante envoyée pour un effet sans limite de temps.

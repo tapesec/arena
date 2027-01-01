@@ -32,6 +32,11 @@ import { DAWN_SPELLS, DawnFx, SUN, SUN_PALETTE, type DawnActor } from "./dawnFx"
 import { ARCANE_SPELLS, ArcaneFx } from "./arcaneFx";
 import { MARKSMAN_SPELLS, MarksmanFx } from "./marksmanFx";
 import { GRAVE_SPELLS, GraveFx } from "./graveFx";
+import { SIEGE_SPELLS, SiegeFx } from "./siegeFx";
+import { BALE_SPELLS, BaleFx } from "./baleFx";
+import { DUNE_SPELLS, DuneFx } from "./duneFx";
+import { TRAP_SPELLS, TrapFx } from "./trapFx";
+import type { CraftActor, Cues } from "./fxBits";
 import type { SpellLight } from "./spellLights";
 import { AFFLICTIONS, AREA_REVIVE, BODY_CENTER, OWN_AFFLICTION, VISUALS, type CodeVisual } from "./codeVisuals";
 
@@ -169,6 +174,14 @@ export class SpellEffects {
   // The Marksmen's shots, mirrors, contract and smoke (driven by the game too).
   readonly marksman: MarksmanFx;
   readonly grave: GraveFx;
+  // The second set of abilities (2027-01-01): the Builder's, the Necromancer's, the Mirage's, the Nightrunner's.
+  readonly siege: SiegeFx;
+  readonly bale: BaleFx;
+  readonly dune: DuneFx;
+  readonly trap: TrapFx;
+  private readonly inSight: CraftActor[] = [];
+  private readonly everyone: CraftActor[] = [];
+  private readonly crafts: readonly (SiegeFx | BaleFx | DuneFx | TrapFx)[];
   // Flat marks of the spells drawn in the bolt's style (rings, circles, halos), shared by HolyFx and MeleeFx.
   readonly fxMarks: FxMarks;
   // Weapons knocked out of a disarmed character's hands (the Guardian's Riposte).
@@ -215,6 +228,12 @@ export class SpellEffects {
     this.arcane = new ArcaneFx(scene, this.bolts, this.fxMarks);
     this.marksman = new MarksmanFx(scene, this.bolts, this.fxMarks, this.grapples, heightAt);
     this.grave = new GraveFx(scene, this.bolts, heightAt, this.marksman.billows);
+    const { quarrels, beads, powder, billows } = this.marksman;
+    this.siege = new SiegeFx(scene, this.bolts, this.fxMarks, quarrels, (at, towards, puffs, scale) => this.marksman.dust(at, towards, puffs, scale), billows, heightAt);
+    this.bale = new BaleFx(scene, this.bolts, this.fxMarks, heightAt);
+    this.dune = new DuneFx(scene, this.bolts, beads, this.fxMarks, billows, heightAt);
+    this.trap = new TrapFx(scene, this.bolts, quarrels, powder, heightAt);
+    this.crafts = [this.siege, this.bale, this.dune, this.trap];
     this.disarms = new DisarmFx(scene, this.fxMarks, heightAt);
     this.particles.ground = heightAt;
     this.particles.prewarm(P.RECIPES);
@@ -317,6 +336,7 @@ export class SpellEffects {
     // The blows of the Guardian and of the Blade are drawn by MeleeFx, the Guard by GuardFx, the Blades' own spells by BloodFx and DawnFx, lights included.
     if (MELEE_SPELLS.has(abilityId) || GUARD_SPELLS.has(abilityId) || BLOOD_SPELLS.has(abilityId) || DAWN_SPELLS.has(abilityId)) return;
     if (FIREBALL_SPELLS.has(abilityId) || FROST_NOVA_SPELLS.has(abilityId) || ARCANE_SPELLS.has(abilityId) || MARKSMAN_SPELLS.has(abilityId) || GRAVE_SPELLS.has(abilityId)) return;
+    if (SIEGE_SPELLS.has(abilityId) || BALE_SPELLS.has(abilityId) || DUNE_SPELLS.has(abilityId) || TRAP_SPELLS.has(abilityId)) return;
     if (ownImpact) {
       if (fx.shape !== "melee") this.flash(fx.color, anchor);
       return;
@@ -362,6 +382,7 @@ export class SpellEffects {
     this.arcane.lights(out);
     this.marksman.lights(out);
     this.grave.lights(out);
+    for (const craft of this.crafts) craft.lights(out);
     this.objects.lights(out);
     for (const effect of this.effects) {
       const light = effect.light;
@@ -401,7 +422,7 @@ export class SpellEffects {
     else {
       this.bolts.stop(shooter.sessionId, target.root, at);
       this.marksman.quarrels.stop(shooter.sessionId, target.root, at);
-      this.marksman.beads.stop(shooter.sessionId, target.root, at, abilityId === "glassBead");
+      this.marksman.beads.stop(shooter.sessionId, target.root, at, abilityId !== "auto");
     }
   }
 
@@ -559,6 +580,25 @@ export class SpellEffects {
     return this.sceneryRef;
   }
 
+  // The second set of abilities (see crafts): what the server says was used, then each frame.
+  onCraft(abilityId: string, caster: CraftActor | undefined, target: CraftActor | undefined) {
+    for (const craft of this.crafts) craft.onAbility(abilityId, caster, target);
+  }
+  updateCrafts(dt: number, actors: Iterable<CraftActor>) {
+    this.inSight.length = 0;
+    this.everyone.length = 0;
+    // (An iterator is read only once.)
+    for (const actor of actors) {
+      this.everyone.push(actor);
+      if (!actor.unseen) this.inSight.push(actor);
+    }
+    // (The Mirage's own sand tells where she reappears.)
+    for (const craft of this.crafts) craft.update(dt, craft === this.dune ? this.everyone : this.inSight);
+  }
+  set craftSounds(sounds: Cues) {
+    for (const craft of this.crafts) craft.sounds = sounds;
+  }
+
   // Efface les effets passagers en cours (projectiles, impulsions, brûlures…) : la page de réglage relance sa lecture.
   clearTransient() {
     for (const effect of this.effects) {
@@ -578,6 +618,7 @@ export class SpellEffects {
     this.arcane.clear();
     this.marksman.clear();
     this.grave.clear();
+    for (const craft of this.crafts) craft.clear();
     this.bolts.clear();
     this.disarms.clear();
     this.thrownWeapons.clear();
@@ -600,6 +641,7 @@ export class SpellEffects {
     this.arcane.dispose();
     this.marksman.dispose();
     this.grave.dispose();
+    for (const craft of this.crafts) craft.dispose();
     this.disarms.clear();
     this.fxMarks.dispose();
     this.bolts.dispose();

@@ -31,7 +31,6 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   immuneEntranced: "idol",
   quickened: "smite",
   divineShield: "divineShield",
-  nearSight: "nearSight",
   burning: "burn",
   arcanePower: "arcanePower",
   renew: "renew",
@@ -52,6 +51,12 @@ export const EFFECT_ABILITIES: Partial<Record<EffectKind, string>> = {
   // (Until the Builder and the Necromancer have icons of their own.)
   weaponAway: "riposte",
   blighted: "gangrene",
+  withered: "consumption",
+  baleLink: "baleLink",
+  vanished: "vanish",
+  venom: "poisonBlade",
+  heldUp: "handsUp",
+  raven: "thievingRaven",
   feared: "backlight",
   immuneFeared: "backlight",
 };
@@ -63,5 +68,6 @@ export const OWN: Partial<Record<EffectKind, { icon: string; color: string }>> =
   root: { icon: "root", color: "#7fd0ff" },
   immuneRoot: { icon: "root", color: "#7fd0ff" },
   snare: { icon: "snare", color: "#9fd27a" },
-  blinded: { icon: "blinded", color: "#ffe066" },
+  blinded: { icon: "blinded", color: "#ffb43a" },
+  nearSight: { icon: "shortSight", color: "#b58cff" },
 };

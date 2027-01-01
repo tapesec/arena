@@ -15,11 +15,19 @@ export function turnBone(bone: TransformNode, turn: Quaternion) {
   own.multiplyToRef(bone.rotationQuaternion!, bone.rotationQuaternion!);
 }
 
-// The hips moved over whatever the clip does: the knees bend as they must, the feet stay where the clip has them.
+// A foot moved from where the clip has it (world, m), and its heel raised (radians), its toes where they are.
+export interface FootStep {
+  move: Vector3;
+  heel: number;
+}
+
+// The hips moved over whatever the clip does: the knees bend as they must, the feet stay where the clip has
+// them, or step from there.
 export function createCrouch(scene: Scene, bones: ReadonlyMap<string, TransformNode>) {
   const pelvis = bones.get("pelvis");
   const legs = ["l", "r"].map((side) => ["thigh", "calf", "foot"].map((name) => bones.get(`${name}_${side}`)));
   if (!pelvis || legs.flat().some((bone) => !bone)) return null;
+  const balls = ["l", "r"].map((side) => bones.get(`ball_${side}`));
   const laid = [pelvis, ...(legs.flat() as TransformNode[])];
   const kept = laid.map(() => new Quaternion());
   const at = new Vector3();
@@ -36,21 +44,38 @@ export function createCrouch(scene: Scene, bones: ReadonlyMap<string, TransformN
     // Put back as the clip has it: before anything is read, each frame.
     begin: restore,
     // move: of the hips (world, m); ahead: where the knees go.
-    lay(move: Vector3, ahead: Vector3) {
-      if (move.lengthSquared() < 1e-8) return;
+    // twist: of the hips (radians, to his right). feet: left, then right.
+    lay(move: Vector3, ahead: Vector3, twist = 0, feet?: readonly [FootStep, FootStep]) {
+      if (move.lengthSquared() < 1e-8 && Math.abs(twist) < 1e-4 && !feet) return;
       before ??= scene.onBeforeAnimationsObservable.add(restore, undefined, true);
       laid.forEach((bone, i) => kept[i].copyFrom((bone.rotationQuaternion ??= Quaternion.FromEulerVector(bone.rotation))));
       at.copyFrom(pelvis.position);
       written = true;
       // (Little by little, or the knees would jump as it begins.)
       const forwards = 0.25 * Math.min(1, move.length() / 0.05);
-      const feet = legs.map((leg) => placed(leg[2]!));
+      const heels = legs.map((leg, i) => {
+        const toes = balls[i];
+        if (!feet?.[i].heel || !toes) return null;
+        const ball = placed(toes);
+        const along = ball.subtract(placed(leg[2]!));
+        along.y = 0;
+        return { ball, turn: Quaternion.RotationAxis(Vector3.Cross(Vector3.UpReadOnly, along).normalize(), feet[i].heel) };
+      });
+      const soles = legs.map((leg, i) => {
+        const ankle = placed(leg[2]!);
+        const heel = heels[i];
+        if (heel) ankle.subtractInPlace(heel.ball).applyRotationQuaternionInPlace(heel.turn).addInPlace(heel.ball);
+        return feet ? ankle.addInPlace(feet[i].move) : ankle;
+      });
+      // (How the clip lays them, the turn of the hips left out.)
+      const unturned = Quaternion.RotationAxis(Vector3.UpReadOnly, -twist);
       pelvis.position.addInPlace(Vector3.TransformNormal(move, Matrix.Invert(refreshWorld(pelvis.parent as TransformNode))));
+      turnBone(pelvis, Quaternion.RotationAxis(Vector3.UpReadOnly, twist));
       legs.forEach((leg, i) => {
         const [thigh, calf, foot] = leg as TransformNode[];
         const [hip, knee, ankle] = [thigh, calf, foot].map(placed);
         const [a, b] = [Vector3.Distance(hip, knee), Vector3.Distance(knee, ankle)];
-        const way = feet[i].subtract(hip);
+        const way = soles[i].subtract(hip);
         const far = Math.max(Math.abs(a - b) + 1e-3, Math.min((a + b) * 0.998, way.length()));
         way.normalize();
         const bend = knee.subtract(hip).scaleInPlace(1 / a).addInPlace(ahead.scale(forwards));
@@ -68,7 +93,8 @@ export function createCrouch(scene: Scene, bones: ReadonlyMap<string, TransformN
         const bent = placed(calf);
         const second = swing(calf, placed(foot).subtract(bent), hip.add(way.scale(far)).subtract(bent));
         // The sole as the clip lays it.
-        turnBone(foot, Quaternion.Inverse(second.multiply(first)));
+        turnBone(foot, unturned.multiply(Quaternion.Inverse(second.multiply(first))));
+        if (heels[i]) turnBone(foot, heels[i]!.turn);
       });
     },
     dispose() {

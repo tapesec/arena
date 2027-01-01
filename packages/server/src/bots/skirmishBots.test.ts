@@ -110,6 +110,35 @@ describe("3v3 bots: human errors", () => {
     return { bot, all, run, combat, used, summons: summons.current };
   }
 
+  it("out of sight, a Mirage gets clear and holds her fire until she is seen again", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const { all: [mirage, guard], run, combat, used } = fight([{ classId: "tireur", team: 0, x: 0, z: 0, life: 0.4, bar: ["glassBead", "standingMirror", "highNoon", "vanish"] }, { classId: "gardien", team: 1, x: 0, z: 4 }]);
+    combat.setTarget("p0", "p1");
+    combat.useAbility("p0", "vanish");
+    used.length = 0;
+    // (Once 14 m away, she shoots.)
+    run(1.2);
+    assert.deepEqual(used, []);
+    assert.ok(mirage.has("vanished"), "nothing she did showed her");
+    assert.ok(Math.hypot(mirage.state.x - guard.state.x, mirage.state.z - guard.state.z) > 6);
+  });
+
+  it("at gunpoint, holds still when the shot would kill it", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const shot = (life: number) => {
+      const { all: [arcanist], run, combat, used } = fight([{ classId: "arcaniste", team: 0, x: 0, z: 0, life }, { classId: "tireur", team: 1, x: 0, z: 8, bar: ["buckshot", "handsUp", "gunButt", "wolfTrap"] }]);
+      // (Before it has begun anything.)
+      combat.setTarget("p1", "p0");
+      combat.useAbility("p1", "handsUp");
+      run(2.5);
+      return [used.includes("handsUpShot"), arcanist.alive];
+    };
+    assert.deepEqual(shot(1), [true, true], "it can take the shot");
+    assert.deepEqual(shot(0.2), [false, true], "it would have died of it");
+  });
+
   it("takes a moment to notice an enemy that appears", () => {
     const { all: [arcanist], run } = fight([{ classId: "arcaniste", team: 0, x: 0, z: 0 }, { classId: "gardien", team: 1, x: 0, z: 15 }]);
     run(HUMAN_ERRORS.reactionMin - 0.1);
@@ -147,6 +176,50 @@ describe("3v3 bots: human errors", () => {
     assert.ok(blade.used);
     assert.ok(wallBlocks({ x: 3, z: 6 }, { x: 3, z: -5 }, blade.walls[0], PLAYER_RADIUS), "across the way");
     assert.ok(!opened("arcaniste").used);
+  });
+
+  it("a Guardian stops a Charge at an ally with its Rift", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const { all, run, combat, used } = fight([
+      { classId: "gardien", team: 0, x: 5, z: 0, bar: ["rift", "powerStrike", "riposte", "batteringRam"] },
+      { classId: "pretre", team: 0, x: 0, z: -8 },
+      { classId: "gardien", team: 1, x: 0, z: 14, bar: ["charge", "powerStrike", "riposte", "batteringRam"] },
+    ]);
+    combat.setTarget(all[2].id, all[1].id);
+    combat.useAbility(all[2].id, "charge");
+    run(1.5);
+    assert.ok(used.includes("rift"));
+    assert.ok(!all[1].has("stun"), "stopped on the way");
+    // A wall already across the way: it keeps its Rift, unless the wall is gone before the Charge comes.
+    for (const left of [5, 0.6]) {
+      const barred = fight([
+        { classId: "gardien", team: 0, x: 5, z: 0, bar: ["rift", "powerStrike", "riposte", "batteringRam"] },
+        { classId: "pretre", team: 0, x: 0, z: -8 },
+        { classId: "gardien", team: 1, x: 0, z: 14, bar: ["charge", "powerStrike", "riposte", "batteringRam"] },
+        { classId: "arcaniste", team: 0, x: 0, z: -12 },
+      ]);
+      barred.combat.useAbility(barred.all[3].id, "iceWall", false, { angle: 0, at: { x: 0, z: -4 } });
+      for (let t = 0; t < 1; t += 0.05) barred.combat.tick(0.05);
+      const [wall] = barred.combat.raised;
+      assert.equal(wall.kind, "ice");
+      wall.until = barred.combat.now + left;
+      barred.combat.setTarget(barred.all[2].id, barred.all[1].id);
+      barred.combat.useAbility(barred.all[2].id, "charge");
+      barred.run(0.3);
+      assert.equal(barred.used.includes("rift"), left < 1);
+      barred.run(0.9);
+      assert.ok(!barred.all[1].has("stun"));
+    }
+    // Charged itself, the Rift runs from its feet: it keeps it.
+    const own = fight([
+      { classId: "gardien", team: 0, x: 0, z: -8, bar: ["rift", "powerStrike", "riposte", "batteringRam"] },
+      { classId: "gardien", team: 1, x: 0, z: 14, bar: ["charge", "powerStrike", "riposte", "batteringRam"] },
+    ]);
+    own.combat.setTarget(own.all[1].id, own.all[0].id);
+    own.combat.useAbility(own.all[1].id, "charge");
+    own.run(1);
+    assert.ok(!own.used.includes("rift"));
   });
 
   it("a Guardian plants its idol on two enemies, and an enemy caster shoots it to free the one it holds", (t) => {

@@ -1,5 +1,6 @@
 import { readBar,
   EFFECTS,
+  MELEE_RANGE,
   PERMANENT,
   SPELL_RANGE,
   distance,
@@ -16,7 +17,7 @@ import { readBar,
 } from "@arena/shared";
 import { abilityName } from "../i18n";
 import type { CastFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, PartyFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
-import type { MatchStateView } from "./matchState";
+import type { IceWallView, MatchStateView } from "./matchState";
 import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
 // Cadres du HUD (soi, cible, groupe, partie, équipe, chargement) construits à partir de l'état synchronisé : le jeu les
@@ -24,8 +25,13 @@ import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
 type NameOf = (id: string) => string;
 
-export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf, players: Iterable<PlayerVisual> = []): SelfFrame {
+export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefined, nameOf: NameOf, players: Iterable<PlayerVisual> = [], walls?: Map<string, IceWallView>, traps?: Map<string, { owner: string }>): SelfFrame {
+  // (One already falling is no longer to be struck.)
+  const falling = new Set([...(walls?.values() ?? [])].filter((w) => w.kind === "shadow").map((w) => String(w.pillar)));
   const units = [...players];
+  // (As the server picks it: the dead one targeted, else the nearest.)
+  const dead = units.filter((p) => !p.isAlive && !p.state.owner);
+  const gaps = (target && dead.includes(target) ? [target] : dead).map((p) => distance(self.state, p.state));
   const image = units.find((p) => p.isAlive && p.state.owner === self.sessionId && (p.state.classId as string) === "mirrorImage");
   return {
     ...unitFrame(self.state, nameOf),
@@ -40,11 +46,15 @@ export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefi
     image: image ? image.bornAt : 0,
     charging: self.state.charging,
     mirror: units.some((p) => p.isAlive && p.state.owner === self.sessionId && (p.state.classId as string) === "mirror"),
+    traps: [...(traps?.values() ?? [])].filter((t) => t.owner === self.sessionId).length,
+    pillar: [...(walls ?? [])].some(([id, w]) => w.kind === "pillar" && !falling.has(id) && w.team === self.state.team && distance(self.state, { x: (w.x1 + w.x2) / 2, z: (w.z1 + w.z2) / 2 }) - w.half <= MELEE_RANGE),
+    dead: gaps.length ? Math.ceil(Math.min(...gaps)) : -1,
   };
 }
 
 // Smoke hides the target from us. (Not our allies; and his prey, the Nightrunner always sees.)
 export function hiddenBySmoke(self: PlayerVisual, target: PlayerVisual, clouds: Iterable<SmokeCloud> | undefined): boolean {
+  if (target.state.team !== self.state.team && target.unseen) return true;
   if (!clouds || target.state.team === self.state.team || !smokeBetween(self.state, target.state, clouds)) return false;
   return ![...target.state.effects].some((e) => e.kind === "contract" && e.source === self.sessionId);
 }
@@ -90,9 +100,10 @@ function memberFrame(self: PlayerVisual | undefined, p: PlayerVisual, target: Pl
     classId: p.state.classId,
     hp: p.state.hp,
     maxHp: p.state.maxHp,
+    lostHp: lostLife(p.state),
     casting: castFrame(p.state)?.abilityName ?? null,
     effects: sortAfflictionsFirst(effectFrames(p.state, nameOf, true)),
-    inRange: !self || p === self || (distance(self.state, p.state) <= SPELL_RANGE && canSee(self.state, p.state, pillars)),
+    inRange: !self || p === self || (!p.unseen && distance(self.state, p.state) <= SPELL_RANGE && canSee(self.state, p.state, pillars)),
     isTarget: p === target,
   };
 }
@@ -197,12 +208,19 @@ export function buildLoading(loadingState: MatchStateView["loading"], selfId: st
     : [];
 }
 
+// What Consumption has taken off its greatest life, until it comes back (hatched on its life).
+export function lostLife(state: { effects: Iterable<{ kind: string; value: number }> }): number {
+  for (const effect of state.effects) if (effect.kind === "withered") return Math.max(0, effect.value);
+  return 0;
+}
+
 function unitFrame(state: PlayerView, nameOf: (id: string) => string) {
   return {
     name: state.name,
     isBot: state.isBot,
     hp: state.hp,
     maxHp: state.maxHp,
+    lostHp: lostLife(state),
     cast: castFrame(state),
     effects: effectFrames(state, nameOf),
   };

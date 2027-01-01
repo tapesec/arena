@@ -345,13 +345,15 @@ classes) : section 2, « Le bon moment ». Règle dans la fiche de la compétenc
 | Classe | Compétence | Le bon moment | Récompense |
 |---|---|---|---|
 | Gardien | Coup de bouclier | Le coup interrompt une incantation (rien sur une cible immunisée au stun, qui continue d'incanter) | Recharge 10 → 5 s |
+| Gardien | Faille | Ouverte pendant une Charge ou la course d'un wagonnet, elle l'arrête (concepteur, 2027-01-01) ; déjà là, sans récompense | Aussitôt relançable (recharge 15 → 0 s) ; la première fissure reste ouverte |
 | Prêtre | Onde de choc sacrée | Un ennemi touché incantait | Le prochain sort à incantation est instantané (5 s) |
-| Arcaniste | Mur de glace | Dressé pendant une Charge, il l'arrête (un mur déjà là aussi, sans récompense) | Chargeur ralenti de 40 % pendant 2 s |
-| Arcaniste | Nova de givre | Son root arrête une Charge, piétinement compris | Recharge 15 → 7,5 s |
+| Arcaniste | Mur de glace | Dressé pendant une Charge, il l'arrête (un mur déjà là aussi, sans récompense) | Aussitôt relançable |
+| Arcaniste | Nova de givre | Son root arrête une Charge, piétinement compris | Aussitôt relançable |
 | Lame du Crépuscule | Nuée | Un projectile ou une Charge arrive sur elle, ou une incantation qui la vise se termine | L'auteur saigne une fois (une fois par auteur et par Nuée) |
 | Nécromancien | Effroi | Il coupe une incantation | Recharge 15 → 10 s |
-| Nécromancien | Filet | Dressé pendant une Charge, il l'arrête (concepteur, 2026-12-31 ; un filet déjà là aussi, sans récompense) | Chargeur ralenti de 40 % pendant 2 s |
+| Nécromancien | Filet | Dressé pendant une Charge, il l'arrête (concepteur, 2026-12-31 ; un filet déjà là aussi, sans récompense) | Aussitôt relançable |
 | Bâtisseur | Pilier | Dressé à temps, il fait échouer un sort en cachant sa cible, ou arrête une Charge (concepteur, 2026-12-31) | Ce pilier ne compte pas dans la limite de deux : trois à la fois, jamais plus (concepteur, 2026-12-31) |
+| Bâtisseur | Wagonnet | Il coupe une incantation en chemin (concepteur, 2027-01-01) | Le choc contre l'obstacle ne l'étourdit pas |
 | Lame de l'Aube | Estoc | La cible incante, ou vient de frapper ou de lancer un sort | Un Éclat (depuis le 2026-12-25) |
 
 - **On le sent** (refait le 2026-12-29 : une étoile sur le personnage passait inaperçue) : pour celui qui réussit seulement, la case de la compétence s'illumine
@@ -367,6 +369,8 @@ classes) : section 2, « Le bon moment ». Règle dans la fiche de la compétenc
   seule la plus importante est dite ; pendant une phrase, la suivante attend 3,5 s au plus. Les grands moments remplacent la phrase, du plus fort au moins fort : dernier debout (la manche est gagnée par
   le seul combattant encore en vie), équipe éliminée (la dernière mort, par qui en a déjà abattu un autre dans la manche), doublé (deux morts en 10 s), premier sang
   (une fois par match). Une mort due à la zone n'a pas de phrase. Phrases : `game/announcerLines.ts` ; choix : `game/commentary.ts` ; grands moments : `CombatSystem.featOf`.
+- **Briser une Charge rend la compétence** (concepteur, 2027-01-01) : recharge remise à zéro aussitôt, pour toutes celles qui brisent une Charge ; le ralentissement du Mur et du Filet et la demi-recharge de la Nova ont disparu. Un même obstacle ne rend sa recharge qu'une fois. Le Pilier, à 1 s de recharge, garde sa récompense. Entre bots (environ 800 manches chacune) : Gardien avec la Faille contre le même avec la Garde 58 % (49 % à la mesure du 2026-12-30, adversaire de départ) ; Arcaniste avec Mur et Nova 48 % contre Gardien, Prêtre, Prêtre ; Tolla avec le Filet 62 % contre Gardien, Prêtre, Arcaniste.
+- **Le Wagonnet compte comme une Charge** (concepteur, 2027-01-01) : un Mur de glace, un Filet, un Pilier ou une Faille dressé pendant sa course (incantation comprise) et qui l'arrête récompense son auteur, même si Jabal meurt du choc ; déjà là, non. Passé à travers la Nuée, Jabal saigne. Les bots cherchent aussi à l'arrêter (`wallAgainstCart`).
 - **Charge** : 0,4 s de piétinement sur place (course sur place, sable projeté en arrière), 0,2 s d'accélération, puis 40 m/s : 0,75 s à 10 m, 1 s à 20 m,
   1,2 s à 30 m. Un Mur de glace l'arrête dès qu'elle le touche (elle glissait le long avant).
 - **Boule de feu et boules des élémentaires** : leur effet vient à l'arrivée, à 30 m/s comme le trait de base (`bolt` dans la fiche). Perdues si le lanceur meurt,
@@ -560,7 +564,7 @@ pendue au bout du manche.
 
 ## Compétences en plus pour Jabal, Tolla, Zahra et Knave (2027-01-01)
 
-Choisies par le concepteur, pas encore codées. Chiffres de départ, à régler entre bots ; *(proposé)* : pas encore validé.
+**Construites le 2027-01-01** avec ces chiffres (règles, bots, effets, sons, icônes peintes, textes), à essayer par le concepteur. *(proposé)* : pas encore validé.
 
 | Perso | Compétence | Effet | Portée | Incantation | Recharge |
 |---|---|---|---|---|---|
@@ -570,7 +574,7 @@ Choisies par le concepteur, pas encore codées. Chiffres de départ, à régler 
 | Jabal | **Bouffée de cigare** | Coups d'arme ratés 2 s, portée des sorts réduite 3 s | cône 6 m | — | 12 s |
 | Jabal | **Secousse** | 80 dégâts, interrompt, ralentit 2 s ; chaque pilier debout la relaie à 4 m autour de lui | 5 m | — | 12 s |
 | Tolla | **Trait maléfique** | Projectile vert : 160 dégâts, 220 sur une cible sous Flétrissure | 25 m | 1,5 s | — |
-| Tolla | **Baisse de vie max** (nom à trouver) | 25 % en 10 s ; 15 s, ou jusqu'à sa mort | 25 m | 1,5 s | 15 s |
+| Tolla | **Consomption** *(nom proposé)* | 25 % de vie maximale en moins, perdus en 10 s ; 15 s en tout, ou jusqu'à sa mort | 25 m | 1,5 s | 15 s |
 | Tolla | **Relève** | Un joueur mort, allié ou ennemi, revient en spectre volant phosphorescent : 300 PV, 8 s, 50 dégâts toutes les 2 s. Jamais sans joueur mort ; le Golem ne compte pas | 20 m | 1,5 s | 15 s |
 | Tolla | **Lien maléfique** | 5 s. Tolla frappée : la moitié passe à la cible. La cible frappée prend tout, Tolla en subit 25 % en plus. Casse au-delà de 15 m (variable de réglage). Lien spectral bien visible entre les deux | 15 m | — | 15 s |
 | Zahra | **Mirage** | Invisible 3 s, ou jusqu'à sa prochaine action | soi | — | 15 s |
@@ -578,14 +582,40 @@ Choisies par le concepteur, pas encore codées. Chiffres de départ, à régler 
 | Zahra | **Bond des voiles** | 8 m en arrière, libère des ralentissements | soi | — | 10 s |
 | Zahra | **Ricochet** | 120 dégâts, puis 80 et 50 sur deux ennemis proches | 25 m | — | 2 s |
 | Zahra | **Tornade de sable** | Avance lentement, au hasard autour de la direction visée. *(Proposé : 2,5 m de rayon, 3 m/s, 6 s ; dedans, 40 dégâts par seconde, ralenti, portée des sorts réduite)* | devant elle | 1 s | 15 s |
-| Knave | **Carreau empoisonné** | 150 dégâts en 6 s, soins reçus réduits de 50 % | 20 m | — | 12 s |
-| Knave | **Haut les mains !** | 3 s : au premier coup ou sort de la cible, 200 dégâts et action coupée. Sans lien avec le Contrat | 10 m | — | 12 s |
-| Knave | **Coup de crosse** | 60 dégâts, repousse de 6 m, interrompt | 3 m | — | 10 s |
-| Knave | **Piège à loup** | 60 dégâts et root 8 s au plus. Légère animation à la pose, puis invisible pour les ennemis. Deux à la fois | posé à 5 m | — | 15 s |
+| Knave | **Carreau empoisonné** | 150 dégâts en 6 s, soins reçus réduits de 50 % | 20 m | — | 6 s |
+| Knave | **Haut les mains !** | 3 s : au premier coup ou sort de la cible, 200 dégâts et action coupée. Sans lien avec le Contrat | 20 m (10 m avant le retour du concepteur, 2027-01-01) | — | 12 s |
+| Knave | **Coup de crosse** | 60 dégâts, repousse de 10 m, interrompt | 3 m | — | 10 s |
+| Knave | **Piège à loup** | 60 dégâts et root 8 s au plus. Légère animation à la pose, puis invisible pour les ennemis. Deux en réserve, posés sans attendre ; refusé tant que les deux sont là. Une cible déjà enracinée n'en déclenche pas un autre | posé à 7,5 m (5 m avant le retour du concepteur, 2027-01-01 ; aucun effet entre bots) | — | 15 s par piège, à partir du moment où il se referme |
 | Knave | **Corbeau voleur** | Harcèle 6 s (25 dégâts par seconde). Dès qu'une protection est sur la cible, il la vole et la rapporte aussitôt à Knave | 20 m | — | 15 s |
 
 - **Zahra** : deux compétences au plus liées aux miroirs, pour que Miroir ne soit pas obligatoire. Ses miroirs deviennent infranchissables **pour tout le monde**, elle comprise : on les contourne.
 - **Corbeau** : il ne vole que des protections (Bouclier divin et Bulle aujourd'hui), pas le Renouveau ; la boutique en ajoutera.
+- **Choix faits en codant, à confirmer par le concepteur** :
+  - Consomption : à la fin, la vie maximale revient, pas la vie perdue avec elle.
+  - Haut les mains ! : une incantation déjà commencée déclenche le tir à sa fin (et elle est coupée).
+  - Mirage : sa prochaine attaque ou compétence la montre ; une zone, un piège ou un wagonnet peut toujours la toucher. Un ennemi qui la ciblait perd sa cible, et rien ne trahit sa place (chiffres de dégâts, sons, corbeau, carreau planté). Le serveur envoie pourtant sa position et celle des pièges à tous : un client modifié les verrait.
+  - Wagonnet : un miroir l'arrête aussi, même allié. Il prend toujours les 150 dégâts du choc, même quand il évite le stun.
+  - Secousse : les 4 m du relais se comptent depuis le bord du pilier.
+  - Corbeau : si Knave porte déjà un bouclier volé, le plus gros des deux reste.
+  - Relève : sans mort ciblé, le plus proche à portée se relève.
+- **Barres préparées des bots et mesures** (Prêtre et Arcaniste avec chacun ; 400 matchs par barre) :
+
+| Personnage | Barre | Manches gagnées |
+|---|---|---|
+| Zahra (en face : Lame, Prêtre, Arcaniste) | Bille de verre, Ricochet, Bille assommante, Bond des voiles | 76 % |
+| | Bille de verre, Miroir, Plein midi, Mirage | 35 % |
+| | Bille de verre, Ricochet, Tornade de sable, Bond des voiles | 77 % |
+| Knave (en face : Gardien, Prêtre, Arcaniste) | Décharge, Contrat, Grappin, Carreau empoisonné | 68 % (carreau à 6 s) |
+| | Décharge, Haut les mains !, Coup de crosse, Piège à loup | 86 % (crosse à 10 m, deux pièges en réserve, en joue à 20 m ; 79 % en joue à 15 m, 75 à 76 % à 10 m) |
+| | Décharge, Contrat, Corbeau voleur, Fumigène | 63 % |
+| Jabal (en face : Lame, Prêtre, Arcaniste) | Pilier, Coup puissant, Secousse, Dynamite | 34 % |
+| | Pilier, Coup puissant, Baliste, Bouffée de cigare | 31 % |
+| | Coup puissant, Wagonnet, Tunnel, Secousse | 43 % |
+| Tolla (en face : Gardien, Prêtre, Arcaniste) | Trait maléfique, Flétrissure, Golem, Effroi | 67 % |
+| | Trait maléfique, Flétrissure, Consomption, Filet | 72 % |
+| | Trait maléfique, Filet, Relève, Lien maléfique | 49 % |
+
+  À lire avec les barres de départ, dans les mêmes conditions : Zahra 28 %, Knave 49 %, Jabal 19 %, Tolla 55 %. « Haut les mains ! », Coup de crosse et Piège à loup ensemble (86 %) dépassent ce qui a été écarté ailleurs. **Le Ricochet change tout pour Zahra** (120 dégâts toutes les 2 s, sans incantation) : à régler avec le concepteur.
 - **Plus tard** : une boutique dans l'arène, avec peut-être des potions qui guérissent les afflictions. Pas de compétence du Prêtre pour cela en attendant.
 
 ## Choisir ses compétences (2026-12-29)
@@ -725,16 +755,17 @@ et Arcaniste gardent pour l'instant le même catalogue dans les deux camps ; la 
 | Classe | Compétence | Le bon moment | Récompense |
 |---|---|---|---|
 | Gardien | Coup de bouclier | Le coup interrompt une incantation (rien sur une cible immunisée au stun, qui continue d'incanter) | Recharge divisée par deux (10 → 5 s) |
+| Gardien | Faille | Ouverte pendant une Charge ou la course d'un wagonnet, elle l'arrête (concepteur, 2027-01-01) ; déjà là, sans récompense | Aussitôt relançable (recharge 15 → 0 s) ; la première fissure reste ouverte |
 | Prêtre | Onde de choc sacrée | Au moins un ennemi touché incantait | Son prochain sort à incantation, quel qu'il soit, est instantané dans les 5 s (la Ferveur du Châtiment) |
-| Arcaniste | Mur de glace | Dressé **pendant** une Charge, il l'arrête. Un mur déjà là l'arrête aussi, sans récompense | Le chargeur est ralenti de 40 % pendant 2 s |
-| Arcaniste | Nova de givre | Son root arrête une Charge en cours, piétinement compris | Recharge divisée par deux (15 → 7,5 s) |
+| Arcaniste | Mur de glace | Dressé **pendant** une Charge, il l'arrête. Un mur déjà là l'arrête aussi, sans récompense | Aussitôt relançable |
+| Arcaniste | Nova de givre | Son root arrête une Charge en cours, piétinement compris | Aussitôt relançable |
 | Lame de l'Aube | Estoc | L'ennemi incante, ou a frappé ou lancé depuis moins d'1 s | Un Éclat (déjà en jeu) |
 | Lame du Crépuscule | Nuée | Un coup ou un sort tombe sur elle pendant la Nuée et ne la touche pas | Son auteur saigne une fois (une fois par auteur et par Nuée) |
 | Mirage | Passage | Un projectile vole vers elle, ou une Charge la vise | Le projectile se perd ; le miroir venu à sa place éclate (150 dégâts à 4 m), ou à l'arrivée de la Charge |
 | Nightrunner | Décharge | Sa proie sous Contrat incante | Contrat prolongé d'1 s (3 s en plus au total) |
 | Bâtisseur | Pilier | Il coupe la vue entre un ennemi qui incante et sa cible : le sort échoue ; ou, dressé pendant une Charge, il l'arrête | Ce pilier ne compte pas dans la limite de deux : trois à la fois, jamais plus (concepteur, 2026-12-31) |
 | Nécromancien | Effroi | La cible incante quand il part (l'Effroi coupe l'incantation) | Recharge 15 → 10 s |
-| Nécromancien | Filet | Dressé pendant une Charge, il l'arrête | Le chargeur est ralenti de 40 % pendant 2 s |
+| Nécromancien | Filet | Dressé pendant une Charge, il l'arrête | Aussitôt relançable |
 
 Décidés par le concepteur : le principe, les compétences et le type de récompense. **Les durées, les seuils et les cas précis de ce tableau sont proposés**, à régler
 à l'essai. La règle suit la compétence : qui ne la prend pas sur sa barre n'a pas ce bonus. Plus tard, Riposte, Bulle, Contre-jour et Appel de la foi
