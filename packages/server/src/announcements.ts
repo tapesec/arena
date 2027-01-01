@@ -198,7 +198,8 @@ export class Announcements {
       : free > 0
         ? "The match is about to start."
         : "The match is about to start. The door opens again if someone leaves.";
-    const join = { type: 2, style: 5, label: "Join the game", emoji: EMOJI.go, url: `${this.site}/?${PARTY_PARAM}=${party.code}` };
+    // (src: where the player comes from, see sourceOf in the client's visitor.ts.)
+    const join = { type: 2, style: 5, label: "Join the game", emoji: EMOJI.go, url: `${this.site}/?${PARTY_PARAM}=${party.code}&src=discord` };
     return {
       flags: COMPONENTS_V2,
       allowed_mentions: { parse: [] },

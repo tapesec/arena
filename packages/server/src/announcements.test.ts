@@ -33,7 +33,7 @@ test("a room announced: one message, updated only when something changed, gone w
   const text = JSON.stringify(calls[0].body);
   assert.match(text, /Room for 5 more/);
   assert.match(text, /🤖🤖🤖.*🟣🤖🤖/);
-  assert.match(text, /https:\/\/game\.test\/\?party=ABCDEFGH/);
+  assert.match(text, /https:\/\/game\.test\/\?party=ABCDEFGH&src=discord/);
   // The host is named, and cannot call everyone.
   assert.match(text, /everyone\*\* invites you/);
   assert.doesNotMatch(text, /@everyone/);
