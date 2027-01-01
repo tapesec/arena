@@ -110,6 +110,7 @@
 .lb-row-mini .lb-row .lb-title { font-size: 20px; }
 /* (Two to a row: no room for the class beside the name.) */
 .lb-row-mini .lb-title .who-class { display: block; font-size: 0.65em; line-height: 1; }
+.lb-row-mini .lb-title .who-long { font-size: 0.57em; letter-spacing: -0.02em; }
 .lb-row-mini .lb-title .who-comma { display: none; }
 .lb-level { left: 40px; top: 776px; font-size: 19px; color: var(--on-sky); text-shadow: var(--sky-shadow); white-space: nowrap; }
 .lb-level-choices { display: flex; gap: 2px; margin-top: 4px; }
@@ -129,7 +130,14 @@
 .lb-hexagon-hot { filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.4)) drop-shadow(0 0 9px rgba(var(--glow), 0.85)); }
 .lb-hexagon span { position: absolute; inset: 0; background: #25242a center / cover; clip-path: polygon(25% 6.7%, 75% 6.7%, 100% 50%, 75% 93.3%, 25% 93.3%, 0 50%); }
 .lb-hexagon svg { position: absolute; left: 0; top: 0; }
-.lb-ability-text { padding: 12px 36px 0; font-size: 18px; line-height: 1.3; color: var(--text); }
+.lb-sheet { display: flex; flex-direction: column; }
+.lb-sheet > * { flex: none; }
+/* (Takes what is left of the sheet, and scrolls in it: see AbilityText.tsx.) */
+.lb-sheet > .lb-ability-text { --above: 0px; --below: 0px; flex: 1; min-height: 0; margin: 12px 24px 20px 36px; padding-right: 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--mid) transparent; font-size: 18px; line-height: 1.3; color: var(--text); -webkit-mask: linear-gradient(transparent, #000 var(--above) calc(100% - var(--below)), transparent); mask: linear-gradient(transparent, #000 var(--above) calc(100% - var(--below)), transparent); }
+/* (Inside: its mask would hide it.) */
+.lb-sheet > .lb-ability-text:focus-visible { outline: 2px solid var(--title); outline-offset: -2px; }
+.lb-sheet > .lb-text-above { --above: 20px; }
+.lb-sheet > .lb-text-more { --below: 34px; }
 .lb-go { font-size: 38px; }
 .lb-go-now { animation: lb-go 1.8s ease-in-out infinite; }
 @keyframes lb-go { 50% { filter: drop-shadow(0 7px 7px rgba(0, 0, 0, 0.42)) drop-shadow(0 0 22px rgb(var(--glow))); } }
@@ -245,13 +253,14 @@ button.lb-announce:disabled { text-decoration: none; cursor: default; }
 .lb-touch .lb-foot .sound-round { grid-column: 2; grid-row: 1; }
 .lb-touch .lb-foot .lb-quit { grid-column: 3; padding: 0; height: 88px; font-size: 25px; }
 .lb-touch .lb-foot .sound-round > button { width: 72px; height: 72px; }
-.lb-touch .lb-sheet-head { display: flex; justify-content: space-between; align-items: baseline; padding: 34px 28px 16px; font-size: 24px; white-space: nowrap; }
+/* (What the class does, left out when it does not fit beside a long name: it wraps out of sight.) */
+.lb-touch .lb-sheet-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 24px 12px; box-sizing: border-box; height: 86px; overflow: hidden; padding: 34px 28px 16px; font-size: 24px; white-space: nowrap; }
 .lb-touch .lb-sheet-head .lb-title { font-size: 36px; margin: 0; }
 .lb-touch .lb-abilities { display: flex; gap: 12px; padding: 0 28px; }
 .lb-touch .lb-abilities .lb-ability { width: 88px; height: 88px; margin: 0; padding: 0; }
 .lb.lb-touch .lb-abilities .lb-ability[aria-pressed] { background: none; }
 .lb-touch .lb-hexagon { margin: -6px; }
-.lb-touch .lb-ability-text { padding: 16px 28px 0; font-size: 25px; line-height: 1.32; }
+.lb-touch .lb-sheet > .lb-ability-text { margin: 16px 20px 18px 28px; padding-right: 8px; font-size: 25px; line-height: 1.32; }
 .lb-touch .lb-ability-name { font-size: 30px; line-height: 1.2; color: var(--title); }
 .lb-touch .lb-ability-text small { display: block; margin: 2px 0 8px; font-size: 24px; color: var(--soft); }
 .lb-touch .lb-go { font-size: 44px; }
@@ -509,14 +518,14 @@ button.lb-announce:disabled { text-decoration: none; cursor: default; }
 .lb-book-head h2 { flex: none; margin: 0; font-size: 34px; line-height: 1.1; color: var(--title); }
 .lb-book-head button { flex: none; font-size: 20px; color: var(--text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
 /* (Its head stays, its cards scroll.) */
-.lb-book-cards { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 4px 14px; margin: 0 22px 24px 34px; padding-right: 12px; overflow-y: auto; overscroll-behavior: contain; scroll-padding: 26px 0 44px; scrollbar-width: thin; scrollbar-color: var(--mid) transparent; }
+.lb-book-cards { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: max-content; align-content: start; gap: 4px 14px; margin: 0 22px 24px 34px; padding-right: 12px; overflow-y: auto; overscroll-behavior: contain; scroll-padding: 26px 0 44px; scrollbar-width: thin; scrollbar-color: var(--mid) transparent; }
 .lb-book-cards { --above: 0px; --below: 0px; -webkit-mask: linear-gradient(transparent, #000 var(--above) calc(100% - var(--below)), transparent); mask: linear-gradient(transparent, #000 var(--above) calc(100% - var(--below)), transparent); }
 .lb-book-above .lb-book-cards { --above: 26px; }
 .lb-book-more .lb-book-cards { --below: 44px; }
 /* (Inside: the list would cut it.) */
 .lb-stage .lb-book-card:focus-visible { outline-offset: -3px; box-shadow: none; }
 .lb-book-more::after { content: ""; position: absolute; left: 50%; bottom: 30px; width: 16px; height: 16px; translate: -50% 0; rotate: 45deg; border: solid var(--title); border-width: 0 3px 3px 0; pointer-events: none; }
-.lb-book-card { height: 138px; display: flex; align-items: center; gap: 20px; padding: 0 16px; font-size: 20px; line-height: 1.25; color: var(--text); }
+.lb-book-card { min-height: 138px; display: flex; align-items: center; gap: 20px; padding: 8px 16px; font-size: 20px; line-height: 1.25; color: var(--text); }
 .lb-book-card:hover, .lb-book-card[aria-pressed="true"] { background: linear-gradient(90deg, rgba(var(--glow), 0.3), rgba(var(--glow), 0.04)); }
 .lb-book-card b { display: block; font-size: 24px; font-weight: 600; color: var(--title); }
 .lb-book-card small { display: block; margin-bottom: 4px; font-size: 18px; color: var(--dim); }
@@ -537,7 +546,7 @@ button.lb-announce:disabled { text-decoration: none; cursor: default; }
 .lb-touch .lb-book-head h2 { font-size: 32px; }
 .lb-touch .lb-book-head button { font-size: 26px; padding: 6px 12px; }
 .lb-touch .lb-book-cards { margin: 0 14px 18px 22px; padding-right: 8px; gap: 0 8px; }
-.lb-touch .lb-book-card { height: 126px; gap: 14px; padding: 0 8px; font-size: 23px; line-height: 1.15; }
+.lb-touch .lb-book-card { min-height: 126px; gap: 14px; padding: 8px; font-size: 23px; line-height: 1.15; }
 .lb-touch .lb-book-card b { font-size: 26px; line-height: 1.1; }
 .lb-touch .lb-book-idle { margin: -6px 20px; font-size: 22px; line-height: 1.1; }
 .lb-touch .lb-book-card small { margin: 0; font-size: 22px; }

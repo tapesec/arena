@@ -12,6 +12,7 @@ import { IS_TOUCH } from "../touch";
 import { CharacterName } from "./CharacterName";
 import { PingDisplay, SoundButton } from "./HudWidgets";
 import { AbilityBook, placed } from "./lobby/AbilityBook";
+import { AbilityText } from "./lobby/AbilityText";
 import { LobbyChat } from "./lobby/LobbyChat";
 import { Bust } from "./lobby/Fighter";
 import { LobbyHeroes } from "./lobby/LobbyHeroes";
@@ -40,7 +41,7 @@ const PLACES = IS_TOUCH
       heroes: box(390, 260, 800, 520),
       say: box(430, 768, 718, 0),
       row: (i: number, many: boolean) => (many ? box(40 + (i % 2) * 184, 74 + (i >> 1) * 106, 176, 98) : box(40, 74 + i * 132, 360, 122)),
-      sheet: box(1180, 30, 380, 690),
+      sheet: box(1180, 30, 380, 744),
       invite: box(679, 262, 220, 54),
       announce: box(629, 322, 320, 34),
       go: box(1180, 786, 380, 88),
@@ -197,7 +198,7 @@ export function SkirmishLobby() {
             </button>
           ))}
         </div>
-        <div className="lb-ability-text">
+        <AbilityText of={`${camp} ${classId} ${abilities.join()} ${shownAbility} ${choosing} ${picked} ${ready}`} label={abilityName(shownAbility)}>
           {IS_TOUCH && (
             <>
               {change}
@@ -206,7 +207,7 @@ export function SkirmishLobby() {
             </>
           )}
           {abilityDescription(shownAbility)}
-        </div>
+        </AbilityText>
       </Plate>
 
       {choosing && (
