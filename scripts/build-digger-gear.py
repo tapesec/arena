@@ -29,16 +29,49 @@ def pickaxe():
     return s, (257, 720), 1.75 / 782, False
 
 
+# Ten sticks in a pile, held by two ropes. They lie along the model's x; painted with the sides of the drawing's three front
+# sticks, between its straps. The fuse is drawn by the game, which burns it (see fuse.ts).
 def dynamite():
     s = Shape()
-    for x, z, r in [(488, -34, 30), (546, -34, 30), (459, 4, 30), (577, 4, 30), (524, 26, 34)]:
-        s.turned(x, [(850, 0), (848, r - 3), (842, r), (468, r), (463, r - 3), (465, 0)], sides=10, z=z)
-    for y in (572, 730):
-        s.turned(517, [(y - 27, 88), (y - 27, 95), (y + 27, 95), (y + 27, 88)], sides=16, flat=0.72)
-        s.plate(box(486, y - 27, 547, y + 32), 7, 3, z=70)
-    s.tube([(518, 470), (516, 435), (527, 388), (548, 364)], [15, 14, 13, 12], sides=7)
-    s.tube([(548, 364), (566, 356)], [13, 8], sides=7, material="glow")
-    return s, (517, 850), 0.6 / 495, False
+    r, half = 31, 168
+    # Painted from these columns of the drawing, these rows.
+    columns, rows = (457, 524, 585), (606, 696)
+    sticks = [(row, i) for row in range(4) for i in range(4 - row)]
+    for n, (row, i) in enumerate(sticks):
+        across, up = (i - (3 - row) / 2) * 2 * r, r + row * r * math.sqrt(3)
+        slid, rolled = [0, 9, -7, 5, -9, 4, 8, -5, 6, 0][n], n * 2.1
+        u0, (v0, v1) = columns[n % 3], rows
+
+        def lay(v, across=across, up=up, slid=slid, rolled=rolled):
+            y, z = v.x * math.cos(rolled) - v.z * math.sin(rolled), v.x * math.sin(rolled) + v.z * math.cos(rolled)
+            return Vector((v.y + slid, -(up + y), across + z))
+
+        sides, ends = 12, [(-half, r - 7), (-half, r - 2), (-half + 4, r), (half - 4, r), (half, r - 2), (half, r - 7)]
+        verts, uvs = [], []
+        for along, radius in ends:
+            for k in range(sides):
+                w = 2 * math.pi * k / sides
+                verts.append((radius * math.cos(w), along, radius * math.sin(w)))
+                uvs.append((u0 + 22 * math.cos(w), v0 + (v1 - v0) * (along + half) / (2 * half)))
+        faces = [[a * sides + k, a * sides + (k + 1) % sides, (a + 1) * sides + (k + 1) % sides, (a + 1) * sides + k] for a in range(len(ends) - 1) for k in range(sides)]
+        s.add(verts, uvs, faces, move=lay)
+        # Its ends: a hollow, the powder darker at the bottom (the mouths of the drawing).
+        for m in (-1, 1):
+            rings = [(r - 7, half, (524, 468)), (r - 9, half - 7, (524, 470)), (0.01, half - 7, (524, 470))]
+            verts = [(radius * math.cos(2 * math.pi * k / sides), m * along, radius * math.sin(2 * math.pi * k / sides)) for radius, along, _ in rings for k in range(sides)]
+            uvs = [(u + 10 * math.cos(2 * math.pi * k / sides), v) for _, _, (u, v) in rings for k in range(sides)]
+            faces = [[a * sides + k, a * sides + (k + 1) % sides, (a + 1) * sides + (k + 1) % sides, (a + 1) * sides + k] for a in range(2) for k in range(sides)]
+            s.add(verts, uvs, faces, move=lay)
+    # The ropes: round the outline of the pile, two turns side by side, in the color of the drawn fuse.
+    corners = [(-3 * r, r), (3 * r, r), (0, r + 3 * r * math.sqrt(3))]
+    outline = []
+    for (x, y), start in zip(corners, (150, 270, 30)):
+        outline += [(x + (r + 5) * math.cos(math.radians(start + d)), y + (r + 5) * math.sin(math.radians(start + d))) for d in range(0, 121, 20)]
+    for middle in (-82, 82):
+        for beside in (-8.5, 8.5):
+            color = [(516 + 3 * math.sin(i * 2.4), 436 + 22 * math.sin(i * 0.9)) for i in range(len(outline))]
+            s.tube(outline, 9.5, sides=6, closed=True, color=color, move=lambda v, at=middle + beside: Vector((at + v.z, -v.y, v.x)))
+    return s, (0, 0), 0.78 / 223, False
 
 
 def cigar():

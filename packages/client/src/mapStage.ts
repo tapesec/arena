@@ -46,7 +46,7 @@ import { type ArenaCarvings, createArenaCarvings, isCarved, isCarving, keptByCar
 import { type ArenaStone, createArenaStone, stoneTurn } from "./game/arenaStone";
 import { type ArenaDrapes, createArenaDrapes, PAINTED_DRAPES } from "./game/arenaDrapes";
 import { enableHalfLight, type HalfGrade } from "./game/halfLight";
-import type { SpellLight } from "./game/spellLights";
+import { spellsFirst, type SpellLight } from "./game/spellLights";
 import { Ambience, type AmbienceSource } from "./ambience";
 import { createArenaDressing, type ArenaDressing } from "./game/arenaDressing";
 import { AmbienceAudio } from "./ambienceAudio";
@@ -1799,7 +1799,7 @@ export class MapStage {
       const glow = (x: number, z: number) => SPELL_GLOW_DAY + (SPELL_GLOW_NIGHT - SPELL_GLOW_DAY) * this.nightAt(x, z);
       const lit = spells
         ? this.spellLights
-            .sort((a, b) => b.intensity - a.intensity)
+            .sort(spellsFirst)
             .slice(0, SPELL_LAMPS)
             .map((light) => ({ x: light.x, z: light.z, radius: light.radius, intensity: light.intensity * glow(light.x, light.z), color: light.color }))
         : [];

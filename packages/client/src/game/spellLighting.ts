@@ -63,7 +63,8 @@ export class SpellLighting {
     const ranked = spells
       .map((spell) => ({ spell, d: Math.hypot(spell.x - focus.x, spell.z - focus.z) }))
       .filter(({ d }) => d < FOCUS_RANGE)
-      .sort((a, b) => b.spell.intensity / (1 + b.d / 10) - a.spell.intensity / (1 + a.d / 10));
+      .map(({ spell, d }) => ({ spell, weight: spell.intensity / (1 + d / 10) }))
+      .sort((a, b) => Number(!!a.spell.worn) - Number(!!b.spell.worn) || b.weight - a.weight);
     this.lights.forEach((light, i) => {
       const chosen = ranked[i]?.spell;
       if (!chosen) {

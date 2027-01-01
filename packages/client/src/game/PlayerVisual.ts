@@ -145,6 +145,8 @@ const BLINK_WINDOW = 400;
 // The Tunnel: how deep he goes (m), and how long he takes to come out (s).
 const DIG_DEPTH = 2.1;
 const DIG_OUT = 0.16;
+// From this deep, bent as he digs, his head is in the ground (m).
+const DIG_BURIED = 0.5;
 
 // Protective Leap: the defence cone on the ground in front of the Guardian, while it protects (decided 2026-12-19:
 // blue). Its size is the ability's.
@@ -455,8 +457,13 @@ export class PlayerVisual {
   }
 
   // Coup d'auto-attaque porté par ce joueur.
-  playAttack() {
+  playAttack(target?: PlayerVisual) {
     this.animator?.attack();
+    // (Over his run: not during an ability's gesture, nor stunned.)
+    if (this.isAlive && !this.animator?.performingAbility && !this.hasEffect("stun")) {
+      const aim = new Vector3();
+      this.model?.pickaxe?.strike(() => (!target || target.root.isDisposed() ? null : aim.copyFrom(target.root.getAbsolutePosition())));
+    }
   }
 
   // Bolt of the caster's basic attack thrown at target: the free hand's gesture, over the run, the torso turned towards
@@ -499,6 +506,7 @@ export class PlayerVisual {
     const model = this.model;
     if (!model) return;
     this.swing?.hold(seconds);
+    model.pickaxe?.hold(seconds);
     if (!this.frozen.length) {
       for (const group of model.animations.values()) {
         if (!group.isPlaying || group.speedRatio === 0) continue;
@@ -798,6 +806,7 @@ export class PlayerVisual {
     this.rightSpeed += (right - this.rightSpeed) * k;
     // What it wears goes out when it dies (and lights up again when it comes back).
     this.character?.setLit(this.isAlive && !this.toad?.ready);
+    this.character?.setBuried(this.sunk > DIG_BURIED);
     const casting = this.state.castAbility !== "";
     this.character?.setCasting(this.isAlive && casting);
     for (const light of [this.character?.moon, this.character?.starHorn]) light?.update(
@@ -811,6 +820,7 @@ export class PlayerVisual {
       this.shots?.leave();
       this.whirlsUntil = 0;
       this.model?.guns?.rest();
+      this.model?.pickaxe?.rest();
     }
     // Held by a heavy blow (hitStop): the animator would start walking or idling again.
     if (performance.now() < this.frozenUntil) return;

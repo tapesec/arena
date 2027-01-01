@@ -44,8 +44,9 @@ export class SpriteLayer {
 
   // fragment: name of its fragment shader (varyings vUV, -1 to 1, and vLook: shape, alpha, heat, seed; uniforms color
   // and time). picture: a texture of its own, by the name of its sampler; round: its shapes all
-  // stay within a circle, so the empty corners are not drawn (a sixth of what big sprites cost).
-  constructor(private scene: Scene, private name: string, private fragment: string, private color: Color3, private max: number, private picture?: { name: string; texture: BaseTexture; round?: boolean }) {
+  // stay within a circle, so the empty corners are not drawn (a sixth of what big sprites cost). blend: how it is laid
+  // over the picture; on a transparent canvas (the lobby), ALPHA_PREMULTIPLIED_PORTERDUFF, its fragment giving rgb * alpha.
+  constructor(private scene: Scene, private name: string, private fragment: string, private color: Color3, private max: number, private picture?: { name: string; texture: BaseTexture; round?: boolean }, private blend = Constants.ALPHA_COMBINE) {
     this.matrices = new Float32Array(max * 16);
     this.looks = new Float32Array(max * 4);
   }
@@ -155,7 +156,7 @@ export class SpriteLayer {
       samplers: this.picture ? [this.picture.name] : [],
       needAlphaBlending: true,
     });
-    material.alphaMode = Constants.ALPHA_COMBINE;
+    material.alphaMode = this.blend;
     material.backFaceCulling = false;
     material.disableDepthWrite = true;
     material.zOffset = -2;

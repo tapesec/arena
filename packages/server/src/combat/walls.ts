@@ -64,7 +64,7 @@ export function syncDynamites(state: ArenaState, dynamites: readonly Dynamite[])
       continue;
     }
     const view = new DynamiteState();
-    Object.assign(view, { x, z, team, owner: casterId, duration: until - laidAt });
+    Object.assign(view, { x, z, team, owner: casterId, duration: until - laidAt, laidAt: state.time });
     state.dynamites.set(String(id), view);
   }
 }

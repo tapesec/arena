@@ -12,6 +12,7 @@ import { digs } from "@arena/shared";
 import type { BoltFx } from "./boltFx";
 import { type CharacterAssets, type PlacedProp } from "./characterAssets";
 import { gameCharacter } from "./gameAppearances";
+import { type Fuse, Fuses } from "./fuse";
 import { GroundCracks } from "./groundCracks";
 import type { IceWallShown } from "./iceWallFx";
 import { NetFx, type NetActor } from "./netFx";
@@ -21,7 +22,7 @@ import type { SpellLight } from "./spellLights";
 // - a pillar bursts out of the sand; brought down, its shadow marks the ground for a second, it leans, then crashes along
 //   it and lies there;
 // - the Tunnel: earth flying from where he digs, then from where he comes out;
-// - a stick of dynamite on the ground, its fuse burning, a ring as wide as its blast;
+// - a pile of dynamite on the ground, its long fuse burning down to the blast (see fuse.ts), a ring as wide as it;
 // - the net and its two skeletons: see netFx.ts.
 
 // In public/models/ (the first two made by scripts/build-digger-gear.py; all copied there by scripts/assemble-digger-gear.mjs).
@@ -48,6 +49,8 @@ export interface DynamiteShown {
   duration: number;
   team: number;
   owner: string;
+  // When it was laid (ms, the server's time).
+  laidAt: number;
 }
 // Dust or smoke thrown from a point, towards a direction.
 export type Puffs = (at: Vector3, towards: Vector3, puffs: number, scale: number) => void;
@@ -86,16 +89,23 @@ interface Dynamite {
   owner: string;
   age: number;
   duration: number;
-  fuse: { stop(): void } | null;
+  fuse: Fuse;
+  hiss: { stop(): void } | null;
 }
 
+// The pile of sticks (m).
+const PILE_HEIGHT = 0.88;
 const FUSE_SOUND = "jeu:dynamiteMeche";
+const FUSE_SOUND_EVERY = 1.7;
+// Its fuse follows the server's time past this gap (s).
+const FUSE_DRIFT = 0.35;
 type Cues = ((cue: Cue, at: Vector3) => { stop(): void } | null) | null;
 
 export class WorksFx {
   private readonly pillars = new Map<string, Pillar>();
   private readonly dynamites = new Map<string, Dynamite>();
   private readonly nets: NetFx;
+  private readonly fuses: Fuses;
   private readonly shade: StandardMaterial;
   private readonly rings: StandardMaterial[];
   private time = 0;
@@ -113,10 +123,11 @@ export class WorksFx {
   constructor(private scene: Scene, private bolts: BoltFx, private assets: CharacterAssets, private puffs: Puffs) {
     this.shade = flat(scene, "pillar-shadow", new Color3(0.05, 0.02, 0.06), 0.62);
     this.rings = [flat(scene, "dynamite-ring-ours", new Color3(1, 0.72, 0.25), 0.5), flat(scene, "dynamite-ring-theirs", new Color3(1, 0.22, 0.12), 0.7)];
+    this.fuses = new Fuses(scene);
     this.nets = new NetFx(scene, bolts, assets, puffs);
   }
 
-  sync(walls: Shown, dynamites: Map<string, DynamiteShown> | undefined, team: number, heightAt: HeightAt) {
+  sync(walls: Shown, dynamites: Map<string, DynamiteShown> | undefined, team: number, heightAt: HeightAt, now: number) {
     this.heightAt = heightAt;
     const seen = new Set<string>();
     const brought = new Set<string>();
@@ -152,7 +163,10 @@ export class WorksFx {
     }
     dynamites?.forEach((shown, id) => {
       const known = this.dynamites.get(id);
-      if (!known) return void this.dynamites.set(id, this.lay(shown, team, heightAt));
+      const burnt = Math.max(0, now - shown.laidAt) / 1000;
+      if (!known) return void this.dynamites.set(id, this.lay(shown, team, heightAt, burnt > FUSE_DRIFT ? burnt : 0));
+      // (The page was hidden, or stuttered.)
+      if (Math.abs(known.age - burnt) > FUSE_DRIFT) known.age = burnt;
       // (Pushed aside by a pillar.)
       if (known.at.x === shown.x && known.at.z === shown.z) return;
       known.at.set(shown.x, heightAt(shown.x, shown.z), shown.z);
@@ -273,24 +287,27 @@ export class WorksFx {
 
   // ---- The dynamite.
 
-  private lay(shown: DynamiteShown, team: number, heightAt: HeightAt): Dynamite {
+  private lay(shown: DynamiteShown, team: number, heightAt: HeightAt, age: number): Dynamite {
     const root = new TransformNode("dynamite", this.scene);
     root.position.set(shown.x, heightAt(shown.x, shown.z), shown.z);
-    const fuse = this.sounds?.({ track: FUSE_SOUND, volume: 0.6 }, root.position) ?? null;
+    // (Never twice the same way, always much of its side to see.)
+    root.rotation.y = 0.5 * Math.sin(shown.x * 12.9 + shown.z * 78.2);
+    const hiss = this.sounds?.({ track: FUSE_SOUND, volume: 0.6 }, root.position) ?? null;
     const ring = CreateTorus("dynamite-ring", { diameter: 8, thickness: 0.07, tessellation: 48 }, this.scene);
     ring.position.set(shown.x, root.position.y + 0.05, shown.z);
     ring.scaling.y = 0.2;
     ring.material = this.rings[shown.team === team ? 0 : 1];
     ring.isPickable = false;
-    const dynamite: Dynamite = { root, model: null, ring, at: root.position.clone(), owner: shown.owner, age: 0, duration: shown.duration, fuse };
+    const dynamite: Dynamite = { root, model: null, ring, at: root.position.clone(), owner: shown.owner, age, duration: shown.duration, fuse: this.fuses.light(root), hiss };
     void this.assets.prop(DYNAMITE_FILE).then((prop) => {
-      if (prop && !root.isDisposed()) dynamite.model = prop.place(root, 0.9);
+      if (prop && !root.isDisposed()) dynamite.model = prop.place(root, PILE_HEIGHT);
     });
     return dynamite;
   }
 
   private lift(dynamite: Dynamite) {
-    dynamite.fuse?.stop();
+    dynamite.hiss?.stop();
+    dynamite.fuse.dispose();
     dynamite.model?.dispose();
     dynamite.ring.dispose();
     dynamite.root.dispose();
@@ -391,25 +408,30 @@ export class WorksFx {
     this.updateHoles(dt, actors);
     for (const [key, pillar] of this.pillars) this.updatePillar(key, pillar, dt);
     for (const dynamite of this.dynamites.values()) {
-      dynamite.age += dt;
-      // (Heard again as it is about to blow.)
-      const left = dynamite.duration - dynamite.age;
-      if (left < 2 && left + dt >= 2 && dynamite.age > 2) dynamite.fuse = this.sounds?.({ track: FUSE_SOUND, volume: 0.7, rate: 1.15 }, dynamite.at) ?? null;
+      dynamite.age += Math.min(dt, 0.1);
+      // (Its recording is shorter than the fuse: again and again until it blows, a little sharper each time.)
+      const times = Math.floor(dynamite.age / FUSE_SOUND_EVERY);
+      if (times > Math.floor((dynamite.age - dt) / FUSE_SOUND_EVERY) && dynamite.age < dynamite.duration - 0.2) {
+        dynamite.hiss?.stop();
+        dynamite.hiss = this.sounds?.({ track: FUSE_SOUND, volume: 0.6 + 0.05 * times, rate: 1 + 0.06 * times }, dynamite.at) ?? null;
+      }
       this.lastSeen.set(dynamite.owner, dynamite.at);
       // It drops in, bounces, then trembles more and more as its fuse runs out.
       const drop = Math.max(0, 1 - dynamite.age / 0.25);
-      const late = Math.max(0, 1 - (dynamite.duration - dynamite.age) / 4);
+      const late = Math.max(0, 1 - (dynamite.duration - dynamite.age) / 1.5);
       dynamite.root.position.y = dynamite.at.y + 1.4 * drop * drop;
       dynamite.root.rotation.z = 0.04 * late * Math.sin(this.time * 40);
-      dynamite.ring.visibility = 0.7 + 0.3 * Math.sin(this.time * (3 + 9 * late));
+      dynamite.ring.visibility = 0.7 + 0.3 * Math.sin(this.time * (5 + 15 * late));
+      dynamite.fuse.burn(dynamite.age, dynamite.duration, dt);
     }
+    this.fuses.update(dt);
     this.nets.update(dt, actors);
     if (this.flash && (this.flash.age += dt) > 0.6) this.flash = null;
   }
 
   lights(out: SpellLight[]) {
     this.nets.lights(out);
-    for (const { at, age } of this.dynamites.values()) out.push({ x: at.x, y: at.y + 1, z: at.z, radius: 2.5, intensity: 0.45 + 0.2 * Math.sin(age * 23) * Math.sin(age * 17), color: FUSE });
+    for (const { fuse: { flame }, age } of this.dynamites.values()) out.push({ x: flame.x, y: flame.y, z: flame.z, radius: 2.5, intensity: 0.45 + 0.2 * Math.sin(age * 23) * Math.sin(age * 17), color: FUSE });
     if (this.flash) out.push({ x: this.flash.at.x, y: this.flash.at.y + 1, z: this.flash.at.z, radius: 9, intensity: 2.2 * (1 - this.flash.age / 0.6), color: FUSE });
   }
 
@@ -421,6 +443,7 @@ export class WorksFx {
     this.pillars.clear();
     this.dynamites.clear();
     this.nets.clear();
+    this.fuses.clear();
     this.lastSeen.clear();
     this.flash = null;
   }
@@ -429,6 +452,7 @@ export class WorksFx {
     this.disposed = true;
     this.clear();
     this.nets.dispose();
+    this.fuses.dispose();
     this.shade.dispose();
     for (const ring of this.rings) ring.dispose();
   }

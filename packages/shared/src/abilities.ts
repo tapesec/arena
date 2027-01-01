@@ -83,7 +83,7 @@ export type AbilityEffect =
   // Digs under his feet for as long as the cast lasts (nothing but a control or a push stops him, he does not move), then
   // comes out where he aimed, under any wall (see tunnelExit).
   | { type: "tunnel"; reach: WallReach }
-  // Lays a stick of dynamite where he aims, for duration seconds; used again, the ability sets it off: amount damage within
+  // Lays dynamite where he aims: it blows after duration seconds, or as soon as the ability is used again: amount damage within
   // radius meters, and the pillars this close fall away from it, sooner than they would have.
   | { type: "dynamite"; reach: WallReach; radius: number; amount: number; duration: number }
   // --- The Necromancer's kit (Dusk, 2026-12-30): she closes the ways out, then she lets it rot ---
@@ -1471,7 +1471,7 @@ const list: AbilityDef[] = [
     ultimate: true,
     name: "Dynamite",
     description:
-      "Pose une dynamite où vous visez, à 8 m au plus ; elle tient 15 s. Rappuyer la fait exploser : 250 dégâts à 4 m, et les piliers proches tombent à l'opposé. La recharge part à l'explosion.",
+      "Pose une dynamite où vous visez, à 8 m au plus. Sa mèche brûle 5 s, puis elle explose : 250 dégâts à 4 m, et les piliers proches tombent à l'opposé. Rappuyer la fait exploser tout de suite. La recharge part à l'explosion.",
     castTime: 0,
     nature: "physical",
     range: 0,
@@ -1479,7 +1479,7 @@ const list: AbilityDef[] = [
     lasting: true,
     target: "self",
     aimed: true,
-    effects: [{ type: "dynamite", reach: { min: 0, max: 8, usual: 4 }, radius: 4, amount: 250, duration: 15 }],
+    effects: [{ type: "dynamite", reach: { min: 0, max: 8, usual: 4 }, radius: 4, amount: 250, duration: 5 }],
   },
   // --- The Necromancer (Dusk, 2026-12-30, provisional values) ---
   {

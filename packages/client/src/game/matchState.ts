@@ -34,7 +34,7 @@ export interface MatchStateView {
   // The Nightrunners' smoke.
   smokes?: Map<string, SmokeShown>;
   // The Builders' sticks of dynamite.
-  dynamites?: Map<string, { x: number; z: number; duration: number; team: number; owner: string }>;
+  dynamites?: Map<string, { x: number; z: number; duration: number; team: number; owner: string; laidAt: number }>;
   // Private room (party "": public match), see server/src/state.ts.
   party?: string;
   partyMembers?: Map<string, { name: string; team: number; session: string; ready: boolean; leader: boolean; place: PartyPlace; asks: string; refusedBy: string }>;

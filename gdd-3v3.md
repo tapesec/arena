@@ -527,7 +527,7 @@ pendue au bout du manche.
 | **Pilier** | Bloque le passage et la vue 2 s, puis tombe sur 6 m : 100 dégâts et stun 3 s | Visé en deux temps : l'endroit, à 15 m au plus, puis le côté où il tombera. Debout 2 s, 2 m de large, puis 1 s d'ombre au sol avant la chute ; il reste 5 s couché et bloque le passage, plus la vue. Deux à la fois. Gêne aussi ses alliés. (Concepteur, 2026-12-31 : Abattre fusionné dans le Pilier ; recharge et portée renforcées le même jour, avant 6 s et 10 m) | 1 s |
 | **Tunnel** | Creuse 1 s à ses pieds, puis ressort où il a visé | De 3 à 15 m (concepteur, 2026-12-31). Passe sous les murs, mais ressort toujours là où l'on peut marcher. Les coups ne le retardent pas, un contrôle l'arrête, impossible enraciné (validé) | 12 s (validé) |
 | **Pioche lancée** | 120 dégâts et ralentissement 3 s | 15 m. Il ne frappe plus tant qu'elle n'est pas revenue. (Reprendre la base du Lancer d'arme, qui ne va donc plus au Gardien) | 8 s |
-| **Dynamite** | 250 dégâts à 4 m, et fait tomber les piliers proches | Un appui la pose, un second la déclenche. Visible des ennemis. Un pilier tombe à l'opposé de l'explosion (posée à son pied, à l'opposé du Bâtisseur), avec la même ombre et le même stun | 12 s |
+| **Dynamite** | 250 dégâts à 4 m, et fait tomber les piliers proches | Un appui la pose : sa mèche brûle 5 s, puis elle explose ; un second appui la déclenche tout de suite. Visible des ennemis. Un pilier tombe à l'opposé de l'explosion (posée à son pied, à l'opposé du Bâtisseur), avec la même ombre et le même stun | 12 s |
 
 **Le Nécromancien** : « il ferme les issues, puis il laisse pourrir ». 950 PV ; trait magique, 40 dégâts à 25 m toutes les 2 s.
 
@@ -552,11 +552,41 @@ pendue au bout du manche.
 - **Construit le 2026-12-30, pas encore sorti** : les règles du Bâtisseur et du Nécromancien sont sur le serveur, avec des bots simples et des tests, mais personne ne peut
   les choisir (`UNRELEASED_CLASSES` dans `skirmish.ts`) tant qu'il manque leurs effets, sons et icônes, sauf en développement. Une Charge s'arrête au premier golem ennemi sur sa route. Un ennemi collé à la Nécromancienne est pris par le Filet.
 - **Choix faits en codant** (les trois premiers validés par le concepteur le 2026-12-30 : chute imparable, troisième pilier, dynamite sur tous les piliers à 4 m ; les autres proposés) : la chute d'un pilier ne s'esquive, ne se bloque et ne se pare pas, on sort de l'ombre. L'explosion de la dynamite est arrêtée
-  par une ombrelle tournée vers elle (250 renvoyés) et par un pilier debout, pas par la Garde ; perdue après 15 s, elle se recharge aussi. Pioche lancée : l'ombrelle la
+  par une ombrelle tournée vers elle (250 renvoyés) et par un pilier debout, pas par la Garde ; au bout de ses 5 s de mèche, elle explose et se recharge aussi. Pioche lancée : l'ombrelle la
   pare, la Garde non . Coup du Golem : un coup de mêlée, arrêté par la Garde et l'ombrelle. Le Golem empêche d'avancer mais ne pousse
   personne, et arrête une Charge dont il n'est pas la cible. Le Golem se lance à 25 m, le Filet se vise ; tous deux sans incantation. Le filet va tout droit, coupe l'incantation de qui il pousse,
   et passe quand quelqu'un est coincé contre un mur. Effroi : magique, le Cri de ralliement en protège ; il fait tomber ombrelle et Rempart.
 - **Nouveau dans le code** : obstacles temporaires qui coupent la vue, charges d'une compétence, corps qui bloquent, obstacle mobile, soin d'une invocation, fuite forcée.
+
+## Compétences en plus pour Jabal, Tolla, Zahra et Knave (2027-01-01)
+
+Choisies par le concepteur, pas encore codées. Chiffres de départ, à régler entre bots ; *(proposé)* : pas encore validé.
+
+| Perso | Compétence | Effet | Portée | Incantation | Recharge |
+|---|---|---|---|---|---|
+| Jabal | **Baliste** | Tourelle de 300 PV, 12 s, 60 dégâts toutes les 2 s à 20 m sur sa cible | posée à 8 m | 1 s | 15 s |
+| Jabal | **Coup puissant** | 150 dégâts *(proposé)* ; abat un pilier au contact, du côté où il frappe | 3 m | — | 2 s |
+| Jabal | **Wagonnet** | Jabal est dedans. File à 12 m/s jusqu'au premier mur ou obstacle. Au passage : 100 dégâts, projeté de côté, incantation coupée. Là où il s'écrase : 150 dégâts et stun 3 s à 3 m, **Jabal compris**. Aucun contrôle ne l'arrête, seulement un obstacle (pilier, Mur de glace…) | toute l'arène | 0,5 s | 15 s |
+| Jabal | **Bouffée de cigare** | Coups d'arme ratés 2 s, portée des sorts réduite 3 s | cône 6 m | — | 12 s |
+| Jabal | **Secousse** | 80 dégâts, interrompt, ralentit 2 s ; chaque pilier debout la relaie à 4 m autour de lui | 5 m | — | 12 s |
+| Tolla | **Trait maléfique** | Projectile vert : 160 dégâts, 220 sur une cible sous Flétrissure | 25 m | 1,5 s | — |
+| Tolla | **Baisse de vie max** (nom à trouver) | 25 % en 10 s ; 15 s, ou jusqu'à sa mort | 25 m | 1,5 s | 15 s |
+| Tolla | **Relève** | Un joueur mort, allié ou ennemi, revient en spectre volant phosphorescent : 300 PV, 8 s, 50 dégâts toutes les 2 s. Jamais sans joueur mort ; le Golem ne compte pas | 20 m | 1,5 s | 15 s |
+| Tolla | **Lien maléfique** | 5 s. Tolla frappée : la moitié passe à la cible. La cible frappée prend tout, Tolla en subit 25 % en plus. Casse au-delà de 15 m (variable de réglage). Lien spectral bien visible entre les deux | 15 m | — | 15 s |
+| Zahra | **Mirage** | Invisible 3 s, ou jusqu'à sa prochaine action | soi | — | 15 s |
+| Zahra | **Bille assommante** | 60 dégâts, stun 3 s | 20 m | 1,5 s | 15 s |
+| Zahra | **Bond des voiles** | 8 m en arrière, libère des ralentissements | soi | — | 10 s |
+| Zahra | **Ricochet** | 120 dégâts, puis 80 et 50 sur deux ennemis proches | 25 m | — | 2 s |
+| Zahra | **Tornade de sable** | Avance lentement, au hasard autour de la direction visée. *(Proposé : 2,5 m de rayon, 3 m/s, 6 s ; dedans, 40 dégâts par seconde, ralenti, portée des sorts réduite)* | devant elle | 1 s | 15 s |
+| Knave | **Carreau empoisonné** | 150 dégâts en 6 s, soins reçus réduits de 50 % | 20 m | — | 12 s |
+| Knave | **Haut les mains !** | 3 s : au premier coup ou sort de la cible, 200 dégâts et action coupée. Sans lien avec le Contrat | 10 m | — | 12 s |
+| Knave | **Coup de crosse** | 60 dégâts, repousse de 6 m, interrompt | 3 m | — | 10 s |
+| Knave | **Piège à loup** | 60 dégâts et root 8 s au plus. Légère animation à la pose, puis invisible pour les ennemis. Deux à la fois | posé à 5 m | — | 15 s |
+| Knave | **Corbeau voleur** | Harcèle 6 s (25 dégâts par seconde). Dès qu'une protection est sur la cible, il la vole et la rapporte aussitôt à Knave | 20 m | — | 15 s |
+
+- **Zahra** : deux compétences au plus liées aux miroirs, pour que Miroir ne soit pas obligatoire. Ses miroirs deviennent infranchissables **pour tout le monde**, elle comprise : on les contourne.
+- **Corbeau** : il ne vole que des protections (Bouclier divin et Bulle aujourd'hui), pas le Renouveau ; la boutique en ajoutera.
+- **Plus tard** : une boutique dans l'arène, avec peut-être des potions qui guérissent les afflictions. Pas de compétence du Prêtre pour cela en attendant.
 
 ## Choisir ses compétences (2026-12-29)
 
@@ -739,7 +769,7 @@ Elles priment sur ce qui est marqué « proposé » plus haut.
   - Fumigène : 5 m de rayon, autour de lui. On vise toujours au contact (3 m), et tout ce qui vise un allié passe : soins, protections, grappin (d'abord bloqué, changé par le concepteur). Un sort déjà en vol arrive ; une incantation qui finit à travers la fumée est perdue. Fasciné par une Idole, on la frappe même à travers.
   - Contrat : ne compte que la vie vraiment perdue (pas ce qu'un bouclier absorbe) ; s'efface si le Nightrunner meurt ; ne se pose pas sur une invocation.
   - Contre l'Ombrelle : la rafale de billes donne un seul Éclat et ses rayons aucun, chaque bille parée repart avec ses 40 dégâts, Plein midi un seul en tout ; un rayon renvoyé casse son miroir.
-- **Dynamite** : posée à 8 m au plus, perdue après 15 s sans explosion ; la recharge part à l'explosion.
+- **Dynamite** : posée à 8 m au plus, explose d'elle-même après 5 s (demande du concepteur, 2027-01-01 ; avant, elle était perdue après 15 s) ; la recharge part à l'explosion.
 - **Filet** : 8 m de large. Un bout accroché par un mur, un pilier ou une Faille lâche : les squelettes se resserrent sur la partie qui passe. Il ne tombe que si moins de la moitié peut avancer (avant le 2026-12-30, il tombait au premier contact, d'où des arrêts immédiats). Un ennemi coincé contre un mur ne l'arrête plus : le filet passe. Visé là où il ne pourrait pas avancer d'un mètre (contre un mur, un Mur de glace, un pilier, une Faille, ou sur moins de 2 m de large), il est refusé sans recharge et l'aperçu est rouge (`netPlace` dans `iceWalls.ts`, partagé par le serveur, l'aperçu et les bots).
 
 ## Ciblage (2026-12-16)

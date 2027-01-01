@@ -125,6 +125,7 @@ import {
   wallBlocks,
   wallHolds,
   type WallKind,
+  dynamiteOf,
 } from "@arena/shared";
 import { initVitals, isGolem, isIdol, isImage, isMirror, isPlanted, type ActiveEffect, type ForcedMove, type PlayerRuntime, type RepeatedControl } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
@@ -148,7 +149,7 @@ export interface Smoke extends SmokeCloud {
   until: number;
 }
 
-// A stick of dynamite laid by a Builder, until he sets it off or its time is up (game time).
+// Dynamite laid by a Builder: it blows when he sets it off, or when its time is up (game time).
 export interface Dynamite extends Position {
   id: number;
   casterId: string;
@@ -655,7 +656,7 @@ export class CombatSystem {
     this.expireWalls();
     if (this.smokes.some((s) => s.until <= this.time)) this.keepSmokes(this.smokes.filter((s) => s.until > this.time));
     if (this.shelters.some((s) => s.until <= this.time)) this.keepShelters(this.shelters.filter((s) => s.until > this.time));
-    this.loseDynamites();
+    this.burnDynamites();
     const alive = [...this.players.values()].filter((p) => p.alive);
     this.golems = alive.filter(isGolem);
     for (const p of alive) this.updateEffectTimers(p, dt);
@@ -2895,14 +2896,15 @@ export class CombatSystem {
     this.keepDynamites([...this.dynamites, { id: ++this.dynamiteSeq, casterId: caster.id, team: caster.state.team, x: spot.x, z: spot.z, laidAt: this.time, until: this.time + effect.duration }]);
   }
 
-  // Never set off: it is lost, and recharges all the same.
-  private loseDynamites() {
-    const lost = this.dynamites.filter((d) => d.until <= this.time);
-    if (!lost.length) return;
-    this.keepDynamites(this.dynamites.filter((d) => !lost.includes(d)));
-    for (const { casterId } of lost) {
-      const builder = this.players.get(casterId);
-      if (builder) this.endLasting(builder, "dynamite");
+  // Their fuse has burnt: they blow by themselves.
+  private burnDynamites() {
+    for (const dynamite of this.dynamites.filter((d) => d.until <= this.time)) {
+      // (Taken away meanwhile: a blast before it killed its author.)
+      if (!this.dynamites.includes(dynamite)) continue;
+      const builder = this.players.get(dynamite.casterId);
+      const effect = dynamiteOf(getAbility("dynamite"));
+      if (builder && effect) this.blowDynamite(builder, dynamite, effect);
+      else this.keepDynamites(this.dynamites.filter((d) => d !== dynamite));
     }
   }
 

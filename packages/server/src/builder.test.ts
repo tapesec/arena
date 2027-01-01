@@ -457,11 +457,15 @@ describe("the Builder", () => {
     assert.deepEqual(world.errors, ["cooldown"]);
   });
 
-  it("loses it after 15 s without a blast, and recharges it", () => {
+  it("blows by itself once its fuse has burnt, 5 s later, even while he is stunned, and recharges", () => {
     place(foe, 0, 6);
     world.use(builder, "dynamite", undefined, spot(0, 5));
-    world.run(15.1);
+    world.run(4.9);
     assert.equal(lost(foe), 0);
+    addEffect(builder, "stun", 2, "f");
+    world.run(0.2);
+    assert.equal(lost(foe), 250);
+    assert.equal(world.used.filter((u) => u.abilityId === "dynamiteBlast").length, 1);
     assert.equal(world.dynamites.length, 0);
     assert.equal(world.told("dynamite").at(-1)!.duration, 12);
   });

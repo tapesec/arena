@@ -511,5 +511,5 @@ Leçon : une lumière bleue forte brûle le sable en blanc ; garder l'éclair d'
 
 - **Pilier** : jaillit avec craquelures et poussière ; au bout de 2 s, son ombre noire marque le sol 1 s, il penche puis tombe d'un coup.
 - **Tunnel** : cinq coups de pioche en 1 s, la terre vole d'un côté puis de l'autre, il s'enfonce dans le sol ; à la sortie, gerbe de terre, éclats d'ambre et craquelures. Un trou reste 2,5 s à chaque bout (`WorksFx`). Son : cinq coups calés sur le geste.
-- **Dynamite** : anneau à la portée de l'explosion (ambre pour les siens, rouge pour l'ennemi), qui bat plus vite à la fin.
+- **Dynamite** : dix bâtons empilés, liés de deux cordes, et une longue mèche en boucle (`fuse.ts`) qui brûle de son bout libre jusqu'aux bâtons, exactement le temps qui reste : étincelles, flamme et fumée au point qui brûle. Anneau à la portée de l'explosion (ambre pour les siens, rouge pour l'ennemi), qui bat plus vite à la fin.
 - **Pioche lancée** : sa vraie pioche tournoie, sillage d'ambre, éclats de roche à l'impact, et revient dans sa main par le même chemin.

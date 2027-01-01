@@ -101,6 +101,8 @@ export const DynamiteState = schema(
     duration: t.float32().default(0),
     team: t.uint8().default(0),
     owner: t.string().default(""),
+    // When it was laid (ms, as ArenaState.time): who arrives later sees its fuse burnt as far.
+    laidAt: t.uint32().default(0),
   },
   "DynamiteState",
 );
