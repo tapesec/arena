@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 import manifest from "./assets-manifest.json" with { type: "json" };
 import { productionPictures } from "./pictures";
@@ -12,5 +13,16 @@ describe("Manifeste des assets", () => {
     const published = new Set(Object.keys(manifest));
     const missing = [...productionModels(), ...productionPictures(), ...productionAmbience(), ...productionVoices()].filter((file) => !published.has(file));
     assert.deepEqual(missing, []);
+  });
+
+  // (The Tripo elemental is only shown with ?elemental=tripo, in development.)
+  it("lists every summoned model the code of the game names", () => {
+    const game = new URL("./game/", import.meta.url);
+    const named = readdirSync(game).filter((file) => /(?<!\.test)\.ts$/.test(file))
+      .flatMap((file) => [...readFileSync(new URL(file, game), "utf8").matchAll(/"(?:models\/)?(summons\/[\w-]+\.glb)"/g)].map((match) => `models/${match[1]}`))
+      .filter((file) => file !== "models/summons/fire-elemental.glb");
+    const listed = new Set(productionModels());
+    assert.ok(named.length >= 12);
+    assert.deepEqual(named.filter((file) => !listed.has(file)), []);
   });
 });
