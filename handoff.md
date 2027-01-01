@@ -3,7 +3,18 @@
 > À lire en début de session, puis à **mettre à jour en fin de session** (supprimer ce qui est fait, ajouter ce qui
 > reste). Ce fichier ne décrit pas le jeu : il dit où en est le travail et renvoie aux vrais documents.
 
-> **Où on en est** (2027-01-01) : le choix des compétences et le Tireur sont en ligne (PR 128). Branche `jabal-cigar` : cigare, lampe, coup de pioche et dynamite de Jabal, à fusionner sur accord du concepteur une fois les assets publiés (`deploy-assets`, manifeste à commiter, puis `assets:push`). **Ensuite** : les nouvelles compétences de Jabal, Tolla, Zahra et Knave, décidées avec lui (tableau dans `gdd-3v3.md`, « Compétences en plus… »), Jabal d'abord. **Le Bâtisseur (Jabal) et le Nécromancien (Tolla) restent masqués en production** (`UNRELEASED_CLASSES`, `skirmish.ts`), jouables avec `npm run dev`.
+> **Où on en est** (2027-01-01) : le choix des compétences et le Tireur sont en ligne (PR 128). **Le Bâtisseur (Jabal) et le Nécromancien (Tolla) restent masqués en production** (`UNRELEASED_CLASSES`, `skirmish.ts`), jouables avec `npm run dev`.
+>
+> **1. À finir d'abord : la PR 129** (branche `jabal-cigar` : cigare, lampe, coup de pioche, dynamite de Jabal). CI verte, **pas encore fusionnée**. Le concepteur a donné son accord (2027-01-01) pour publier les assets et fusionner ; il manque sa connexion AWS, expirée : lui demander `! aws login --profile lionnel-perso`. Puis, dans l'ordre : `npm run deploy-assets` (`models/summons/dynamite.glb` a changé), commiter et pousser `assets-manifest.json` sur la branche, `npm run assets:push`, attendre la CI, fusionner, vérifier https://twilightrift.io. Ne pas fusionner avant la publication : l'ancien modèle de dynamite est mal calé avec la nouvelle mèche.
+>
+> **2. Ensuite : les nouvelles compétences**, décidées avec le concepteur, rien n'est codé. Tableau, chiffres et règles : `gdd-3v3.md`, « Compétences en plus pour Jabal, Tolla, Zahra et Knave » ; méthode : `recette-classes.md`. Nouvelle branche, **Jabal d'abord** (baliste, coup puissant, wagonnet, bouffée de cigare, secousse), complet (règles, bots, effets, sons, icônes), puis il teste avant Tolla, Zahra et Knave. Repères :
+>    - elles s'ajoutent au catalogue (`MORE_ABILITIES`, `shared/src/skirmish.ts`), la barre garde quatre cases ;
+>    - Jabal est dans le wagonnet, et prend lui aussi les dégâts et le stun quand il percute un obstacle ; aucun contrôle ne l'arrête en route ;
+>    - à réutiliser : aveuglement du Coup de soleil et `nearSight` pour la bouffée, `topplePillar` pour le coup puissant, tir d'une invocation (`combat/Summons.ts`) pour la baliste ;
+>    - les miroirs de Zahra deviennent infranchissables pour tout le monde, elle comprise (bots à adapter) ;
+>    - encore seulement proposés : les 150 dégâts du coup puissant et les chiffres de la tornade ; nom à trouver pour la baisse de vie maximale.
+>
+> **Retours du concepteur sur la PR 129** : dynamite validée (« très bien ») ; la fumée du cigare a été baissée deux fois, la dernière version et le nouveau coup de pioche attendent son avis. Son de la mèche jamais écouté. Les bots ne s'écartent pas d'une dynamite ennemie.
 >
 > **À la reprise** : vérifier que la PR est bien fusionnée et le déploiement passé ; faire essayer par le concepteur le Pilier en deux temps et le Tunnel (dont un vrai téléphone, et leurs sons) ; chercher pourquoi la Lame du Crépuscule écrase Jabal entre bots ; puis, avec son accord, sortir les deux classes en vidant `UNRELEASED_CLASSES` (`recette-classes.md`). Partir d'une nouvelle branche depuis `main`.
 
