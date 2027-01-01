@@ -51,8 +51,10 @@ export const isImage = (unit: PlayerRuntime) => unit.state.classId === "mirrorIm
 export const isMirror = (unit: PlayerRuntime) => unit.state.classId === "mirror";
 // The golem of a Necromancer: unlike the others, it lives and is fought like a character.
 export const isGolem = (unit: PlayerRuntime) => unit.state.classId === "golem";
+// The ballista of a Builder: it is set up there, but loses life like a fighter.
+export const isBallista = (unit: PlayerRuntime) => unit.state.classId === "ballista";
 // They stay where they are: nothing moves, heals, controls or guards them.
-export const isPlanted = (unit: PlayerRuntime) => isIdol(unit) || isImage(unit) || isMirror(unit);
+export const isPlanted = (unit: PlayerRuntime) => isIdol(unit) || isImage(unit) || isMirror(unit) || isBallista(unit);
 
 // The controls that wear off as they are repeated.
 export type RepeatedControl = Exclude<CrowdControl, "toad"> | "disarm" | "entranced" | "pacified" | "feared";
@@ -124,6 +126,9 @@ export class PlayerRuntime {
   charge: { targetId: string; startedAt: number; elapsed: number; stuck: number; damage: number; stun: number; lured?: boolean } | null = null;
   // Forced movement in progress (see ForcedMove), null: none.
   forced: ForcedMove | null = null;
+  // Riding his minecart: how it does, whom it has struck on its way, since when (its cast included), and whether it cut a
+  // cast: its crash will not stun him.
+  cart: { effect: Extract<AbilityEffect, { type: "minecart" }>; struck: Set<string>; startedAt: number; steady: boolean } | null = null;
   // Last time (game time) a hit was blocked by its shield or its guard cone: opens the reactive techniques (Riposte).
   lastBlockAt = -Infinity;
   // Disarmed: where its weapons lie, and how close it has to come to take them back.

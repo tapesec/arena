@@ -71,6 +71,13 @@ import {
   riftOf,
   placeMirrorOf,
   boomerangOf,
+  ballistaOf,
+  storeReadyAt,
+  trapOf,
+  minecartOf,
+  tornadoOf,
+  MIRROR_RADIUS,
+  type Body,
   umbrellaReach,
   wallCenter,
   type UmbrellaThrown,
@@ -95,6 +102,7 @@ import {
   buildSelfFrame,
   buildTargetFrame, hiddenBySmoke,
   buildTeammates, buildWatched,
+  lostLife,
 } from "./hudFrames";
 import { PerfBench } from "./perfBench";
 import { audio } from "../audio/AudioManager";
@@ -154,7 +162,7 @@ const TOUCH_EDGE_MARGIN = 80;
 
 // Textes flottants des événements de combat : contrôles et affaiblissements affichés (nom de l'effet), et
 // issues d'un coup. Pas de texte pour l'Oubli : la cible ne doit pas le voir venir.
-const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "openWound", "armorBroken", "blinded", "pacified", "entranced", "toad", "feared", "blighted"]);
+const FLOATING_EFFECTS = new Set(["mez", "stun", "root", "nearSight", "silenced", "poisoned", "gangrene", "openWound", "armorBroken", "blinded", "pacified", "entranced", "toad", "feared", "blighted", "withered", "heldUp"]);
 const INFO_LABELS: Partial<Record<CombatEvent["kind"], TextKey>> = {
   blocked: "float.blocked",
   evaded: "float.evaded",
@@ -272,6 +280,10 @@ const FILMING_SWEEP_PERIOD = 24;
 
 // Identifiant donné par le serveur aux coups d'auto-attaque dans les événements de combat.
 const AUTO_ATTACK_ID = "auto";
+// Told like an ability, but nobody makes a gesture for it: the bead goes on, the cart crashes, the trap snaps…
+const HAPPENS = new Set(["ricochetBounce", "minecartCrash", "wolfTrapSnap", "ravenTheft", "ballistaBolt"]);
+// How far the way of a minecart is shown (m): it goes on to the first obstacle.
+const CART_SHOWN = 16;
 // Issues possibles d'un coup d'auto-attaque (le coup est porté, qu'il touche ou non).
 const SWING_EVENTS = new Set<CombatEvent["kind"]>(["damage", "blocked", "parried", "evaded", "absorbed", "intercepted", "missed"]);
 // Point visé pour savoir si une maison cache le joueur : le milieu de son corps.
@@ -478,7 +490,8 @@ export class Game {
     this.gameAudio = new GameAudio(this.camera, this.room.sessionId);
     // Les pistes de sons des compétences réglées passent par l'audio du jeu (spatialisé).
     this.spellEffects.scenery.sounds = this.gameAudio.sink;
-    this.works.sounds = this.spellEffects.grave.sounds = (cue, at) => {
+    this.spellEffects.siege.assets = this.spellEffects.trap.assets = this.characterAssets;
+    this.works.sounds = this.spellEffects.grave.sounds = this.spellEffects.craftSounds = (cue, at) => {
       // (One who comes into a match under way: what already stands there makes no sound.)
       if (this.visiting && this.loading.progress < 1) this.quietUntil = performance.now() + QUIET_ON_ARRIVAL;
       return performance.now() < this.quietUntil ? null : this.gameAudio.heard(cue, at);
@@ -1071,6 +1084,8 @@ export class Game {
     const behindLoading = () => this.visiting && this.loading.progress < 1;
     this.room.onMessage("combat", (event: CombatEvent) => {
       if (behindLoading()) return;
+      // (An enemy out of our sight: a number, a sound or a spark on her would tell where she is.)
+      if (event.kind !== "wellTimed" && this.players.get(event.targetId)?.unseen) return;
       if (event.targetId === this.room.sessionId) this.noteWound(event);
       this.showCombatText(event);
       this.gameAudio.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
@@ -1080,6 +1095,7 @@ export class Game {
         if (striker && !shootsBolts(striker.state.classId)) striker.playAttack(this.players.get(event.targetId));
       }
       this.spellEffects.targets.onCombat(event);
+      this.spellEffects.bale.onCombat(event);
       this.spellEffects.holy.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.melee.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
       this.spellEffects.guard.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId), (id) => this.players.get(id));
@@ -1174,7 +1190,8 @@ export class Game {
         if (shooter && target) this.spellEffects.basicBolt("flamme", () => shooter.elementalMouth, target.root, shooter.camp, shooter.sessionId);
         return;
       }
-      this.players.get(event.casterId)?.playAbility(event.abilityId, this.players.get(event.targetId));
+      // (Each of her specters strikes, the ballista shoots: no gesture of an ability for what only happens to someone.)
+      if (!HAPPENS.has(event.abilityId)) this.players.get(event.casterId)?.playAbility(event.abilityId, this.players.get(event.targetId));
       if (event.abilityId === "dynamiteBlast") this.works.blast(event.casterId);
       if (event.abilityId === "tunnel") this.works.dugThrough(event.casterId);
       const casterPlayer = this.players.get(event.casterId);
@@ -1213,6 +1230,7 @@ export class Game {
       this.spellEffects.arcane.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.marksman.onAbility(event.abilityId, casterPlayer, targetPlayer);
       this.spellEffects.grave.onAbility(event.abilityId, casterPlayer, targetPlayer);
+      this.spellEffects.onCraft(event.abilityId, casterPlayer, targetPlayer);
       if (event.abilityId === "chargeImpact" && casterPlayer) this.sandDust.chargeEnd(casterPlayer, this.sandAt());
       this.gameAudio.onAbility(event.abilityId, this.players.get(event.casterId), this.players.get(event.targetId));
     });
@@ -1310,7 +1328,7 @@ export class Game {
 
   // Indicateur au-dessus de la tête. Le stun est montré en 3D (étoiles autour de la tête, voir StatusFx) ; le mez
   // garde ses « Zzz » ; une cible provoquée porte des points d'exclamation rouges pendant les premières secondes ;
-  // Near sight : deux yeux fermés tant que dure l'effet ; Rempart : une tour au-dessus des joueurs protégés, bleue
+  // Rempart : une tour au-dessus des joueurs protégés, bleue
   // dans son camp, rouge chez l'adversaire. Un mez ou une provocation dont les effets sont réglés (page de réglage)
   // a son propre affichage.
   private indicatorOf(player: PlayerVisual): StatusIndicator | null {
@@ -1320,7 +1338,6 @@ export class Game {
     const taunted = player.effectRemaining("taunted") > TAUNT_DURATION - TAUNT_MARK_DURATION;
     if (player.hasEffect("mez")) return own("mez") ? null : "mez";
     if (taunted) return own("taunted") ? null : "taunt";
-    if (player.hasEffect("nearSight")) return "nearSight";
     if (player.hasEffect("meleeImmune")) return enemy ? "rampartEnemy" : "rampartAlly";
     return null;
   }
@@ -1637,7 +1654,11 @@ export class Game {
     if (isMagic(ability) && self.hasEffect("silenced")) return "silenced";
     if ((ability.weapon || ability.melee) && self.hasEffect("weaponAway")) return "weaponAway";
     if (ability.needsMirror && !this.mirrorsOf(self.sessionId).length) return "needMirror";
-    const { cooldownEnds, cooldownShared } = useHudStore.getState();
+    const trap = trapOf(ability);
+    const laid = trap ? [...(this.matchState.traps?.values() ?? [])].filter((t) => t.owner === self.sessionId).length : 0;
+    if (trap && laid >= trap.count) return "trapsLaid";
+    const { cooldownEnds, cooldownShared, chargesReady } = useHudStore.getState();
+    if (trap && (storeReadyAt(ability, (chargesReady[ability.id] ?? -Infinity) / 1000, laid) - performance.now() / 1000) * 1000 > AIM_EARLY_MS) return "cooldown";
     const left = cooldownShared[ability.id] ? 0 : (cooldownEnds[ability.id] ?? 0) - performance.now();
     return left > AIM_EARLY_MS ? "cooldown" : null;
   }
@@ -1678,8 +1699,10 @@ export class Game {
     const rift = riftOf(getAbility(aiming.abilityId));
     const pillar = pillarOf(getAbility(aiming.abilityId));
     const tunnel = tunnelOf(getAbility(aiming.abilityId));
-    const thrown = boomerangOf(getAbility(aiming.abilityId));
-    const mirror = placeMirrorOf(getAbility(aiming.abilityId)) ?? pillar ?? dynamiteOf(getAbility(aiming.abilityId));
+    const [cart, tornado] = [minecartOf(getAbility(aiming.abilityId)), tornadoOf(getAbility(aiming.abilityId))];
+    // (What goes straight on from the feet.)
+    const thrown = boomerangOf(getAbility(aiming.abilityId)) ?? (cart && { length: CART_SHOWN, radius: cart.radius }) ?? (tornado && { length: tornado.speed * tornado.duration, radius: tornado.radius });
+    const mirror = placeMirrorOf(getAbility(aiming.abilityId)) ?? pillar ?? dynamiteOf(getAbility(aiming.abilityId)) ?? ballistaOf(getAbility(aiming.abilityId)) ?? trapOf(getAbility(aiming.abilityId));
     const net = netOf(getAbility(aiming.abilityId));
     const swaps = !!getAbility(aiming.abilityId)?.effects.some((e) => e.type === "swapMirror");
     if (!wall && !rift && !thrown && !mirror && !net && !tunnel && !swaps) return this.cancelAim();
@@ -1802,7 +1825,7 @@ export class Game {
   // The enemies a net would take, where they stand (see CombatSystem.netTakes).
   private netPrey(): { x: number; z: number }[] {
     const team = this.self?.state.team;
-    return [...this.players.values()].filter((p) => p.isAlive && p.state.team !== team && !p.state.forced && (!p.state.owner || (p.state.classId as string) === "golem") && !p.hasEffect("batSwarm")).map((p) => p.root.position);
+    return [...this.players.values()].filter((p) => p.isAlive && p.state.team !== team && !p.state.forced && (!p.state.owner || (p.state.classId as string) === "golem") && !p.hasEffect("batSwarm") && !p.unseen).map((p) => p.root.position);
   }
 
   private mirrorsOf(ownerId: string): PlayerVisual[] {
@@ -1834,7 +1857,7 @@ export class Game {
     if (!self) return [];
     const candidates: EnemyCandidate[] = [];
     for (const p of this.players.values()) {
-      if (p.state.team === self.state.team || !p.isAlive) continue;
+      if (p.state.team === self.state.team || !p.isAlive || p.unseen) continue;
       const d = distance(self.state, p.state);
       if (d > TAB_TARGET_RANGE) continue;
       candidates.push({
@@ -1854,7 +1877,7 @@ export class Game {
   private bestEnemy(ranking: EnemyRanking, range = 0, minRange = 0, ability?: AbilityDef): string | null {
     const candidates = this.enemyCandidates(range, minRange).filter((c) => {
       const classId = this.players.get(c.id)?.state.classId ?? "";
-      return !["idol", "mirrorImage", "mirror"].includes(classId) && !(ability && resistsChange(ability, classId));
+      return !["idol", "mirrorImage", "mirror", "ballista"].includes(classId) && !(ability && resistsChange(ability, classId));
     });
     // Bite, Stalk, Call of Blood: one that bleeds from the player, if any.
     const bleeding = ability?.needsBleed
@@ -1933,12 +1956,19 @@ export class Game {
 
   // The characters walking (not the summoned elementals, who fly).
   private *walkers(): Iterable<PlayerVisual> {
-    for (const player of this.players.values()) if (!player.state.owner) yield player;
+    for (const player of this.players.values()) if (!player.state.owner && !player.unseen) yield player;
   }
 
-  // The enemy golems: they stand in our way.
-  private golems(): PlayerVisual["state"][] {
-    return [...this.players.values()].filter((p) => p.isAlive && (p.state.classId as string) === "golem" && this.isEnemy(p)).map((p) => p.state);
+  // What stands in our way, round (as CombatSystem.bodiesAgainst has it): the enemy golems, and every mirror.
+  private standingBodies(): Body[] {
+    const bodies: Body[] = [];
+    for (const unit of this.players.values()) {
+      if (!unit.isAlive) continue;
+      const classId = unit.state.classId as string;
+      if (classId === "mirror") bodies.push({ x: unit.state.x, z: unit.state.z, radius: MIRROR_RADIUS });
+      else if (classId === "golem" && this.isEnemy(unit)) bodies.push(unit.state);
+    }
+    return bodies;
   }
 
   // The pillars standing: they cut the sight.
@@ -2025,11 +2055,13 @@ export class Game {
       const side = enemy || (watching && player.state.team === 1) ? "enemy" : player === this.self ? "self" : "ally";
       // A summoned elemental, of either side: no nameplate (three of them would hide the fight), unless it is our target.
       const quiet = !!player.state.owner && player.sessionId !== this.targetId;
-      this.overlay.setBadge(player.sessionId, player.root, quiet ? "" : classId, name, role, side, player.isAlive, player.sessionId === this.targetId ? this.targetMark(player, targetBlocked) : null);
+      this.overlay.setBadge(player.sessionId, player.root, quiet || player.unseen ? "" : classId, name, role, side, player.isAlive, player.sessionId === this.targetId ? this.targetMark(player, targetBlocked) : null);
       // Incantation d'un ennemi, sous son nom (la sienne et celle d'un allié se lisent dans les cadres).
-      const casting = (enemy || watching) && player.isAlive ? player.state.castAbility : "";
+      const casting = (enemy || watching) && player.isAlive && !player.unseen ? player.state.castAbility : "";
       this.overlay.setCast(player.sessionId, player.root, casting, player.state.castElapsed, player.state.castDuration, player.state.castSeq);
     }
+    // An enemy gone from our sight is no longer our target.
+    if (currentTarget?.unseen) this.setTarget(null);
     this.updateTargetBar(currentTarget);
     this.retargetAfterDeath();
     t = perf.time("persos", t);
@@ -2042,27 +2074,32 @@ export class Game {
     this.iceWalls.update(dt);
     this.rifts.sync(this.matchState.iceWalls, heightAt);
     this.rifts.update(dt, this.mapStage?.night ?? 0);
+    const seen = [...this.players.values()].filter((player) => !player.unseen);
     this.works.sync(this.matchState.iceWalls, this.matchState.dynamites, this.team ?? 0, heightAt, this.matchState.time);
-    this.works.update(dt, this.players.values());
-    this.spellEffects.holy.update(dt, this.players.values(), (id) => this.players.get(id));
-    this.spellEffects.fireball.update(dt, this.players.values());
-    this.spellEffects.melee.update(dt, this.players.values());
-    this.spellEffects.guard.update(dt, this.players.values());
-    this.spellEffects.blood.update(dt, this.players.values());
+    this.works.update(dt, seen);
+    this.spellEffects.holy.update(dt, seen, (id) => this.players.get(id));
+    this.spellEffects.fireball.update(dt, seen);
+    this.spellEffects.melee.update(dt, seen);
+    this.spellEffects.guard.update(dt, seen);
+    this.spellEffects.blood.update(dt, seen);
     this.spellEffects.dawn.sync(this.matchState.shelters);
-    this.spellEffects.dawn.update(dt, this.players.values());
-    this.spellEffects.arcane.update(dt, this.players.values());
-    this.spellEffects.marksman.update(dt, this.players.values(), this.matchState.smokes);
-    this.spellEffects.grave.update(dt, this.players.values());
+    this.spellEffects.dawn.update(dt, seen);
+    this.spellEffects.arcane.update(dt, seen);
+    this.spellEffects.marksman.update(dt, seen, this.matchState.smokes);
+    this.spellEffects.grave.update(dt, seen);
+    this.spellEffects.siege.sync(this.matchState.iceWalls);
+    this.spellEffects.dune.sync(this.matchState.tornadoes, this.team ?? 0);
+    this.spellEffects.trap.sync(this.matchState.traps, this.team ?? 0, this.matchState.time);
+    this.spellEffects.updateCrafts(dt, this.players.values());
     // Les effets d'état réglés d'abord : ils décident si les particules d'état du code sont jouées.
     this.spellEffects.targets.update(dt, this.players, this.team ?? null);
-    this.spellEffects.statuses.update(dt, this.players.values(), this.team ?? null, this.room.sessionId);
+    this.spellEffects.statuses.update(dt, seen, this.team ?? null, this.room.sessionId);
     // Marques, objets et affichages 2D après les effets qui les déplacent (sinon ils suivent avec une image de retard).
     this.spellEffects.updateScenery(dt);
     // Indicateurs au-dessus des têtes, après les effets réglés (un état réglé a son propre affichage).
     for (const player of this.players.values()) {
-      this.overlay.setIndicator(player.sessionId, player.root, this.indicatorOf(player));
-      this.overlay.setWanted(player.sessionId, player.root, wantedOf(player));
+      this.overlay.setIndicator(player.sessionId, player.root, player.unseen ? null : this.indicatorOf(player));
+      this.overlay.setWanted(player.sessionId, player.root, player.unseen ? null : wantedOf(player));
     }
     this.updateSpellLight();
     // (Not the flying elementals: they stir no sand.)
@@ -2166,7 +2203,7 @@ export class Game {
     const self = this.self;
     const shown = !!target && target !== self && target.isAlive && target.root.isEnabled();
     const enemy = !!self && !!target && target.state.team !== self.state.team;
-    this.overlay.setTargetBar(shown ? target!.sessionId : null, target?.state.hp ?? 0, target?.state.maxHp ?? 0, enemy ? "enemy" : "ally");
+    this.overlay.setTargetBar(shown ? target!.sessionId : null, target?.state.hp ?? 0, target?.state.maxHp ?? 0, target ? lostLife(target.state) : 0, enemy ? "enemy" : "ally");
   }
 
   // Neither obstacle nor smoke between them, as the server judges it.
@@ -2279,7 +2316,7 @@ export class Game {
         confine: this.confinement(),
         serverTime: this.matchState.time,
         walls: this.wallLines(),
-        bodies: this.golems(),
+        bodies: this.standingBodies(),
       },
       active,
       { x: root.position.x, z: root.position.z, facing: root.rotation.y },
@@ -2366,7 +2403,7 @@ export class Game {
     const nameOf = (id: string) => this.players.get(id)?.state.name ?? "";
     this.announcer.prepare([...this.players.values()].filter((p) => !p.state.owner).map((p) => p.state));
 
-    const selfFrame = self ? buildSelfFrame(self, target, nameOf, this.players.values()) : null;
+    const selfFrame = self ? buildSelfFrame(self, target, nameOf, this.players.values(), this.matchState.iceWalls, this.matchState.traps) : null;
     const targetFrame = self && target ? buildTargetFrame(self, target, nameOf, this.matchState.smokes?.values(), this.pillars()) : null;
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const watched = (team: number) => (this.watcher ? buildWatched(this.players.values(), team, nameOf) : []);

@@ -513,3 +513,36 @@ Leçon : une lumière bleue forte brûle le sable en blanc ; garder l'éclair d'
 - **Tunnel** : cinq coups de pioche en 1 s, la terre vole d'un côté puis de l'autre, il s'enfonce dans le sol ; à la sortie, gerbe de terre, éclats d'ambre et craquelures. Un trou reste 2,5 s à chaque bout (`WorksFx`). Son : cinq coups calés sur le geste.
 - **Dynamite** : dix bâtons empilés, liés de deux cordes, et une longue mèche en boucle (`fuse.ts`) qui brûle de son bout libre jusqu'aux bâtons, exactement le temps qui reste : étincelles, flamme et fumée au point qui brûle. Anneau à la portée de l'explosion (ambre pour les siens, rouge pour l'ennemi), qui bat plus vite à la fin.
 - **Pioche lancée** : sa vraie pioche tournoie, sillage d'ambre, éclats de roche à l'impact, et revient dans sa main par le même chemin.
+
+## Les compétences en plus de Jabal, Tolla, Zahra et Knave (2027-01-01, `siegeFx.ts`, `baleFx.ts`, `duneFx.ts`, `trapFx.ts`)
+
+Chacun sa matière, pour qu'on sache d'un coup d'œil qui agit : **bois, fer et pierre** pour Jabal (rien de magique, étincelles ambre, poussière, éclats), **vert des morts**
+pour Tolla (palette `malefique`), **sable, or et verre** pour Zahra, **fer, poison et plumes** pour Knave. Briques communes dans `fxBits.ts` : `Bits` (étincelles et
+volutes lancées), `Puffs` (bouffées en quatre aplats d'une seule couleur), `GroundHits` (anneau à la taille de la zone et craquelures), `Later` (ce qui vient un peu après).
+
+- **Baliste** : tombe d'un bloc, s'écrase un peu, recule à chaque tir ; carreaux plus gros, à plumes rouges, plantés dans la cible. **Wagonnet** : il sort du sable sous Jabal,
+  qui s'y tient debout ; gerbes d'étincelles aux roues ; au choc, le nez à terre, puis le sable l'avale. **Coup puissant** et **Secousse** : vrai coup de pioche, tout part à l'instant où elle
+  touche le sol (`PICK_LANDS`) ; la Secousse repart du pied de chaque pilier. **Bouffée de cigare** : sort de sa bouche, remplit exactement le cône.
+- **Trait maléfique, Consomption, Relève** : feu froid qui se ramasse au bout de la baguette pendant l'incantation. Consomption : trois fils de vie tirés de la cible vers elle, puis le crâne (ci-dessous). Relève : puits de lumière, sol fendu, puis le **vrai personnage mort** en silhouette verte, qui flotte.
+  - **Consomption sur la cible** (retours du concepteur, 2027-01-01 : les flammèches autour du corps ne disaient rien, les dessins plats faisaient
+    « symboles 2D »). Un **petit crâne coiffé d'une cloche**, vrai objet de la scène au-dessus de la flèche de cible (`consumeSign.ts`, `skullProp.ts`) :
+    modelé par le code, sans fichier, cerné et éclairé comme les personnages. **Deux fils verts** montent des flancs de la cible à sa bouche, gonflés par
+    des pulsations qui arrivent quand il l'ouvre ; il grossit pendant 10 s, mâchonne 5 s, puis recrache tout. Un cierge qui fond a été essayé et écarté.
+  - **Lien maléfique** (retour du même jour : trop simple, pulsations peu visibles) : deux brins tressés qui tournent, deux boucles autour du torse de la cible, des
+    pulsations de Tolla vers elle. Quand des dégâts y passent, un petit crâne fantôme file vers celui qui les prend.
+  - **Fils des morts** (`soulThread.ts`, formes `THREAD`, `PULSE`, `GHOST` de `soulSprites.ts`) : aplat vert à bords sombres et cœur pâle. Une pulsation se voit de loin si elle
+    **gonfle** le fil (trois fois sa largeur) avec un bord sombre ; un simple éclat de lumière dessus ne se voit pas.
+  - **Vie maximale perdue** (accord du concepteur, même jour) : hachurée en violet au bout de la barre de la cible et de l'anneau des
+    portraits, qui gardent leur pleine longueur (`lostLife`, hudFrames.ts).
+- **Mirage** : sable et lumière ; son camp la voit en transparence, l'ennemi ne voit plus rien du tout (`PlayerVisual.unseen` : ni nom, ni marque, ni pas). Pour son camp, elle est à demi transparente et court courbée, genoux
+  fléchis, fronde au repos (`sneak.ts`, retour du concepteur). **Bille assommante** : sa fronde tourne lentement au-dessus de sa tête pendant l'incantation (`slowWhirl`). La bille s'y charge (`chargeAt`, `BeadFx.charge`) : petite et terne, elle grossit et s'allume, son ruban ferme presque le cercle ; éclat et tintement 0,6 s avant le tir, pour laisser le temps de contrer (concepteur) ; incantation coupée, elle s'éteint et le ruban retombe. **Bond des voiles** : salto arrière (`somersault.ts`, retour du concepteur) : bras levés, corps groupé genoux dans les mains, ouverture voiles déployées, réception basse ; calé sur la durée du vol donnée par le serveur, il se termine plus vite si le saut est coupé. **Tornade** : deux entonnoirs de
+  sable en aplats, cercle au sol doré pour son camp, rouge pour l'ennemi. **Ricochet** : la même bille d'un corps à l'autre.
+- **Piège** : mâchoires ouvertes, visibles de son camp ; l'ennemi le voit s'enfoncer dans le sable, puis plus rien, jusqu'à ce qu'il claque. **Corbeau** : oiseau en facettes qui tourne à 4,3 m
+  au-dessus de sa cible et fond sur elle à chaque coup, ailes repliées, puis remonte de l'autre côté (`ravenFlight.ts` ; calé sur les dégâts du serveur, retour du concepteur). **Haut les mains !** : mire sur la cible, du jade au rouge à mesure que le temps passe, ligne pointillée depuis le canon.
+
+Appris : des volutes à moins de 0,7 m de l'axe disparaissent dans les gros corps ; un shader neuf met une demi-seconde à se compiler, le dessiner une fois hors de vue au départ (`SpriteLayer.warm`).
+
+Retours du concepteur, le même jour :
+- **Rails du wagonnet** (`cartRails.ts`) : fer sur traverses, ils sortent du sable sous les roues et jusqu'à un mètre devant le nez, puis s'enfoncent derrière lui. Leur sortie suit la **distance** au wagonnet, pas le temps : à 12 m/s, une sortie de 0,14 s arrivait trop tard.
+- **Coup de pioche** (`pickSwing.ts`), d'après https://www.youtube.com/watch?v=wMzuli7enQ0 de 2:25 à 2:27 : un grand cercle sur le côté. Mains écartées, le fer tombe derrière la hanche, remonte dans le dos jusqu'à la verticale, bras tendus ; la main haute glisse vers l'autre pendant la descente et le buste se plie en deux. Jamais armé derrière la tête, mains serrées, comme une épée. Il touche à 0,46 s. À l'arrêt, les jambes travaillent aussi : appui sur la jambe arrière quand le fer recule, il se redresse, puis un pas du pied avant, le bassin tourne et le talon arrière se lève. En course, sa foulée garde les jambes.
+- **Aveuglé et vision réduite** : médaillons comme « désarmé » (œil barré ; paupière mi-close), à la place des deux yeux fermés violets. Un seul signe à la fois au-dessus d'une tête. Le nom d'un dessin doit différer de celui de `icons/effects/`, sinon c'est ce dernier qui s'affiche.

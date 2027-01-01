@@ -61,7 +61,8 @@ describe("the Blades in the 3v3 format", () => {
   it("are played in both camps, each with its own bar", () => {
     for (const team of [0, 1]) {
       assert.ok(isSkirmishClass("lame", team));
-      assert.deepEqual(skirmishClasses(team), SKIRMISH_CLASSES);
+      // (The Builder is of Dawn only, the Necromancer of Dusk only.)
+      assert.deepEqual(skirmishClasses(team), SKIRMISH_CLASSES.filter((id) => id !== (team === 0 ? "necromancien" : "batisseur")));
     }
     assert.deepEqual(skirmishClass("lame", 0).abilities, ["thrust", "parasol", "sunstroke", "soar"]);
     assert.deepEqual(skirmishClass("lame", 1).abilities, ["lacerate", "bite", "batSwarm", "bloodMoon"]);

@@ -997,6 +997,146 @@
       "files": [
         "ElevenLabs/plein_midi_*.wav"
       ]
+    },
+    "balisteTire": {
+      "label": "Baliste du Bâtisseur : elle tire (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/baliste_tire_*.wav"
+      ]
+    },
+    "balisteMonte": {
+      "label": "Baliste du Bâtisseur : il la monte (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/baliste_monte_*.wav"
+      ]
+    },
+    "coupPuissant": {
+      "label": "Coup puissant du Bâtisseur (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/coup_puissant_*.wav"
+      ]
+    },
+    "wagonnetRoule": {
+      "label": "Wagonnet du Bâtisseur : il roule (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/wagonnet_roule_*.wav"
+      ]
+    },
+    "wagonnetCrash": {
+      "label": "Wagonnet du Bâtisseur : l'impact (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/wagonnet_crash_*.wav"
+      ]
+    },
+    "cigareSouffle": {
+      "label": "Bouffée de cigare du Bâtisseur (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/cigare_souffle_*.wav"
+      ]
+    },
+    "secousse": {
+      "label": "Secousse du Bâtisseur (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/secousse_*.wav"
+      ]
+    },
+    "traitMalefique": {
+      "label": "Trait maléfique de la Nécromancienne (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/trait_malefique_*.wav"
+      ]
+    },
+    "consomption": {
+      "label": "Consomption de la Nécromancienne (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/consomption_*.wav"
+      ]
+    },
+    "releve": {
+      "label": "Relève de la Nécromancienne (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/releve_*.wav"
+      ]
+    },
+    "lienMalefique": {
+      "label": "Lien maléfique de la Nécromancienne (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/lien_malefique_*.wav"
+      ]
+    },
+    "spectreFrappe": {
+      "label": "Spectre de la Nécromancienne : il frappe (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/spectre_frappe_*.wav"
+      ]
+    },
+    "mirage": {
+      "label": "Mirage de la Tireuse : elle disparaît (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/mirage_*.wav"
+      ]
+    },
+    "bondVoiles": {
+      "label": "Bond des voiles de la Tireuse (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/bond_voiles_*.wav"
+      ]
+    },
+    "tornade": {
+      "label": "Tornade de sable de la Tireuse (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/tornade_*.wav"
+      ]
+    },
+    "chienArme": {
+      "label": "Haut les mains ! du Nightrunner : il arme son tromblon (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/chien_arme_*.wav"
+      ]
+    },
+    "crosse": {
+      "label": "Coup de crosse du Nightrunner (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/crosse_*.wav"
+      ]
+    },
+    "piegePose": {
+      "label": "Piège à loup du Nightrunner : il le pose (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/piege_pose_*.wav"
+      ]
+    },
+    "piegeClaque": {
+      "label": "Piège à loup du Nightrunner : il se referme (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/piege_claque_*.wav"
+      ]
+    },
+    "corbeau": {
+      "label": "Corbeau voleur du Nightrunner (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/corbeau_*.wav"
+      ]
     }
   }
 }

@@ -95,7 +95,7 @@ export class MarksmanFx {
   readonly quarrels: QuarrelFx;
   // The beads of the sling (its basic attack too).
   readonly beads: BeadFx;
-  private readonly powder: PowderFx;
+  readonly powder: PowderFx;
   readonly billows: RawTexture;
   private readonly smoke: SmokeFx;
   private later: Later[] = [];

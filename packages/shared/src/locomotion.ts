@@ -10,7 +10,7 @@ import {
 } from "./combat";
 import { ARENA } from "./arenaMap";
 import { MOVE_SPEED, PLAYER_RADIUS } from "./constants";
-import { holdBehindWalls, holdOffBodies, touchesWall, type WallLine } from "./iceWalls";
+import { holdBehindWalls, holdOffBodies, touchesWall, type Body, type WallLine } from "./iceWalls";
 import {
   forwardOf,
   inputSpeedFactor,
@@ -50,8 +50,8 @@ export interface MovementContext {
   confine: ((pos: Position) => Position) | null;
   // Ice walls standing (the Arcanist's Ice Wall): nobody walks through them.
   walls?: readonly WallLine[];
-  // Enemy golems: nobody walks through one.
-  bodies?: readonly Position[];
+  // Enemy golems and the mirrors: nobody walks through one.
+  bodies?: readonly Body[];
 }
 
 export interface MovementResult extends MovementBody {

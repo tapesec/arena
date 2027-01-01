@@ -510,18 +510,18 @@ export const CLASS_ANIMATIONS: Record<string, CharacterAnimationSet> = {
   tireur: {
     idle: "Idle_Loop",
     attacks: CASTER_ATTACKS,
-    abilities: { glassBead: "", standingMirror: "", passage: "", highNoon: "", buckshot: "", contract: "", grapple: "", smokeBomb: "", default: CAST_RELEASE },
+    abilities: { glassBead: "", standingMirror: "", passage: "", highNoon: "", buckshot: "", contract: "", grapple: "", smokeBomb: "", vanish: "", stunBead: "", veilLeap: "", ricochet: "", sandTornado: "", poisonBolt: "", handsUp: "", gunButt: "", wolfTrap: "", thievingRaven: "", default: CAST_RELEASE },
   },
   // (His pickaxe in both hands but for his gestures; his basic attack over his run: see mountPickaxe.)
   batisseur: {
     idle: "Idle_Loop",
     attacks: [],
-    abilities: { pillar: "Sword_GroundPound", tunnel: "", thrownPickaxe: "OverhandThrow", dynamite: "OverhandThrow", default: "Yes" },
+    abilities: { pillar: "Sword_GroundPound", tunnel: "", thrownPickaxe: "OverhandThrow", dynamite: "OverhandThrow", heavyBlow: "", tremor: "", minecart: "", minecartCrash: "", ballista: "Sword_GroundPound", default: "Yes" },
   },
   necromancien: {
     idle: "Idle_Loop",
     attacks: CASTER_ATTACKS,
-    abilities: { net: "Mixamo_Cast_1H", golem: "Mixamo_Cast_1H", blight: "Mixamo_Cast_1H", default: CAST_RELEASE },
+    abilities: { net: "Mixamo_Cast_1H", golem: "Mixamo_Cast_1H", blight: "Mixamo_Cast_1H", baleBolt: "Mixamo_Cast_1H", consumption: "Mixamo_Cast_1H", raiseDead: "Mixamo_Cast_1H", baleLink: "Mixamo_Cast_1H", default: CAST_RELEASE },
     castGestures: { dread: { animation: "Mixamo_2H_Magic_Attack_04", release: 1.3 } },
   },
   // The dead she raises.

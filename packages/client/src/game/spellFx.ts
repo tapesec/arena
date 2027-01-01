@@ -12,6 +12,7 @@ const PHYSICAL = new Color3(1, 1, 1);
 const RAGE = new Color3(1, 0.2, 0.15);
 const BLOOD = new Color3(1, 0.09, 0.13);
 const SUN = new Color3(1, 0.7, 0.2);
+const SPECTRAL = new Color3(0.36, 1, 0.5);
 export const BONE = new Color3(0.96, 0.9, 0.68);
 const AMBER = new Color3(1, 0.55, 0.14);
 const GLASS = new Color3(0.16, 0.92, 0.7);
@@ -120,13 +121,37 @@ export const ABILITY_FX: Record<string, AbilityFx> = {
   contract: { color: GLASS, shape: "pulse" },
   grapple: { color: GLASS, shape: "pulse" },
   smokeBomb: { color: GLASS, shape: "pulse" },
+  // (More of hers: duneFx.ts; of his: trapFx.ts.)
+  vanish: { color: AMBER, shape: "pulse" },
+  stunBead: { color: AMBER, shape: "pulse" },
+  ricochet: { color: AMBER, shape: "pulse" },
+  sandTornado: { color: AMBER, shape: "pulse" },
+  veilLeap: { color: GLASS, shape: "pulse" },
+  poisonBolt: { color: GLASS, shape: "pulse" },
+  handsUp: { color: GLASS, shape: "pulse" },
+  gunButt: { color: GLASS, shape: "pulse" },
+  wolfTrap: { color: GLASS, shape: "pulse" },
+  thievingRaven: { color: GLASS, shape: "pulse" },
   // Builder (his pillars and his dynamite: worksFx.ts)
   thrownPickaxe: { color: AMBER, shape: "projectile" },
+  // (His heavy gear: siegeFx.ts.)
+  ballista: { color: AMBER, shape: "pulse" },
+  ballistaBolt: { color: AMBER, shape: "pulse" },
+  heavyBlow: { color: AMBER, shape: "pulse" },
+  minecart: { color: AMBER, shape: "pulse" },
+  cigarPuff: { color: AMBER, shape: "pulse" },
+  tremor: { color: AMBER, shape: "pulse" },
   // Necromancer (drawn by GraveFx)
   net: { color: BONE, shape: "pulse" },
   golem: { color: BONE, shape: "pulse" },
   blight: { color: BONE, shape: "pulse" },
   dread: { color: BONE, shape: "pulse" },
+  // (The green of her dead: baleFx.ts.)
+  baleBolt: { color: SPECTRAL, shape: "pulse" },
+  consumption: { color: SPECTRAL, shape: "pulse" },
+  raiseDead: { color: SPECTRAL, shape: "pulse" },
+  baleLink: { color: SPECTRAL, shape: "pulse" },
+  specterTouch: { color: SPECTRAL, shape: "pulse" },
 };
 
 // Bolt of the casters' ranged basic attack, by class (decided on 2026-12-20): yellow for the Priest, violet for the
@@ -140,6 +165,8 @@ export const BOLT_COLORS: Record<string, Color3> = {
   ambre: AMBER,
   // Bone white: the Necromancer (graveFx.ts).
   necromancien: BONE,
+  // The green of her spectral dead (baleFx.ts).
+  malefique: SPECTRAL,
   // Spells' own palettes: the frost of the Arcanist's Ice Wall (iceWallFx.ts), the fire of its elementals
   // (elementalFx.ts).
   glace: new Color3(0.45, 0.82, 1),

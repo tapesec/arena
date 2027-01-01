@@ -65,6 +65,8 @@ export function isSong(ability: AbilityDef): boolean {
 
 // Dégâts décroissants du centre vers le bord d'une zone d'effet (edgeAmount au bord du rayon).
 export function withFalloff(effect: AbilityEffect, ability: AbilityDef, center: PlayerRuntime, target: PlayerRuntime, caster = center): AbilityEffect {
+  // More to one that rots (Bale Bolt).
+  if (effect.type === "damage" && effect.blighted && target.has("blighted")) return { ...effect, amount: effect.blighted };
   // Less from afar (Buckshot).
   if (effect.type === "damage" && effect.fade) {
     const { from, amount } = effect.fade;

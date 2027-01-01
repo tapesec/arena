@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PERMANENT } from "@arena/shared";
-import { buildFoes, hiddenBySmoke, buildLoading, buildMatchFrame, buildTeammates, effectFrames, roundRemaining, askingUs } from "./hudFrames";
+import { buildFoes, hiddenBySmoke, lostLife, buildLoading, buildMatchFrame, buildTeammates, effectFrames, roundRemaining, askingUs } from "./hudFrames";
 import type { MatchStateView } from "./matchState";
 import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
@@ -78,4 +78,10 @@ test("smoke hides whoever is behind it or in it, but not at arm's length, nor on
   assert.ok(!hiddenBySmoke(me, at("foe", 10, [{ kind: "contract", source: "me" }]), clouds));
   assert.ok(hiddenBySmoke(me, at("foe", 10, [{ kind: "contract", source: "other" }]), clouds));
   assert.ok(!hiddenBySmoke(me, at("friend", 10), clouds) && !hiddenBySmoke(me, at("friend", 20), clouds));
+});
+
+test("only Consumption takes life off the greatest one", () => {
+  assert.equal(lostLife({ effects: [] }), 0);
+  assert.equal(lostLife({ effects: [{ kind: "snare", value: 0.4 }] }), 0);
+  assert.equal(lostLife({ effects: [{ kind: "snare", value: 0.4 }, { kind: "withered", value: 120 }] }), 120);
 });

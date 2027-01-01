@@ -26,8 +26,8 @@ class World {
   constructor() {
     this.combat.globalCooldown = 0;
   }
-  spawn(id: string, classId: ClassId, team: number, x: number, z: number, facing = 0) {
-    const classDef = skirmishClass(classId, team);
+  spawn(id: string, classId: ClassId, team: number, x: number, z: number, facing = 0, bar?: string[]) {
+    const classDef = skirmishClass(classId, team, bar);
     const state = new PlayerState();
     Object.assign(state, { team, classId, x: X + x, z: Z + z, facing });
     initVitals(state, classDef);
@@ -204,7 +204,7 @@ describe("Frost Nova and Ice Wall against a Charge", () => {
     friend = world.spawn("f", "pretre", 0, 2, 0);
   });
 
-  it("the Nova that stops it, pawing included, comes back twice as soon", () => {
+  it("the Nova that stops it, pawing included, can be used again at once", () => {
     mage.state.x = X + 4;
     mage.state.z = Z + 18;
     world.use(mage, "frostNova");
@@ -214,7 +214,7 @@ describe("Frost Nova and Ice Wall against a Charge", () => {
     assert.ok(knight.has("root") && !knight.state.charging);
     near(knight.state.z, Z + 20, 1e-6);
     assert.equal(world.timed("frostNova"), 1);
-    near(world.left(mage, "frostNova"), 7.5 - 0.45);
+    assert.ok(world.left(mage, "frostNova") <= 0);
   });
 
   it("gives nothing against a Charge it does not stop, or without one", () => {
@@ -230,29 +230,25 @@ describe("Frost Nova and Ice Wall against a Charge", () => {
     near(world.left(mage, "frostNova"), 15 - 0.45);
   });
 
-  it("a wall raised during the Charge stops it and slows the Guardian for 2 s", () => {
+  it("a wall raised during the Charge stops it and can be raised again at once", () => {
     world.use(knight, "charge", mage);
     world.run(0.1);
     world.use(mage, "iceWall");
     world.run(1);
     assert.ok(!knight.state.charging && !mage.has("stun"));
     assert.ok(knight.state.z > Z + 4);
-    assert.equal(knight.getEffect("snare")?.value, 0.4);
-    assert.equal(world.timed("iceWall"), 1);
-    // (Stopped about 0.9 s after it started.)
-    world.run(1.6);
-    assert.ok(knight.has("snare"));
-    world.run(0.4);
     assert.ok(!knight.has("snare"));
+    assert.equal(world.timed("iceWall"), 1);
+    assert.ok(world.left(mage, "iceWall") <= 0);
   });
 
-  it("a wall already there stops it too, without the slow", () => {
+  it("a wall already there stops it too, and is not given back", () => {
     world.use(mage, "iceWall");
     world.run(0.5);
     world.use(knight, "charge", mage);
     world.run(1.2);
     assert.ok(!knight.state.charging && !mage.has("stun"));
-    assert.ok(!knight.has("snare"));
+    assert.ok(world.left(mage, "iceWall") > 10);
     assert.equal(world.timed("iceWall"), 0);
   });
 
@@ -362,5 +358,21 @@ describe("Bat Swarm: whoever strikes at the bats bleeds", () => {
 });
 
 it("every reward belongs to an ability with a cooldown to shorten", () => {
-  for (const id of ["shieldBash", "frostNova"]) assert.ok(getAbility(id)!.cooldown > 0 && getAbility(id)!.timely?.cooldown === 0.5);
+  assert.equal(getAbility("shieldBash")!.timely?.cooldown, 0.5);
+  for (const id of ["frostNova", "iceWall", "net", "rift"]) assert.equal(getAbility(id)!.timely?.cooldown, 0);
+});
+
+it("a Rift opened across a Charge stops it and can be used again at once", () => {
+  const knight = world.spawn("g", "gardien", 0, 0, -12);
+  const foe = world.spawn("e", "pretre", 1, 0, 12, Math.PI);
+  const guard = world.spawn("k", "gardien", 1, 6, 6, 0, ["rift", "powerStrike", "riposte", "batteringRam"]);
+  world.use(knight, "charge", foe);
+  world.run(0.1);
+  world.combat.useAbility("k", "rift", false, { angle: -Math.PI / 2, at: null });
+  assert.ok(world.left(guard, "rift") > 14);
+  world.run(1.5);
+  assert.ok(!foe.has("stun") && !knight.charge);
+  assert.equal(world.timed("rift"), 1);
+  assert.ok(world.left(guard, "rift") <= 0);
+  assert.equal(world.cooldowns.filter((c) => c.to === "k" && c.abilityId === "rift").at(-1)?.duration, 0);
 });

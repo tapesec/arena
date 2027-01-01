@@ -55,12 +55,7 @@ const CAST_HEIGHT = 20;
 // "damageMine": damage dealt by the local player (bigger, with a pop), "damageDealt": by its allies.
 export type FloatingTextStyle = "damageMine" | "damageDealt" | "damageTaken" | "heal" | "info" | "control";
 // Rempart : icône bleue sur un joueur de son camp, rouge sur un adversaire.
-export type StatusIndicator = "mez" | "stun" | "taunt" | "nearSight" | "rampartAlly" | "rampartEnemy";
-
-// Near sight : deux yeux fermés (paupière et cils), dessinés en SVG.
-const CLOSED_EYE =
-  '<svg viewBox="0 0 24 14" width="22" height="13"><path d="M2 4 Q12 13 22 4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
-  '<path d="M6 8.2 L4.5 11.5 M12 9.6 L12 13 M18 8.2 L19.5 11.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+export type StatusIndicator = "mez" | "stun" | "taunt" | "rampartAlly" | "rampartEnemy";
 
 interface FloatingText {
   element: HTMLDivElement;
@@ -84,9 +79,11 @@ interface TargetBar {
   fill: HTMLDivElement;
   // Part lost recently, which drains after the health (shows the size of each hit).
   trail: HTMLDivElement;
+  gone: HTMLDivElement;
   playerId: string | null;
   // Last values written to the DOM, to touch it only when they change.
   ratio: number;
+  lost: number;
   side: string;
 }
 
@@ -231,12 +228,6 @@ export class WorldOverlay {
       const span = document.createElement("span");
       span.innerHTML = RAMPART_ICON;
       element.appendChild(span);
-    } else if (kind === "nearSight") {
-      for (let i = 0; i < 2; i++) {
-        const span = document.createElement("span");
-        span.innerHTML = CLOSED_EYE;
-        element.appendChild(span);
-      }
     } else {
       const symbols = { mez: ["Z", "z", "z"], stun: ["★", "★", "★"], taunt: ["!", "!", "!"] }[kind];
       for (const symbol of symbols) {
@@ -343,8 +334,8 @@ export class WorldOverlay {
   }
 
   // Health bar above the current target (null to hide it), team coloured: "enemy" or "ally". Anchored like its name,
-  // so it is shown only while the name is.
-  setTargetBar(playerId: string | null, hp: number, maxHp: number, side: "enemy" | "ally") {
+  // so it is shown only while the name is. lost: greatest life taken off for a while, hatched at the end of the bar.
+  setTargetBar(playerId: string | null, hp: number, maxHp: number, lost: number, side: "enemy" | "ally") {
     let bar = this.targetBar;
     if (!playerId || !this.badges.has(playerId)) {
       if (bar && bar.playerId) {
@@ -361,19 +352,28 @@ export class WorldOverlay {
       trail.className = "target-bar-trail";
       const fill = document.createElement("div");
       fill.className = "target-bar-fill";
-      element.append(trail, fill);
+      const gone = document.createElement("div");
+      gone.className = "target-bar-lost";
+      element.append(trail, fill, gone);
       this.container.appendChild(element);
-      bar = this.targetBar = { element, fill, trail, playerId: null, ratio: -1, side: "" };
+      bar = this.targetBar = { element, fill, trail, gone, playerId: null, ratio: -1, lost: 0, side: "" };
     }
-    const ratio = maxHp > 0 ? Math.max(0, Math.min(1, hp / maxHp)) : 0;
+    const whole = maxHp + lost;
+    const ratio = whole > 0 ? Math.max(0, Math.min(1, hp / whole)) : 0;
+    const share = whole > 0 ? lost / whole : 0;
+    if (bar.lost !== share) {
+      bar.lost = share;
+      bar.gone.style.width = `${share * 100}%`;
+    }
     if (bar.playerId !== playerId) {
       // New target: no draining trail from the previous one.
       bar.playerId = playerId;
       bar.element.style.display = "";
-      bar.trail.classList.add("target-bar-snap");
+      for (const part of [bar.trail, bar.gone]) part.classList.add("target-bar-snap");
+      bar.gone.style.width = `${share * 100}%`;
       bar.trail.style.transform = `scaleX(${ratio})`;
       void bar.trail.offsetWidth;
-      bar.trail.classList.remove("target-bar-snap");
+      for (const part of [bar.trail, bar.gone]) part.classList.remove("target-bar-snap");
       bar.ratio = -1;
     }
     if (bar.side !== side) {
@@ -457,7 +457,7 @@ export class WorldOverlay {
     this.orders.delete(playerId);
     this.casts.get(playerId)?.element.remove();
     this.casts.delete(playerId);
-    if (this.targetBar?.playerId === playerId) this.setTargetBar(null, 0, 0, "enemy");
+    if (this.targetBar?.playerId === playerId) this.setTargetBar(null, 0, 0, 0, "enemy");
   }
 
   update(dt: number) {

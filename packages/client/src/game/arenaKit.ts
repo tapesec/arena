@@ -4,7 +4,7 @@ import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
-import { SKIRMISH_CLASSES, SKIRMISH_MAP } from "@arena/shared";
+import { SKIRMISH_CLASSES, SKIRMISH_MAP, skirmishClasses } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { MapStage } from "../mapStage";
 import { useHudStore } from "../store";
@@ -110,7 +110,7 @@ export class ArenaKit {
       stand.setEnabled(false);
     };
     // (Not on a phone: its memory is short, see limitTextureSize; the match compiles these in the loading screen.)
-    const looks = IS_TOUCH ? [] : SKIRMISH_CLASSES.flatMap((id) => [0, 1].map((camp) => [id, camp] as const));
+    const looks = IS_TOUCH ? [] : [0, 1].flatMap((camp) => skirmishClasses(camp).map((id) => [id, camp] as const));
     for (const [i, [id, camp]] of looks.entries()) {
       if (!(await turn())) return;
       const spot = new TransformNode("warm-model", this.scene);

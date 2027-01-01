@@ -127,6 +127,16 @@ export function barOutput(fighter: Pick<Fighter, "classDef" | "abilities" | "ran
       else if (effect.type === "dot" || effect.type === "dynamite") damage += effect.amount;
       // (One pillar in two lands on someone.)
       else if (effect.type === "pillar") damage += effect.damage / 2;
+      // (Of the two enemies it may bounce to, about one is there.)
+      else if (effect.type === "ricochet") damage += effect.amounts[0] ?? 0;
+      else if (effect.type === "holdUp" || effect.type === "raven") damage += effect.amount;
+      else if (effect.type === "trap") damage += effect.damage;
+      // (Each one it meets stays in it about half its life.)
+      else if (effect.type === "tornado") damage += (effect.amount * effect.duration) / 2;
+      else if (effect.type === "minecart") damage += effect.damage + effect.impact.damage / 2;
+      // (One of its shots every 2 s, as long as it stands.)
+      else if (effect.type === "ballista") damage += 30 * effect.duration;
+      else if (effect.type === "specter") damage += 20 * effect.duration;
       else if (effect.type === "strikes") damage += effect.amount * effect.count;
       else if (effect.type === "charge" || effect.type === "eruption") damage += effect.damage;
     }

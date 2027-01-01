@@ -201,6 +201,34 @@ export const BUILTIN_OVERLAYS: Record<string, OverlayDef> = {
     bob: 0.04,
     bobSpeed: 1,
   },
+  // Blinded (its weapon hits miss): a barred eye, on the same medallion; short-sighted (its spells reach less far): an eye
+  // with its lid half down.
+  blinded: {
+    ...DEFAULT_OVERLAY,
+    label: "Aveuglé (œil barré)",
+    text: "icon:blindedSign",
+    color: "#ffb43a",
+    outline: "#1a0605",
+    outlineWidth: 0.07,
+    size: 34,
+    screen: true,
+    clear: 58,
+    bob: 0.04,
+    bobSpeed: 1,
+  },
+  shortSight: {
+    ...DEFAULT_OVERLAY,
+    label: "Vision réduite (paupière mi-close)",
+    text: "icon:shortSightSign",
+    color: "#b58cff",
+    outline: "#1a0605",
+    outlineWidth: 0.07,
+    size: 34,
+    screen: true,
+    clear: 58,
+    bob: 0.04,
+    bobSpeed: 1,
+  },
   // Caught by a Guardian's idol: the face of that idol (the Dawn's, the Dusk's), on the same medallion.
   entrancedDawn: {
     ...DEFAULT_OVERLAY,

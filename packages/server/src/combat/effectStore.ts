@@ -54,4 +54,6 @@ export function removeEffect(player: PlayerRuntime, effect: ActiveEffect) {
     player.state.maxHp -= HP_BUFF_AMOUNT;
     player.state.hp = Math.min(player.state.hp, player.state.maxHp);
   }
+  // Its greatest life comes back, not what it lost with it.
+  if (effect.kind === "withered") player.state.maxHp += effect.value;
 }

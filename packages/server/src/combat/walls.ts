@@ -1,5 +1,5 @@
-import type { Dynamite, IceWall, Shelter, Smoke } from "../CombatSystem";
-import { DynamiteState, IceWallState, ShelterState, SmokeState, type ArenaState } from "../state";
+import type { Dynamite, IceWall, Shelter, Smoke, Tornado, Trap } from "../CombatSystem";
+import { DynamiteState, IceWallState, ShelterState, SmokeState, TornadoState, TrapState, type ArenaState } from "../state";
 
 // The ice walls standing and the rifts open, copied into the room state (the clients draw them, and hold one's own character behind
 // them): added when raised, removed when gone; a net walks on.
@@ -66,5 +66,33 @@ export function syncDynamites(state: ArenaState, dynamites: readonly Dynamite[])
     const view = new DynamiteState();
     Object.assign(view, { x, z, team, owner: casterId, duration: until - laidAt, laidAt: state.time });
     state.dynamites.set(String(id), view);
+  }
+}
+
+// The same for the traps.
+export function syncTraps(state: ArenaState, traps: readonly Trap[]) {
+  const keep = new Set(traps.map((t) => String(t.id)));
+  for (const key of [...state.traps.keys()]) if (!keep.has(key)) state.traps.delete(key);
+  for (const { id, x, z, team, casterId, effect } of traps) {
+    if (state.traps.has(String(id))) continue;
+    const view = new TrapState();
+    Object.assign(view, { x, z, team, owner: casterId, arms: effect.arms, laidAt: state.time });
+    state.traps.set(String(id), view);
+  }
+}
+
+// The same for the tornadoes, which move.
+export function syncTornadoes(state: ArenaState, tornadoes: readonly Tornado[]) {
+  const keep = new Set(tornadoes.map((t) => String(t.id)));
+  for (const key of [...state.tornadoes.keys()]) if (!keep.has(key)) state.tornadoes.delete(key);
+  for (const { id, x, z, team, effect } of tornadoes) {
+    const known = state.tornadoes.get(String(id));
+    if (known) {
+      Object.assign(known, { x, z });
+      continue;
+    }
+    const view = new TornadoState();
+    Object.assign(view, { x, z, team, radius: effect.radius, duration: effect.duration });
+    state.tornadoes.set(String(id), view);
   }
 }

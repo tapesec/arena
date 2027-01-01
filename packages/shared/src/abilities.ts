@@ -12,18 +12,20 @@ import type { SummonId } from "./classes";
 // - self : le lanceur
 // - otherAnyone: the current target, a living enemy or another living ally
 // - enemiesAround : les ennemis autour du lanceur, sans cible ni ligne de vue (zone d'effet centrée sur soi)
-export type AbilityTarget = "enemy" | "ally" | "otherAlly" | "deadAlly" | "otherAnyone" | "self" | "enemiesAround";
+// - deadAnyone: someone dead, of either team: the current target, else the nearest one within reach
+export type AbilityTarget = "enemy" | "ally" | "otherAlly" | "deadAlly" | "deadAnyone" | "otherAnyone" | "self" | "enemiesAround";
 
 // toad: changed into a toad (see TOAD in combat.ts).
 export type CrowdControl = "mez" | "stun" | "root" | "toad";
 
 export type AbilityEffect =
   // edgeAmount : dégâts en bordure d'une zone d'effet, qui décroissent depuis amount au centre.
+  // blighted: what it deals instead to a target that rots (Blight).
   // fade: whole up to "from" meters from the caster, then less and less, down to "amount" at the end of the range.
-  | { type: "damage"; amount: number; edgeAmount?: number; fade?: { from: number; amount: number } }
+  | { type: "damage"; amount: number; edgeAmount?: number; fade?: { from: number; amount: number }; blighted?: number }
   // Dégâts sur la durée (dot) : amount au total, en tics d'une seconde pendant duration. effect : l'état posé
   // (Brûlure par défaut, Poison de la Lame empoisonnée). Relancé, il repart de zéro.
-  | { type: "dot"; amount: number; duration: number; effect?: "burning" | "poisoned" | "blighted" }
+  | { type: "dot"; amount: number; duration: number; effect?: "burning" | "poisoned" | "blighted" | "venom" }
   // --- The Dusk Blade's kit for the 3v3 format (2026-12-24): she makes her prey bleed, then drinks ---
   // One bleed of the caster on the target: amount damage over duration seconds, one tick a second. They stack up to
   // stacks times, and each new one starts the duration of all of them again. Not a melee hit: no guard stops its ticks.
@@ -96,6 +98,46 @@ export type AbilityEffect =
   | { type: "golem" }
   // The target runs away from the caster, out of its player's hands; damage does not end it.
   | { type: "fear"; duration: number }
+  // --- More for the Builder, the Necromancer and the Marksmen (2027-01-01) ---
+  // Sets up a ballista where he aims (a unit, see combat/Summons.ts) for duration seconds: it shoots at his target.
+  | { type: "ballista"; reach: WallReach; duration: number }
+  // The blow also brings down the pillars at hand, the way it strikes; without an enemy in reach, it is for them.
+  | { type: "fellPillar" }
+  // He rides a minecart the way he aims, at speed m/s, until the first obstacle; no control stops it. Each enemy within radius
+  // meters of its way takes damage once and is thrown aside meters to the side, its cast cut. It crashes there: damage and a stun
+  // to the enemies within impact.radius meters, and to himself.
+  | { type: "minecart"; speed: number; radius: number; damage: number; aside: number; impact: { radius: number; damage: number; stun: number } }
+  // The ability also reaches the enemies within radius meters of each of his team's pillars standing.
+  | { type: "pillarRelay"; radius: number }
+  // The cast of the target is cut (not under Concentration).
+  | { type: "interrupt" }
+  // The greatest life of the target goes down by this share in over seconds; it comes back duration seconds after the start
+  // (not the life lost with it).
+  | { type: "wither"; share: number; over: number; duration: number }
+  // The dead target fights for her as a specter (a unit, see combat/Summons.ts) for duration seconds.
+  | { type: "specter"; duration: number }
+  // Binds the target to her for duration seconds, as long as it stays within reach meters: it takes this share (given) of what
+  // she would lose; of what it loses itself, she loses this share too (taken).
+  | { type: "link"; duration: number; reach: number; given: number; taken: number }
+  // Nobody of the other team sees nor aims at her, for duration seconds or until she acts.
+  | { type: "vanish"; duration: number }
+  // The caster leaps distance meters backwards.
+  | { type: "backLeap"; distance: number; height: number; airTime: number }
+  // The caster is free of what slows it down.
+  | { type: "unsnare" }
+  // From the target, it flies on to other enemies, each within reach meters of the one before: an amount for each.
+  | { type: "ricochet"; amounts: readonly number[]; reach: number }
+  // A tornado leaves from the caster the way it aims, and wanders around that way (wander radians at most) at speed m/s for
+  // duration seconds: within radius meters, the enemies lose amount life a second, are slowed and see less far.
+  | { type: "tornado"; speed: number; radius: number; duration: number; wander: number; amount: number; slow: number }
+  // At gunpoint for duration seconds: its first blow or ability is cut, and costs it amount life.
+  | { type: "holdUp"; duration: number; amount: number }
+  // Sets a trap where he aims, count at once at most, ready after arms seconds: the first enemy within radius meters is hurt and
+  // rooted. Its enemies do not see it once it is ready. It leaves the store only as it snaps (see storeReadyAt).
+  | { type: "trap"; reach: WallReach; radius: number; arms: number; count: number; damage: number; root: number }
+  // A raven worries the target for duration seconds (amount in all, a tick a second); the first shield it finds on it, it takes
+  // to its master, and is done.
+  | { type: "raven"; amount: number; duration: number }
   | { type: "heal"; amount: number }
   // Soin réparti entre les personnes touchées au prorata des points de vie qui leur manquent (le surplus est perdu).
   | { type: "splitHeal"; amount: number }
@@ -229,6 +271,8 @@ export interface AbilityDef {
   // Zone d'effet : autour de la cible pour une compétence visant un ennemi, autour du lanceur sinon. Une compétence
   // qui ressuscite touche les alliés morts de la zone.
   radius?: number;
+  // The zone is only a cone that wide (degrees), in front of the caster, as long as its radius; it needs the sight.
+  cone?: number;
   // Reactive technique: only usable within REACTIVE_WINDOW seconds of a block by the caster (its own shield, or its
   // guard cone).
   reactive?: "block";
@@ -244,9 +288,9 @@ export interface AbilityDef {
   // after the other (every, s); each does what the ability does.
   bolt?: { release: number; speed?: number; volley?: { count: number; every: number } };
   // The right moment (gdd-3v3.md, "Le bon moment"): when it really stops its target's cast, or its Charge, the ability
-  // gives more. cooldown: its cooldown is multiplied by this; quicken: the caster's next spell with a cast is instant for that
-  // long (s); snare: the one stopped is slowed that long (s). (Thrust, Bat Swarm and Pillar have rules of their own.)
-  timely?: { against: "cast" | "charge"; cooldown?: number; quicken?: number; snare?: number };
+  // gives more. cooldown: its cooldown is multiplied by this (0 for whatever stops a Charge: the designer, 2027-01-01); quicken: the caster's next spell with a cast is instant for that
+  // long (s); steady: the crash of his minecart will not stun him. (Thrust, Bat Swarm and Pillar have rules of their own.)
+  timely?: { against: "cast" | "charge"; cooldown?: number; quicken?: number; steady?: boolean };
   // Aimed by the player (the Ice Wall, the Rift, the Thrown Parasol): a point on the ground chosen before casting (held thumb on mobile, a click on
   // desktop), sent with the ability; without one, straight ahead at its usual distance.
   aimed?: boolean;
@@ -425,8 +469,9 @@ const list: AbilityDef[] = [
     id: "rift",
     name: "Faille",
     description:
-      "Son arme fend le sol droit devant, là où l'on vise : une fissure de 12 m pendant 8 s. Personne ne la traverse en marchant ni en chargeant, alliés compris ; on la franchit en sautant, projeté ou téléporté. Elle ne coupe pas la vue. Qui se trouve dessus est poussé sur le côté.",
+      "Son arme fend le sol droit devant, là où l'on vise : une fissure de 12 m pendant 8 s. Personne ne la traverse en marchant ni en chargeant, alliés compris ; on la franchit en sautant, projeté ou téléporté. Elle ne coupe pas la vue. Qui se trouve dessus est poussé sur le côté. Si elle arrête une Charge ou un wagonnet déjà lancé, elle est aussitôt relançable.",
     castTime: 0,
+    timely: { against: "charge", cooldown: 0 },
     nature: "physical",
     range: 0,
     cooldown: 15,
@@ -601,8 +646,8 @@ const list: AbilityDef[] = [
   {
     id: "frostNova",
     name: "Nova de givre",
-    description: "Instantanée : enracine 8 s les ennemis à 7 m autour de soi ; ils repartent lentement, puis à pleine vitesse. Les dégâts les libèrent. Si elle arrête une Charge, sa recharge est divisée par deux.",
-    timely: { against: "charge", cooldown: 0.5 },
+    description: "Instantanée : enracine 8 s les ennemis à 7 m autour de soi ; ils repartent lentement, puis à pleine vitesse. Les dégâts les libèrent. Si elle arrête une Charge, elle est aussitôt relançable.",
+    timely: { against: "charge", cooldown: 0 },
     // Instant since 2026-12-20 (was 1.5 s of cast).
     castTime: 0,
     // The roots take hold when the hands strike (the end of the gesture, see animationTuning.json).
@@ -649,8 +694,8 @@ const list: AbilityDef[] = [
     id: "iceWall",
     name: "Mur de glace",
     description:
-      "Instantané : le bâton frappe le sol et un mur de glace de 10 m se dresse en travers, là où l’on vise (à 10 m au plus), pendant 10 s. Personne ne le traverse en marchant ni en chargeant ; on le franchit en sautant, projeté (sauf d’un Coup de bélier), téléporté ou dispersé en chauves-souris. Dressé devant une Charge en cours, il ralentit aussi le chargeur 2 s.",
-    timely: { against: "charge", snare: 2 },
+      "Instantané : le bâton frappe le sol et un mur de glace de 10 m se dresse en travers, là où l’on vise (à 10 m au plus), pendant 10 s. Personne ne le traverse en marchant ni en chargeant ; on le franchit en sautant, projeté (sauf d’un Coup de bélier), téléporté ou dispersé en chauves-souris. S'il arrête une Charge ou un wagonnet déjà lancé, il est aussitôt relançable.",
+    timely: { against: "charge", cooldown: 0 },
     castTime: 0,
     nature: "magic",
     range: 0,
@@ -1422,6 +1467,148 @@ const list: AbilityDef[] = [
     target: "self",
     effects: [{ type: "smoke", radius: 5, duration: 4 }],
   },
+  // More for the Mirage (2027-01-01, provisional values).
+  {
+    id: "vanish",
+    name: "Mirage",
+    description:
+      "Vous devenez invisible pour vos ennemis pendant 3 s, ou jusqu'à votre prochaine action.",
+    castTime: 0,
+    nature: "magic",
+    range: 0,
+    cooldown: 15,
+    target: "self",
+    effects: [{ type: "vanish", duration: 3 }],
+  },
+  {
+    id: "stunBead",
+    name: "Bille assommante",
+    description:
+      "60 dégâts et stun 3 s, à 20 m.",
+    castTime: 1.5,
+    nature: "physical",
+    range: 20,
+    cooldown: 15,
+    target: "enemy",
+    bolt: { release: 0.1, speed: MARKSMAN_SHOT_SPEED },
+    weapon: true,
+    effects: [
+      { type: "damage", amount: 60 },
+      { type: "cc", cc: "stun", duration: STUN_DURATION },
+    ],
+  },
+  {
+    id: "veilLeap",
+    name: "Bond des voiles",
+    description:
+      "Bondit de 8 m en arrière et vous libère des ralentissements. Impossible enraciné.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 10,
+    target: "self",
+    effects: [{ type: "unsnare" }, { type: "backLeap", distance: 8, height: 1.4, airTime: 0.5 }],
+  },
+  {
+    id: "ricochet",
+    name: "Ricochet",
+    description:
+      "120 dégâts à 25 m, puis la bille rebondit sur deux autres ennemis, à 8 m au plus l'un de l'autre : 80 et 50 dégâts.",
+    castTime: 0,
+    nature: "physical",
+    range: 25,
+    cooldown: 2,
+    target: "enemy",
+    // (She whirls her sling before it, like her beads.)
+    bolt: { release: 0.4, speed: MARKSMAN_SHOT_SPEED },
+    weapon: true,
+    effects: [{ type: "ricochet", amounts: [80, 50], reach: 8 }, { type: "damage", amount: 120 }],
+  },
+  {
+    id: "sandTornado",
+    name: "Tornade de sable",
+    description:
+      "Lance une tornade où vous visez : elle avance lentement, en zigzag, pendant 6 s. À 2,5 m d'elle, les ennemis perdent 40 points de vie par seconde, sont ralentis de 40 %, et la portée de leurs sorts est réduite.",
+    castTime: 1,
+    nature: "magic",
+    range: 0,
+    cooldown: 15,
+    target: "self",
+    aimed: true,
+    effects: [{ type: "tornado", speed: 3, radius: 2.5, duration: 6, wander: 0.7, amount: 40, slow: SNARE_SLOW }],
+  },
+  // More for the Nightrunner.
+  {
+    id: "poisonBolt",
+    name: "Carreau empoisonné",
+    description:
+      "150 dégâts en 6 s, à 20 m. La cible reçoit 50 % de soins en moins pendant ce temps.",
+    castTime: 0,
+    nature: "physical",
+    range: 20,
+    cooldown: 6,
+    target: "enemy",
+    bolt: { release: AUTO_SHOT_RELEASE, speed: MARKSMAN_SHOT_SPEED },
+    weapon: true,
+    effects: [{ type: "dot", amount: 150, duration: 6, effect: "venom" }],
+  },
+  {
+    id: "handsUp",
+    name: "Haut les mains !",
+    description:
+      "Tient un ennemi en joue pendant 3 s, à 20 m : au premier coup ou sort qu'il tente, 200 dégâts, et son action est coupée.",
+    castTime: 0,
+    nature: "physical",
+    range: 20,
+    cooldown: 12,
+    target: "enemy",
+    weapon: true,
+    effects: [{ type: "holdUp", duration: 3, amount: 200 }],
+  },
+  {
+    id: "gunButt",
+    name: "Coup de crosse",
+    description:
+      "60 dégâts au contact, repousse la cible de 10 m et coupe son incantation.",
+    castTime: 0,
+    nature: "physical",
+    range: MELEE_RANGE,
+    cooldown: 10,
+    target: "enemy",
+    meleeStrike: true,
+    weapon: true,
+    effects: [
+      { type: "damage", amount: 60 },
+      { type: "knockback", distance: 10, height: 2, airTime: 0.7, wallStun: 0 },
+    ],
+  },
+  {
+    id: "wolfTrap",
+    name: "Piège à loup",
+    description:
+      "Pose un piège où vous visez, à 7,5 m au plus, invisible pour vos ennemis. Le premier qui marche dessus prend 60 dégâts et reste enraciné 8 s, ou jusqu'au prochain coup reçu. Deux en réserve, à poser sans attendre ; chacun revient 15 s après s'être refermé.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 15,
+    charges: 2,
+    target: "self",
+    aimed: true,
+    effects: [{ type: "trap", reach: { min: 0, max: 7.5, usual: 3.75 }, radius: 1.2, arms: 0.8, count: 2, damage: 60, root: ROOT_DURATION }],
+  },
+  {
+    id: "thievingRaven",
+    name: "Corbeau voleur",
+    description:
+      "Un corbeau harcèle la cible pendant 6 s : 25 dégâts par seconde, à 20 m. Dès qu'elle porte un bouclier ou une bulle, il le lui vole et vous le rapporte.",
+    castTime: 0,
+    nature: "physical",
+    range: 20,
+    cooldown: 15,
+    target: "enemy",
+    bolt: { release: 0.2, speed: 20 },
+    effects: [{ type: "raven", amount: 150, duration: 6 }],
+  },
   // --- The Builder (Dawn, 2026-12-30, provisional values) ---
   {
     id: "pillar",
@@ -1481,13 +1668,90 @@ const list: AbilityDef[] = [
     aimed: true,
     effects: [{ type: "dynamite", reach: { min: 0, max: 8, usual: 4 }, radius: 4, amount: 250, duration: 5 }],
   },
+  // More for the Builder (2027-01-01, provisional values).
+  {
+    id: "ballista",
+    name: "Baliste",
+    description:
+      "Monte une baliste où vous visez, à 8 m au plus, pour 12 s. Elle tire sur votre cible, ou sur l'ennemi le plus proche : 60 dégâts toutes les 2 s, à 20 m. Elle a 300 points de vie.",
+    castTime: 1,
+    nature: "physical",
+    range: 0,
+    cooldown: 15,
+    target: "self",
+    aimed: true,
+    effects: [{ type: "ballista", reach: { min: 1, max: 8, usual: 3 }, duration: 12 }],
+  },
+  {
+    id: "heavyBlow",
+    name: "Coup puissant",
+    description:
+      "150 dégâts. Abat aussi un pilier au contact, du côté où vous frappez, même sans ennemi à portée. Technique de mêlée : part aussitôt.",
+    castTime: 0,
+    nature: "physical",
+    range: MELEE_RANGE,
+    cooldown: 2,
+    target: "enemy",
+    melee: true,
+    effects: [{ type: "fellPillar" }, { type: "damage", amount: 150 }],
+  },
+  {
+    id: "minecart",
+    name: "Wagonnet",
+    description:
+      "Vous foncez en wagonnet où vous visez, jusqu'au premier obstacle ; aucun contrôle ne vous arrête. Au passage : 100 dégâts, ennemis projetés sur le côté et incantations coupées. À l'impact : 150 dégâts et stun 3 s à 3 m, pour vous aussi. Si vous avez coupé une incantation en chemin, l'impact ne vous étourdit pas.",
+    castTime: 0.5,
+    timely: { against: "cast", steady: true },
+    nature: "physical",
+    range: 0,
+    cooldown: 15,
+    target: "self",
+    aimed: true,
+    effects: [{ type: "minecart", speed: 12, radius: 1.5, damage: 100, aside: 4, impact: { radius: 3, damage: 150, stun: STUN_DURATION } }],
+  },
+  {
+    id: "cigarPuff",
+    name: "Bouffée de cigare",
+    description:
+      "Souffle la fumée de votre cigare devant vous, sur 6 m : les ennemis ratent leurs coups d'arme pendant 2 s, et la portée de leurs sorts est réduite pendant 3 s.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 12,
+    target: "enemiesAround",
+    radius: 6,
+    cone: 80,
+    effects: [
+      { type: "blind", duration: 2 },
+      { type: "nearSight", duration: 3 },
+    ],
+  },
+  {
+    id: "tremor",
+    name: "Secousse",
+    description:
+      "Frappe le sol : 80 dégâts à 5 m, incantations coupées et ralentissement de 40 % pendant 2 s. Chacun de vos piliers debout la relaie à 4 m autour de lui.",
+    castTime: 0,
+    nature: "physical",
+    range: 0,
+    cooldown: 12,
+    target: "enemiesAround",
+    radius: 5,
+    weapon: true,
+    effects: [
+      { type: "interrupt" },
+      { type: "damage", amount: 80 },
+      { type: "snare", slow: SNARE_SLOW, duration: 2 },
+      { type: "pillarRelay", radius: 4 },
+    ],
+  },
   // --- The Necromancer (Dusk, 2026-12-30, provisional values) ---
   {
     id: "net",
     name: "Filet",
     description:
-      "Deux squelettes se dressent là où l'on vise (à 10 m au plus), un filet de 8 m tendu entre eux, puis marchent tout droit pendant 4 s : il pousse les ennemis devant lui. Il se resserre pour passer un obstacle, et tombe si plus de la moitié est arrêtée. On ne peut pas frapper les squelettes ; on contourne le filet, ou on passe par-dessus. Dressé pendant une Charge qu'il arrête, il ralentit aussi le chargeur de 40 % pendant 2 s.",
-    timely: { against: "charge", snare: 2 },
+      "Deux squelettes se dressent là où l'on vise (à 10 m au plus), un filet de 8 m tendu entre eux, puis marchent tout droit pendant 4 s : il pousse les ennemis devant lui. Il se resserre pour passer un obstacle, et tombe si plus de la moitié est arrêtée. On ne peut pas frapper les squelettes ; on contourne le filet, ou on passe par-dessus. S'il arrête une Charge ou un wagonnet déjà lancé, il est aussitôt relançable.",
+    timely: { against: "charge", cooldown: 0 },
     castTime: 0,
     nature: "magic",
     range: 0,
@@ -1532,6 +1796,83 @@ const list: AbilityDef[] = [
     target: "enemy",
     timely: { against: "cast", cooldown: 10 / 15 },
     effects: [{ type: "fear", duration: 3 }],
+  },
+  // More for the Necromancer (2027-01-01, provisional values).
+  {
+    id: "baleBolt",
+    name: "Trait maléfique",
+    description:
+      "160 dégâts à 25 m, 220 si la cible est sous Flétrissure.",
+    castTime: 1.5,
+    nature: "magic",
+    range: 25,
+    cooldown: 0,
+    target: "enemy",
+    bolt: { release: 0.1 },
+    effects: [{ type: "damage", amount: 160, blighted: 220 }],
+  },
+  {
+    id: "consumption",
+    name: "Consomption",
+    description:
+      "La cible perd peu à peu 25 % de ses points de vie maximum en 10 s. Ils lui reviennent au bout de 15 s, mais pas la vie perdue.",
+    castTime: 1.5,
+    nature: "magic",
+    range: 25,
+    cooldown: 15,
+    target: "enemy",
+    effects: [{ type: "wither", share: 0.25, over: 10, duration: 15 }],
+  },
+  {
+    id: "raiseDead",
+    name: "Relève",
+    description:
+      "Un joueur mort, allié ou ennemi, revient se battre pour vous en spectre pendant 8 s : 300 points de vie, 50 dégâts toutes les 2 s. À 20 m au plus.",
+    castTime: 1.5,
+    nature: "magic",
+    range: 20,
+    cooldown: 15,
+    target: "deadAnyone",
+    effects: [{ type: "specter", duration: 8 }],
+  },
+  {
+    id: "baleLink",
+    name: "Lien maléfique",
+    description:
+      "Vous lie à un ennemi pendant 5 s : il prend la moitié des dégâts que vous recevez, mais vous perdez 25 % de ceux qu'il reçoit. Le lien casse au-delà de 15 m.",
+    castTime: 0,
+    nature: "magic",
+    range: 15,
+    cooldown: 15,
+    target: "enemy",
+    effects: [{ type: "link", duration: 5, reach: 15, given: 0.5, taken: 0.25 }],
+  },
+  // What the Builder's ballista shoots.
+  {
+    id: "ballistaBolt",
+    name: "Trait de baliste",
+    description:
+      "Le tir de la baliste : 60 dégâts, à 20 m.",
+    castTime: 0,
+    nature: "physical",
+    range: 20,
+    cooldown: 2,
+    target: "enemy",
+    bolt: { release: 0.2, speed: 40 },
+    effects: [{ type: "damage", amount: 60 }],
+  },
+  // What a specter strikes with: not a blow, nothing guards against it.
+  {
+    id: "specterTouch",
+    name: "Étreinte du spectre",
+    description:
+      "L'attaque du spectre : 50 dégâts, au contact.",
+    castTime: 0,
+    nature: "magic",
+    range: MELEE_RANGE,
+    cooldown: 2,
+    target: "enemy",
+    effects: [{ type: "damage", amount: 50 }],
   },
   // What the golem strikes with: a blow, that a guard or an umbrella stops with its slow.
   {
@@ -1786,7 +2127,8 @@ export const REACTIVE_WINDOW = 5;
 
 // Movements the server imposes on a character: thrown back, hauled in by a chain, leaping.
 // "escort": walked somewhere by the server, on the ground (3v3: out of its pen before the gates come down).
-export type ForcedMoveKind = "knockback" | "pull" | "leap" | "toss" | "rescue" | "escort";
+// "cart": riding the Builder's minecart.
+export type ForcedMoveKind = "knockback" | "pull" | "leap" | "toss" | "rescue" | "escort" | "cart";
 
 // Seconds between the use of a spell that flies (AbilityDef.bolt) and its arrival, thrown from this distance (m).
 export function boltTime(bolt: { release: number; speed?: number }, distance: number): number {
@@ -1808,7 +2150,7 @@ export function leavesImage(ability: AbilityDef | undefined): boolean {
 
 // The caster moves with it, and cannot while rooted.
 export function needsFreeFeet(ability: AbilityDef): boolean {
-  return ability.effects.some((effect) => effect.type === "charge" || effect.type === "blink" || effect.type === "ambush" || effect.type === "swapMirror" || effect.type === "tunnel");
+  return ability.effects.some((effect) => effect.type === "charge" || effect.type === "blink" || effect.type === "ambush" || effect.type === "swapMirror" || effect.type === "tunnel" || effect.type === "backLeap" || effect.type === "minecart");
 }
 
 // Makes its target bleed from the Dusk Blade, or asks that it does (AbilityDef.needsBleed): a bar with the second and
@@ -1863,9 +2205,35 @@ export function netOf(ability: AbilityDef | undefined): Net | undefined {
   return ability?.effects.find((effect): effect is Net => effect.type === "net");
 }
 
+type Ballista = Extract<AbilityEffect, { type: "ballista" }>;
+type Trap = Extract<AbilityEffect, { type: "trap" }>;
+type Minecart = Extract<AbilityEffect, { type: "minecart" }>;
+type Tornado = Extract<AbilityEffect, { type: "tornado" }>;
+
+export function ballistaOf(ability: AbilityDef | undefined): Ballista | undefined {
+  return ability?.effects.find((effect): effect is Ballista => effect.type === "ballista");
+}
+
+export function trapOf(ability: AbilityDef | undefined): Trap | undefined {
+  return ability?.effects.find((effect): effect is Trap => effect.type === "trap");
+}
+
+export function minecartOf(ability: AbilityDef | undefined): Minecart | undefined {
+  return ability?.effects.find((effect): effect is Minecart => effect.type === "minecart");
+}
+
+export function tornadoOf(ability: AbilityDef | undefined): Tornado | undefined {
+  return ability?.effects.find((effect): effect is Tornado => effect.type === "tornado");
+}
+
+// The blow brings pillars down.
+export function fellsPillars(ability: AbilityDef | undefined): boolean {
+  return !!ability?.effects.some((effect) => effect.type === "fellPillar");
+}
+
 // How far an aimed ability sets down what it brings, if it is aimed at a point (a wall, a mirror, a pillar, a dynamite, a net, the end of a tunnel).
 export function aimReachOf(ability: AbilityDef | undefined): WallReach | undefined {
-  return (iceWallOf(ability) ?? placeMirrorOf(ability) ?? pillarOf(ability) ?? dynamiteOf(ability) ?? netOf(ability) ?? tunnelOf(ability))?.reach;
+  return (iceWallOf(ability) ?? placeMirrorOf(ability) ?? pillarOf(ability) ?? dynamiteOf(ability) ?? netOf(ability) ?? tunnelOf(ability) ?? ballistaOf(ability) ?? trapOf(ability))?.reach;
 }
 
 // Uses of an ability with charges at this moment. readyAt: when one is there to use, which may be past while the others
@@ -1874,6 +2242,12 @@ export function chargesLeft(ability: AbilityDef, readyAt: number, now: number): 
   const most = ability.charges ?? 1;
   const whole = readyAt + (most - 1) * ability.cooldown;
   return Math.max(0, most - Math.ceil(Math.max(0, whole - now) / ability.cooldown - 1e-9));
+}
+
+// The same for what stays out of the store while it stands (the traps: laid at once, each comes back a cooldown after it
+// snapped): when one more is there to lay, `out` of them being out.
+export function storeReadyAt(ability: AbilityDef, readyAt: number, out: number): number {
+  return readyAt + out * ability.cooldown;
 }
 
 // Spell with a cast time: the fervour of Smite makes the next one instant.
@@ -1898,7 +2272,7 @@ export function revivesInArea(ability: AbilityDef): boolean {
 // résurrection de zone et soin réparti (Soin de groupe).
 export function ignoresLineOfSight(ability: AbilityDef): boolean {
   return (
-    ability.target === "enemiesAround" ||
+    (ability.target === "enemiesAround" && !ability.cone) ||
     revivesInArea(ability) ||
     ability.effects.some((effect) => effect.type === "splitHeal")
   );

@@ -4,7 +4,7 @@ import { MOVE_SPEED } from "./constants";
 
 export type ClassId = "gardien" | "arcaniste" | "pretre" | "barde" | "lame" | "tireur" | "batisseur" | "necromancien";
 // Units summoned by a player (2026-12-20): on its team, for a while (see server/src/combat/Summons.ts).
-export type SummonId = "fireElemental" | "idol" | "mirrorImage" | "mirror" | "golem";
+export type SummonId = "fireElemental" | "idol" | "mirrorImage" | "mirror" | "golem" | "ballista" | "specter";
 
 export type Passive = "shieldBlock";
 
@@ -111,7 +111,7 @@ const list: ClassDef[] = [
     maxHp: 1000,
     autoAttack: { damage: 40, interval: 2, range: 25, speed: MARKSMAN_SHOT_SPEED },
     abilities: ["glassBead", "standingMirror", "passage", "highNoon"],
-    unlockable: ["buckshot", "contract", "grapple", "smokeBomb"],
+    unlockable: ["buckshot", "contract", "grapple", "smokeBomb", "vanish", "stunBead", "veilLeap", "ricochet", "sandTornado", "poisonBolt", "handsUp", "gunButt", "wolfTrap", "thievingRaven"],
     passives: [],
   },
   // Two classes of one camp each (2026-12-30, see CAMP_ABILITIES): the Builder in Dawn, the Necromancer in Dusk.
@@ -123,6 +123,7 @@ const list: ClassDef[] = [
     maxHp: 1350,
     autoAttack: { damage: 100, interval: 2 },
     abilities: ["pillar", "tunnel", "thrownPickaxe", "dynamite"],
+    unlockable: ["ballista", "heavyBlow", "minecart", "cigarPuff", "tremor"],
     passives: [],
   },
   {
@@ -133,6 +134,7 @@ const list: ClassDef[] = [
     maxHp: 950,
     autoAttack: { damage: 40, interval: 2, range: 25 },
     abilities: ["net", "golem", "blight", "dread"],
+    unlockable: ["baleBolt", "consumption", "raiseDead", "baleLink"],
     passives: [],
   },
 ];
@@ -224,15 +226,44 @@ export const SUMMONS: Record<SummonId, SummonDef> = {
     attack: "golemBlow",
     height: 0,
   },
+  // The Builder's ballista: it stays where he set it up and shoots at his target. It takes damage like a fighter, but nothing
+  // moves, controls or mends it.
+  ballista: {
+    id: "ballista",
+    name: "Baliste",
+    role: "Invocation",
+    summary: "Baliste montée par le Bâtisseur : elle tire sur sa cible jusqu'à ce qu'on la détruise.",
+    maxHp: 300,
+    autoAttack: { damage: 0, interval: 2 },
+    abilities: ["ballistaBolt"],
+    passives: [],
+    speed: 0,
+    attack: "ballistaBolt",
+    height: 0,
+  },
+  // Someone dead, raised as a specter by the Necromancer: it flies to its target and strikes it. It lives like a fighter.
+  specter: {
+    id: "specter",
+    name: "Spectre",
+    role: "Invocation",
+    summary: "Un mort relevé par la Nécromancienne : il vole jusqu'à sa cible et la frappe.",
+    maxHp: 300,
+    autoAttack: { damage: 0, interval: 2 },
+    abilities: ["specterTouch"],
+    passives: [],
+    speed: 1.2,
+    attack: "specterTouch",
+    height: 0.6,
+  },
 };
 
 export function isSummon(id: string): id is SummonId {
   return Object.prototype.hasOwnProperty.call(SUMMONS, id);
 }
 
-// Neither the Metamorphosis (decided on 2026-12-30) nor the Contract takes on a summoned creature.
+// Neither the Metamorphosis (decided on 2026-12-30), the Contract, the Bale Link nor Hands Up takes on a summoned creature.
 export function resistsChange(ability: AbilityDef, targetClass: string): boolean {
-  if (isSummon(targetClass) && ability.effects.some((effect) => (effect.type === "cc" && effect.cc === "toad") || effect.type === "contract")) return true;
+  if (isSummon(targetClass) && ability.effects.some((effect) => (effect.type === "cc" && effect.cc === "toad") || effect.type === "contract" || effect.type === "link" || effect.type === "holdUp")) return true;
   // An idol does not bleed: the Blood Pact would cost her life for nothing. Nor does it see: no Backlight.
   return targetClass === "idol" && ability.effects.some((effect) => effect.type === "lifeCost" || effect.type === "pacify");
 }

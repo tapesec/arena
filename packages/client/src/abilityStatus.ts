@@ -1,4 +1,4 @@
-import { MELEE_RANGE, isIncapacitated, isMagic, leavesImage, needsFreeFeet, resistsChange, spellRange, type AbilityDef, type GameErrorCode } from "@arena/shared";
+import { MELEE_RANGE, fellsPillars, isIncapacitated, isMagic, leavesImage, needsFreeFeet, resistsChange, spellRange, trapOf, type AbilityDef, type GameErrorCode } from "@arena/shared";
 import { abilityName, quote, t, type TextKey } from "./i18n";
 import type { SelfFrame, TargetFrame } from "./store";
 
@@ -48,6 +48,7 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
   if (ability.needsGlint && !self.effects.some((e) => e.kind === "glint")) return refused("disabled", "needGlint");
 
   if (ability.needsMirror && !self.mirror) return refused("disabled", "needMirror");
+  if (self.traps >= (trapOf(ability)?.count ?? Infinity)) return refused("disabled", "trapsLaid");
   if ((ability.weapon || ability.melee) && self.effects.some((e) => e.kind === "weaponAway")) return refused("disabled", "weaponAway");
 
   switch (ability.target) {
@@ -67,7 +68,12 @@ export function abilityStatus(ability: AbilityDef, self: SelfFrame, target: Targ
     case "deadAlly":
       if (!target || !target.isAlly || target.hp > 0) return refused("noTarget", "needDeadAlly");
       return reach(ability, self, target);
+    case "deadAnyone":
+      if (self.dead < 0) return refused("noTarget", "noDead");
+      return self.dead > spellRange(ability, self.effects.some((e) => e.kind === "nearSight")) ? refused("range", "outOfRange") : READY;
     case "enemy": {
+      // (A pillar at hand is enough for it.)
+      if (self.pillar && fellsPillars(ability)) return READY;
       if (!target || target.isAlly || target.hp <= 0) return refused("noTarget", "needEnemy");
       if (resistsChange(ability, target.classId)) return refused("noTarget", "summoned");
       const status = reach(ability, self, target);

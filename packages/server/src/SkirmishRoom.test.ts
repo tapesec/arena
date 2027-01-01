@@ -169,35 +169,26 @@ test("a composed bar follows the class and the camp, and is the one played; what
   assert.deepEqual(room.combat.players.get("me").classDef.abilities, guardian);
 });
 
-test("the Builder and the Necromancer: refused as long as they are not released; then each in its own camp only", () => {
+test("the Builder and the Necromancer: each in its own camp only", () => {
   const { room, state } = openRoom();
   const client = { sessionId: "me" };
   room.onJoin(client, { name: "Me" });
   const me = () => state.players.get("me");
   const usual = me().classId;
-  for (const classId of UNRELEASED_CLASSES) {
-    room.messages.selectClass(client, { classId });
-    assert.equal(me().classId, usual);
-  }
-  // As if they were released.
-  SKIRMISH_CLASSES.push(...UNRELEASED_CLASSES);
-  try {
-    assert.ok(isSkirmishClass("batisseur", 0) && !isSkirmishClass("batisseur", 1));
-    assert.ok(isSkirmishClass("necromancien", 1) && !isSkirmishClass("necromancien", 0));
-    const seen = [new Set<string>(), new Set<string>()];
-    for (let i = 0; i < 20; i++) for (const team of [0, 1]) for (const classId of classesOf(openRoom().state, team)) seen[team].add(classId);
-    assert.deepEqual(seen.map((s) => [...s].sort()), [0, 1].map((team) => skirmishClasses(team).sort()));
-    const [mine, theirs] = me().team === 0 ? ["batisseur", "necromancien"] : ["necromancien", "batisseur"];
-    room.messages.selectClass(client, { classId: theirs });
-    assert.equal(me().classId, usual);
-    room.messages.selectClass(client, { classId: mine });
-    assert.equal(me().classId, mine);
-    // The other camp does not have it.
-    room.messages.selectTeam(client, { team: 1 - me().team });
-    assert.equal(me().classId, SKIRMISH_CLASSES[0]);
-  } finally {
-    SKIRMISH_CLASSES.length -= UNRELEASED_CLASSES.length;
-  }
+  assert.deepEqual(UNRELEASED_CLASSES, []);
+  assert.ok(isSkirmishClass("batisseur", 0) && !isSkirmishClass("batisseur", 1));
+  assert.ok(isSkirmishClass("necromancien", 1) && !isSkirmishClass("necromancien", 0));
+  const seen = [new Set<string>(), new Set<string>()];
+  for (let i = 0; i < 40; i++) for (const team of [0, 1]) for (const classId of classesOf(openRoom().state, team)) seen[team].add(classId);
+  assert.deepEqual(seen.map((s) => [...s].sort()), [0, 1].map((team) => skirmishClasses(team).sort()));
+  const [mine, theirs] = me().team === 0 ? ["batisseur", "necromancien"] : ["necromancien", "batisseur"];
+  room.messages.selectClass(client, { classId: theirs });
+  assert.equal(me().classId, usual);
+  room.messages.selectClass(client, { classId: mine });
+  assert.equal(me().classId, mine);
+  // The other camp does not have it.
+  room.messages.selectTeam(client, { team: 1 - me().team });
+  assert.equal(me().classId, SKIRMISH_CLASSES[0]);
 });
 
 test("a team leaves out as many classes as it has too many", () => {

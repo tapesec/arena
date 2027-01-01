@@ -7,14 +7,21 @@
 //   npx tsx scripts/film-ability.mts lame 0 parasol foe=pretre answer=smite gap=6
 //
 //   foe=<class>       the enemy in front (gardien)
-//   answer=<ability>  what the enemy does to the player 0.3 s later, at once whatever its cast time ("auto": a caster's bolt)
+//   answer=<ability>  what the enemy does to the player 0.3 s later, at once whatever its cast time ("auto": a caster's bolt; a shield goes to itself)
 //   before=<ability>  what the enemy starts for real 0.3 s before the use, to break it at the right moment (a cast, a Charge)
 //   gap=<m>           how far it stands (2)
 //   at=<ms,ms…>       the moments shown after the use (by default two during the cast, then 100 to 1700 ms after it)
 //   ally=<m>          how far aside the ally stands (2)
-//   watch=foe         follows the enemy (thrown away…) instead of the middle of the scene
+//   watch=foe|self    follows the enemy (thrown away…) or the player (a minecart…) instead of the middle of the scene
+//   corpse=<m>        a teammate of the enemy lies dead this far beside it (to be raised)
+//   also=<ability,…>  on the bar too, not used (to press its key from a probe: the aim)
+//   every=<s>         time between two uses (longer, to see the end of a minecart)
+//   uses=<n>          how many uses are filmed (4, or one of each)
+//   query=<a:b,…>     added to the address of the game (?a=b), for what is chosen by it in development
+//   crowd=<m>         the other enemies stand this far beside it, one on each side (a ricochet, an area)
 //   on=self           an ability for an ally goes to the player itself
 //   again=<ms>        the player runs aside meanwhile, then uses it again after that time (Mirror Image)
+//   runs=<degrees>    which way it runs then (90: away from the camera; 180: across the picture, to the enemy)
 //   zoom=<times>      closer than usual, to look at the hands (1)
 //   sound=<file>      also records what the game plays (webm), and prints each sound with its volume
 //   probe=<file.js>   an expression run in the page as the filming starts (a promise is waited for); its value is printed
@@ -58,11 +65,11 @@ const barOf = (id: string, team: number, wanted: string[]) => {
   if (new Set(wanted).size > BAR_SIZE) throw new Error(`a bar holds ${BAR_SIZE} abilities: film the others apart`);
   return writeBar([...new Set([...wanted, ...skirmishClass(id, team).abilities])].slice(0, BAR_SIZE));
 };
-const bar = barOf(classId, Number(camp), abilities);
+const bar = barOf(classId, Number(camp), [...new Set([...abilities, ...(options.also?.split(",") ?? [])])]);
 if (options.before && !getAbility(options.before)) throw new Error(`no ability ${options.before}`);
 if (options.answer && options.answer !== "auto" && !getAbility(options.answer)) throw new Error(`no ability ${options.answer}`);
 // Between two uses (seconds).
-const every = 2.6 + Math.max(...abilities.map((id) => getAbility(id)!.castTime));
+const every = Number(options.every ?? 0) || (2.6 + Math.max(...abilities.map((id) => getAbility(id)!.castTime)));
 
 if (process.env.FILM_SERVER) await serve();
 else await film();
@@ -144,9 +151,9 @@ async function serve() {
       answerAt = Infinity;
       foe.cooldowns.clear();
       if (options.answer === "auto") combat.shoot(foe, me);
-      else combat.resolveAbility(foe, getAbility(options.answer!), me.id);
+      else combat.resolveAbility(foe, getAbility(options.answer!), /self|ally/i.test(getAbility(options.answer!)!.target) ? foe.id : me.id);
     }
-    if (options.again) me.input = clock < againAt && againAt < Infinity ? { up: true, down: false, left: false, right: false, steer: true, yaw: Math.PI / 2 } : { up: false, down: false, left: false, right: false };
+    if (options.again) me.input = clock < againAt && againAt < Infinity ? { up: true, down: false, left: false, right: false, steer: true, yaw: (Number(options.runs ?? 90) * Math.PI) / 180 } : { up: false, down: false, left: false, right: false };
     if (clock >= againAt) {
       againAt = Infinity;
       combat.useAbility(me.id, abilities[(turn - 1) % abilities.length]);
@@ -158,10 +165,12 @@ async function serve() {
     if (clock >= next) {
       next = clock + every;
       const ally = all.find((p) => p !== me && p.state.team === me.state.team && !p.owner);
+      let others = 0;
       for (const p of all.filter((p) => !p.owner)) {
-        const at = p === me ? { x: 0, z: 6, facing: Math.PI } : p === foe ? { x: 0, z: 6 - gap, facing: 0 } : p === ally ? { x: Number(options.ally ?? 2), z: 6, facing: Math.PI } : { x: -14, z: -8 };
+        const at = p === me ? { x: 0, z: 6, facing: Math.PI } : p === foe ? { x: 0, z: 6 - gap, facing: 0 } : p === ally ? { x: Number(options.ally ?? 2), z: 6, facing: Math.PI } : p.state.team !== me.state.team && (options.crowd || options.corpse) ? { x: (others++ ? -1 : 1) * Number(options.crowd ?? options.corpse), z: 6 - gap, facing: 0 } : { x: -14, z: -8 };
         Object.assign(p.state, at, { hp: Math.round(p.state.maxHp * 0.6), attacking: false, lock: "", queuedAbility: "" });
         p.cooldowns.clear();
+        if (options.corpse && others === 1 && p.state.team !== me.state.team && p !== foe) p.state.hp = 0;
         if (turn % abilities.length === 0) {
           // (What the last turn left on the ground.)
           combat.clearWalls();
@@ -254,7 +263,7 @@ async function film() {
     if (options.sound) await send("Page.addScriptToEvaluateOnNewDocument", { source: `(()=>{const start=AudioBufferSourceNode.prototype.start,connect=AudioNode.prototype.connect,from=new WeakMap();window.heard=[];
       AudioNode.prototype.connect=function(to,...more){if(to instanceof AudioNode)from.set(this,to);if(to instanceof AudioDestinationNode&&!window.tape){const d=this.context.createMediaStreamDestination();connect.call(this,d);window.tape=new MediaRecorder(d.stream);window.tapes=[];tape.ondataavailable=e=>tapes.push(e.data)}return connect.call(this,to,...more)};
       AudioBufferSourceNode.prototype.start=function(...a){let n=this,g=1;for(let i=0;i<5&&(n=from.get(n));i++)if(n instanceof GainNode)g*=n.gain.value;heard.push([Date.now(),this.buffer?.duration.toFixed(2),g.toFixed(2),this.context.state]);return start.apply(this,a)}})()` });
-    await send("Page.navigate", { url: `http://localhost:${WEB_PORT}/` });
+    await send("Page.navigate", { url: `http://localhost:${WEB_PORT}/${options.query ? `?${options.query.replaceAll(":", "=").replaceAll(",", "&")}` : ""}` });
     await until(click("/^(play|jouer)$/i"), 15_000, "home page");
     await until(click("/^(ready|pr[êe]t|start|lancer)/i"), 20_000, "lobby");
     const me = "[...players.values()].find(p=>!p.state.isBot&&!p.state.owner)";
@@ -268,9 +277,10 @@ async function film() {
     // Pictures one after the other, each with its time and where the middle of the scene is on it.
     await send("Page.captureScreenshot", { format: "jpeg" }); // (the first one is slow)
     const shots: { t: number; x: number; y: number; data: string }[] = [];
-    const length = Math.max(4, abilities.length) * every + 2;
+    // (The first use is over before the filming starts; the last one is filmed to its last moment.)
+    const length = (Number(options.uses) || Math.max(4, abilities.length)) * every + Math.max(2, Math.max(...abilities.flatMap(momentsOf)) / 1000 + 1);
     for (const end = Date.now() + length * 1000; Date.now() < end; ) {
-      const at = await run(`(()=>{const f=${options.watch === "foe"}&&[...players.values()].find(p=>p.state.team!==${me}.state.team&&p.state.classId===${JSON.stringify(foeClass)})?.root.position,v=f||{x:0,y:${me}.root.position.y,z:${6 - gap / 2}},m=scene.getTransformMatrix().m,w=v.x*m[3]+(v.y+1)*m[7]+v.z*m[11]+m[15];return{t:Date.now(),x:((v.x*m[0]+(v.y+1)*m[4]+v.z*m[8]+m[12])/w+1)/2*innerWidth,y:(1-(v.x*m[1]+(v.y+1)*m[5]+v.z*m[9]+m[13])/w)/2*innerHeight}})()`);
+      const at = await run(`(()=>{const f=${options.watch === "foe"}&&[...players.values()].find(p=>p.state.team!==${me}.state.team&&p.state.classId===${JSON.stringify(foeClass)})?.root.position||${options.watch === "self"}&&${me}.root.position,v=f||{x:0,y:${me}.root.position.y,z:${6 - gap / 2}},m=scene.getTransformMatrix().m,w=v.x*m[3]+(v.y+1)*m[7]+v.z*m[11]+m[15];return{t:Date.now(),x:((v.x*m[0]+(v.y+1)*m[4]+v.z*m[8]+m[12])/w+1)/2*innerWidth,y:(1-(v.x*m[1]+(v.y+1)*m[5]+v.z*m[9]+m[13])/w)/2*innerHeight}})()`);
       shots.push({ ...at, data: (await send("Page.captureScreenshot", { format: "jpeg", quality: 85 })).data });
     }
     if (probed) console.log("PROBE", JSON.stringify(await probed));

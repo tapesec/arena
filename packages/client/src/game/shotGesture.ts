@@ -3,7 +3,7 @@ import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { refreshWorld } from "./bones";
-import { SLING_THROW, VOLLEY, braced, drawnFrom, quickDraw, readSweep, slingWhirl, sweepPose, toWorld, turnInWorld, wandFlick, type Sweep } from "./slingThrow";
+import { SLING_THROW, VOLLEY, braced, buttBlow, drawnFrom, heldUp, quickDraw, readSweep, slingSnap, slingWhirl, slowWhirl, sweepPose, toWorld, turnInWorld, wandFlick, type Sweep } from "./slingThrow";
 import type { Scene } from "@babylonjs/core/scene";
 import { AUTO_SHOT_RELEASE, normalizeAngle } from "@arena/shared";
 
@@ -85,11 +85,17 @@ const VOLLEYS: ShotDef = { ...SLINGS, after: VOLLEY.release, sweep: slingWhirl()
 const draws = (after: number): ShotDef => ({ ...flies("l"), after, sweep: quickDraw(after), drawn: drawnFrom(after) });
 
 // The models that shoot in their own way: they do it over their run, their abilities too (the Marksmen, 2026-12-30: all of
-// theirs are instant and used on the move). By full model (key of CUSTOM_MODELS).
-export const MODEL_SHOTS: Record<string, { basic: ShotDef; abilities: Record<string, ShotDef> }> = {
+// theirs are instant and used on the move). casts: while the ability is cast. By full model (key of CUSTOM_MODELS).
+export const MODEL_SHOTS: Record<string, { basic: ShotDef; abilities: Record<string, ShotDef>; casts?: Record<string, ShotDef> }> = {
   Aube_Tireur: {
     basic: SLINGS,
-    abilities: { glassBead: VOLLEYS, standingMirror: { ...flies("l"), after: 0.12 }, highNoon: { ...flies("l", "Mixamo_Cast_1H", 0.6), after: 0.15 } },
+    abilities: { glassBead: VOLLEYS, standingMirror: { ...flies("l"), after: 0.12 }, highNoon: { ...flies("l", "Mixamo_Cast_1H", 0.6), after: 0.15 },
+      ricochet: { ...VOLLEYS, after: VOLLEY.release },
+      stunBead: { ...SLINGS, after: 0.1, sweep: slingSnap(0.1) },
+      vanish: { ...flies("l", "Mixamo_Cast_1H", 0.6), after: 0.15 },
+      sandTornado: { ...flies("l", "Mixamo_Cast_1H", 0.6), after: 0.1 },
+    },
+    casts: { stunBead: { ...SLINGS, sweep: slowWhirl() } },
   },
   Ombre_Tireur: {
     basic: draws(AUTO_SHOT_RELEASE),
@@ -97,6 +103,12 @@ export const MODEL_SHOTS: Record<string, { basic: ShotDef; abilities: Record<str
       buckshot: { clip: "Punch_Cross", side: "r", release: 0.35, after: 0.08, sweep: braced(0.08), bothHands: true },
       contract: draws(0.12),
       grapple: { clip: "Punch_Cross", side: "r", release: 0.35, after: 0.08 },
+      poisonBolt: draws(AUTO_SHOT_RELEASE),
+      handsUp: { clip: "Punch_Cross", side: "r", release: 0.35, after: 0.12, sweep: heldUp(0.12), bothHands: true },
+      handsUpShot: { clip: "Punch_Cross", side: "r", release: 0.35, after: 0.02, sweep: braced(0.02), bothHands: true },
+      gunButt: { clip: "Punch_Cross", side: "r", release: 0.35, after: 0.1, sweep: buttBlow(0.1), bothHands: true },
+      wolfTrap: { clip: "OverhandThrow", side: "l", release: 0.33, after: 0.12 },
+      thievingRaven: { clip: "OverhandThrow", side: "l", release: 0.33, after: 0.2 },
       smokeBomb: { clip: "OverhandThrow", side: "r", release: 0.33, after: 0.2 },
     },
   },
@@ -104,12 +116,13 @@ export const MODEL_SHOTS: Record<string, { basic: ShotDef; abilities: Record<str
   Ombre_Necromancien: { basic: { ...flies("r"), sweep: wandFlick(AUTO_SHOT_RELEASE) }, abilities: {} },
 };
 // Every clip a model shoots with, for the class it belongs to.
-export const shotClips = (models: readonly string[]) => [...new Set(models.flatMap((model) => (MODEL_SHOTS[model] ? [MODEL_SHOTS[model].basic, ...Object.values(MODEL_SHOTS[model].abilities)].map((def) => def.clip) : [])))];
+export const shotClips = (models: readonly string[]) => [...new Set(models.flatMap((model) => (MODEL_SHOTS[model] ? [MODEL_SHOTS[model].basic, ...Object.values(MODEL_SHOTS[model].abilities), ...Object.values(MODEL_SHOTS[model].casts ?? {})].map((def) => def.clip) : [])))];
 
 // The gestures of a model, made ready. Null for the ones whose clip is missing.
 export interface Shots {
   basic: ShotGesture | null;
   abilities: ReadonlyMap<string, ShotGesture>;
+  casts: ReadonlyMap<string, ShotGesture>;
   // Cut short: the body falls, or is stunned.
   leave(): void;
   dispose(): void;
@@ -119,16 +132,19 @@ export function createShots(scene: Scene, root: TransformNode, bones: Map<string
   const all = new Set<ShotGesture>();
   const make = (def: ShotDef) => createShotGesture(scene, root, bones, clips.get(def.clip), def.side, chestAside, def, all);
   const basic = make(own?.basic ?? flies(side));
-  const abilities = new Map(Object.entries(own?.abilities ?? {}).flatMap(([id, def]) => {
+  const madeOf = (defs: Record<string, ShotDef> = {}) => new Map(Object.entries(defs).flatMap(([id, def]) => {
     const gesture = make(def);
     return gesture ? [[id, gesture] as const] : [];
   }));
+  const abilities = madeOf(own?.abilities);
+  const casts = madeOf(own?.casts);
   return {
     basic,
     abilities,
+    casts,
     leave: () => all.forEach((gesture) => gesture.leave()),
     // (The last one made first: each gives back the pose it found.)
-    dispose: () => [basic, ...abilities.values()].reverse().forEach((gesture) => gesture?.dispose()),
+    dispose: () => [basic, ...abilities.values(), ...casts.values()].reverse().forEach((gesture) => gesture?.dispose()),
   };
 }
 
@@ -140,6 +156,8 @@ export interface ShotGesture {
   readonly side: "l" | "r";
   // Its length (s).
   readonly length: number;
+  // When the shot leaves (s).
+  readonly after: number;
   // Where what it throws with points now (world), for a gesture that says so; null once it is over.
   whip?(): Vector3 | null;
   readonly drawn?: readonly [number, number];
@@ -300,6 +318,7 @@ export function createShotGesture(scene: Scene, root: TransformNode, bones: Map<
     hand: bones.get(`hand_${side}`) ?? null,
     side,
     length,
+    after,
     play(next) {
       others?.forEach((other) => other !== gesture && other.leave());
       aim = next;

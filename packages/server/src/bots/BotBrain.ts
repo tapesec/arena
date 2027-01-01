@@ -233,6 +233,7 @@ export abstract class BotBrain {
         p.state.team !== this.player.state.team &&
         // Un ennemi qu'on ne peut pas toucher n'est pas une cible.
         !untouchable(this.player, p) &&
+        !p.has("vanished") &&
         (this.noticedAt.get(p.id) ?? Infinity) <= this.combat.now,
     );
   }
@@ -317,7 +318,16 @@ export abstract class BotBrain {
   // Caster: its ranged basic attack (a bolt, see ClassDef.autoAttack) stays on at the enemy it targets, wherever it
   // goes; it is cut on a mezzed target or a toad, which a bolt would free (as a player would), and not turned on under its
   // Rhythmic Ballad, which any action would end. The server holds it during casts and the global cooldown.
+  // It keeps its weapon still (see SkirmishBot).
+  protected holdsFire(): boolean {
+    return false;
+  }
+
   private keepShooting() {
+    if (this.holdsFire()) {
+      if (this.player.state.attacking) this.combat.toggleAttack(this.player.id);
+      return;
+    }
     if (!this.player.classDef.autoAttack.range || this.distracted()) return;
     const target = this.player.targetId ? this.world.players.get(this.player.targetId) : undefined;
     const enemy = !!target?.alive && target.state.team !== this.player.state.team;
@@ -534,7 +544,7 @@ export abstract class BotBrain {
     const dx = next.x - pos.x;
     const dz = next.z - pos.z;
     const length = Math.hypot(dx, dz);
-    this.setInput(length > 1e-3 ? directionToInput(this.roundGolems({ x: dx / length, z: dz / length })) : NO_INPUT);
+    this.setInput(length > 1e-3 ? directionToInput(this.roundBodies({ x: dx / length, z: dz / length })) : NO_INPUT);
     this.detectStuck(dt);
   }
 
@@ -577,13 +587,13 @@ export abstract class BotBrain {
     return true;
   }
 
-  // An enemy golem right ahead: along its side rather than against it.
-  private roundGolems(way: { x: number; z: number }): { x: number; z: number } {
+  // An enemy golem, or a mirror, right ahead: along its side rather than against it.
+  private roundBodies(way: { x: number; z: number }): { x: number; z: number } {
     const pos = this.player.state;
-    for (const golem of this.combat.golemsAgainst(this.player)) {
-      const [x, z] = [golem.x - pos.x, golem.z - pos.z];
+    for (const body of this.combat.bodiesAgainst(this.player)) {
+      const [x, z] = [body.x - pos.x, body.z - pos.z];
       const gap = Math.hypot(x, z);
-      if (gap > GOLEM.radius + PLAYER_RADIUS + 0.4 || gap < 1e-6 || (x * way.x + z * way.z) / gap < 0.2) continue;
+      if (gap > (body.radius ?? GOLEM.radius) + PLAYER_RADIUS + 0.4 || gap < 1e-6 || (x * way.x + z * way.z) / gap < 0.2) continue;
       const side = z * way.x - x * way.z >= 0 ? 1 : -1;
       return { x: (side * z) / gap, z: (-side * x) / gap };
     }

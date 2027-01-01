@@ -15,6 +15,8 @@ import { gameCharacter } from "./gameAppearances";
 import { type Fuse, Fuses } from "./fuse";
 import { GroundCracks } from "./groundCracks";
 import type { IceWallShown } from "./iceWallFx";
+import { BALLISTA_FILE, MINECART_FILE } from "./siegeFx";
+import { TRAP_FILES } from "./trapFx";
 import { NetFx, type NetActor } from "./netFx";
 import type { SpellLight } from "./spellLights";
 
@@ -30,8 +32,9 @@ export const PILLAR_FILE = "summons/pillar.glb";
 export const DYNAMITE_FILE = "summons/dynamite.glb";
 
 // What a class brings into the match, loaded with it, before its first use.
-export function preloadWorks(assets: CharacterAssets, classId: string) {
-  const files = classId === "batisseur" ? [PILLAR_FILE, DYNAMITE_FILE] : [];
+export function preloadWorks(assets: CharacterAssets, classId: string, camp = 0) {
+  const files = classId === "batisseur" ? [PILLAR_FILE, DYNAMITE_FILE, BALLISTA_FILE, MINECART_FILE] : [];
+  if (classId === "tireur" && camp === 1) files.push(...TRAP_FILES);
   if (classId === "necromancien") {
     for (const name of ["golem", "retiaire", "mirmillon"]) {
       const character = gameCharacter(name, 1);

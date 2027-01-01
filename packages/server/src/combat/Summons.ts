@@ -3,7 +3,7 @@
 // they fly to their target, hover around it a few meters away and throw their bolt (elementalBolt) at it. They leave
 // when their time is up, when their target or their summoner dies or leaves, and at the end of a round.
 // Also the Guardian's idol (2026-12-29), planted in the ground: see plant; the image an Arcanist leaves: see mirror; and
-// the mirrors of the Mirage: see placeMirror. And the Necromancer's golem (2026-12-30), which walks and fights: see raiseGolem.
+// the mirrors of the Mirage: see placeMirror; the Builder's ballista: see setUpBallista; and the specters: see raiseSpecter. And the Necromancer's golem (2026-12-30), which walks and fights: see raiseGolem.
 import {
   MELEE_RANGE,
   MOVE_SPEED,
@@ -15,6 +15,7 @@ import {
   holdBehindWalls,
   ARENA,
   GOLEM,
+  holdOffBodies,
   stepMovement,
   type AbilityEffect,
   type ClassDef,
@@ -22,7 +23,7 @@ import {
   type SummonId,
 } from "@arena/shared";
 import type { CombatSystem } from "../CombatSystem";
-import { PlayerRuntime, initVitals, isGolem } from "../PlayerRuntime";
+import { PlayerRuntime, initVitals, isBallista, isGolem } from "../PlayerRuntime";
 import { PlayerState } from "../state";
 import { IdolPaths } from "./idolPaths";
 import { areEnemies, untouchable } from "./targeting";
@@ -46,6 +47,8 @@ interface Summoned {
 
 // They keep this far from their target (m), well within the reach of their bolt (5 m).
 const HOVER = 3;
+// A specter comes closer (m): it strikes at arm's length.
+const SPECTER_HOVER = 1.5;
 // They come out around the caster, this far from it.
 const SPAWN_RING = 1.2;
 // The idol stands this far ahead of its Guardian (m).
@@ -121,9 +124,36 @@ export class Summons {
     this.units.set(id, { runtime, kind: "golem", until: Infinity, targetId: target.id, slot: 0, goneAt: null });
   }
 
-  // Its target dead, it takes that of its Necromancer, else the enemy nearest to it.
+  // The ballista stands there until its time is up, it is broken or he dies.
+  setUpBallista(caster: PlayerRuntime, at: Position, effect: Extract<AbilityEffect, { type: "ballista" }>) {
+    const { id, runtime } = this.bring(caster, "ballista", at, caster.state.facing);
+    this.units.set(id, { runtime, kind: "ballista", until: this.combat.now + effect.duration, targetId: "", slot: 0, goneAt: null });
+  }
+
+  // His target if it can shoot at it, else the nearest enemy it can.
+  private aimBallista(id: string, ballista: PlayerRuntime, owner: PlayerRuntime) {
+    const { attack } = SUMMONS.ballista;
+    const reach = getAbility(attack)?.range ?? 0;
+    const gap = (p: PlayerRuntime) => distance(p.state, ballista.state);
+    const shoots = (p: PlayerRuntime | undefined) =>
+      !!p?.alive && areEnemies(ballista, p) && !untouchable(ballista, p) && gap(p) <= reach && this.combat.sees(ballista.state, p.state) && !this.combat.hidden(ballista, p);
+    const his = this.combat.players.get(owner.targetId ?? "");
+    const target = shoots(his) ? his : [...this.combat.players.values()].filter((p) => !p.owner && shoots(p)).sort((a, b) => gap(a) - gap(b))[0];
+    this.combat.setTarget(id, target?.id ?? null);
+    if (!target) return;
+    ballista.state.facing = facingTowards(ballista.state, target.state);
+    if (this.combat.now >= ballista.globalReadyAt && this.combat.canUse(id, attack)) this.combat.useAbility(id, attack);
+  }
+
+  // The specter of someone dead, out of its body, as it looked.
+  raiseSpecter(caster: PlayerRuntime, dead: PlayerRuntime, effect: Extract<AbilityEffect, { type: "specter" }>) {
+    const { id, runtime } = this.bring(caster, "specter", dead.state, dead.state.facing, { name: dead.state.name, guise: `${dead.state.classId}-${dead.state.team}` });
+    this.units.set(id, { runtime, kind: "specter", until: this.combat.now + effect.duration, targetId: caster.targetId ?? "", slot: caster.state.facing, goneAt: null });
+  }
+
+  // Its target dead or out of sight, it takes that of its Necromancer, else the enemy nearest to it.
   private golemTarget(golem: PlayerRuntime, owner: PlayerRuntime): PlayerRuntime | undefined {
-    const hostile = (p: PlayerRuntime | undefined) => !!p?.alive && areEnemies(golem, p);
+    const hostile = (p: PlayerRuntime | undefined) => !!p?.alive && areEnemies(golem, p) && !p.has("vanished");
     const current = this.combat.players.get(golem.targetId ?? "");
     if (hostile(current)) return current;
     const hers = this.combat.players.get(owner.targetId ?? "");
@@ -156,6 +186,12 @@ export class Summons {
     const step = stepMovement(state, { x: dx, z: dz }, dt, Math.min(speed, gap / (MOVE_SPEED * dt)));
     const held = walls.length ? holdBehindWalls(state, step, walls, PLAYER_RADIUS) : step;
     let next = held === step ? step : ARENA.move(state, held, PLAYER_RADIUS);
+    // (Round the mirrors, like everyone.)
+    const mirrors = this.combat.bodiesAgainst(golem, target);
+    if (mirrors.length) {
+      const off = holdOffBodies(state, next, mirrors);
+      if (off !== next) next = ARENA.move(state, off, PLAYER_RADIUS);
+    }
     if (this.combat.confine) next = this.combat.confine(golem, next);
     if (distance(state, next) > 1e-4) state.facing = Math.atan2(dx, dz);
     state.x = next.x;
@@ -163,11 +199,12 @@ export class Summons {
   }
 
   // A unit of this kind comes in, on the caster's team.
-  private bring(caster: PlayerRuntime, unit: SummonId, at: Position, facing: number) {
+  private bring(caster: PlayerRuntime, unit: SummonId, at: Position, facing: number, look: { name?: string; guise?: string } = {}) {
     const def = SUMMONS[unit];
     const id = `${caster.id}~${unit}${++this.seq}`;
     const state = new PlayerState();
-    state.name = def.name;
+    state.name = look.name ?? def.name;
+    state.guise = look.guise ?? "";
     state.classId = def.id;
     state.team = caster.state.team;
     state.colorIndex = caster.state.colorIndex;
@@ -207,6 +244,22 @@ export class Summons {
         else this.combat.fell(id);
         continue;
       }
+      if (isBallista(runtime)) {
+        if (owner?.alive && now < unit.until) this.aimBallista(id, runtime, owner);
+        else this.combat.fell(id);
+        continue;
+      }
+      if (unit.kind === "specter") {
+        // (It comes undone: seen like a death. Nobody to strike: it waits.)
+        if (!owner?.alive || now >= unit.until) {
+          this.combat.fell(id);
+          continue;
+        }
+        const prey = this.golemTarget(runtime, owner);
+        this.combat.setTarget(id, prey?.id ?? null);
+        if (!prey) continue;
+        unit.targetId = prey.id;
+      }
       const target = this.combat.players.get(unit.targetId);
       if (now >= unit.until || !owner?.alive || !target?.alive) {
         this.dismiss(id);
@@ -215,7 +268,7 @@ export class Summons {
       unit.slot += ORBIT * dt;
       this.move(unit, this.hoverPoint(unit, target.state), dt);
       this.combat.setTarget(id, target.id);
-      runtime.state.facing = facingTowards(runtime.state, target.state);
+      if (!runtime.incapacitated) runtime.state.facing = facingTowards(runtime.state, target.state);
       const bolt = SUMMONS[unit.kind].attack;
       if (distance(runtime.state, target.state) <= (getAbility(bolt)?.range ?? 0) && this.combat.sees(runtime.state, target.state)) {
         if (now >= runtime.globalReadyAt && this.combat.canUse(id, bolt)) this.combat.useAbility(id, bolt);
@@ -240,17 +293,19 @@ export class Summons {
   }
 
   private hoverPoint(unit: Summoned, at: Position): Position {
-    return { x: at.x + Math.sin(unit.slot) * HOVER, z: at.z + Math.cos(unit.slot) * HOVER };
+    const away = unit.kind === "specter" ? SPECTER_HOVER : HOVER;
+    return { x: at.x + Math.sin(unit.slot) * away, z: at.z + Math.cos(unit.slot) * away };
   }
 
   private move(unit: Summoned, to: Position, dt: number) {
     const state = unit.runtime.state;
-    if (unit.runtime.incapacitated || unit.runtime.has("root")) return;
+    if (unit.runtime.incapacitated || unit.runtime.has("root") || unit.runtime.forced) return;
     const dx = to.x - state.x;
     const dz = to.z - state.z;
     const gap = Math.hypot(dx, dz);
     if (gap < 0.1) return;
-    const speed = Math.min(SUMMONS[unit.kind].speed, gap / (MOVE_SPEED * dt));
+    const slow = 1 - (unit.runtime.getEffect("snare")?.value ?? 0);
+    const speed = Math.min(SUMMONS[unit.kind].speed * slow, gap / (MOVE_SPEED * dt));
     let next = stepMovement(state, { x: dx, z: dz }, dt, speed);
     const walls = this.combat.standingWalls;
     if (walls.length) next = holdBehindWalls(state, next, walls, PLAYER_RADIUS);

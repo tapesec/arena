@@ -111,7 +111,7 @@ node scripts/prepare-tripo-weapon.mjs tripo.glb sortie.glb <hammer|shield|staff>
 
 ### Une arme faite dans Blender, sans Tripo (les Tireurs, 2026-12-30)
 
-Pour un objet aux formes simples : `scripts/build-marksman-gear.py` et `build-digger-gear.py`, tous deux sur `gear_shapes.py` (Blender sans fenêtre, 10 s, usage en tête du fichier). Chaque forme est tracée **en pixels sur le dessin**, qui est ensuite projeté
+Pour un objet aux formes simples : `scripts/build-marksman-gear.py`, `build-digger-gear.py` et `build-siege-gear.py` (baliste, wagonnet, piège), tous trois sur `gear_shapes.py` (Blender sans fenêtre, 10 s, usage en tête du fichier). Chaque forme est tracée **en pixels sur le dessin**, qui est ensuite projeté
 sur elle, devant et derrière : elle garde la peinture. 600 à 1 500 triangles, 40 à 90 Ko, manche et prise justes du premier coup. Demander un dessin bien de face, objets séparés, fond gris uni.
 Les trous de l'objet, où le gris se voit, se notent dans `HOLES`, sinon du gris bave sur les bords.
 Ce qui se porte sur le corps (voiles, fioles) : `scripts/assemble-marksman-gear.mjs` réunit les pièces dans le repère de l'os (placement à zéro dans `mounts`), chacune un nœud qui bouge seul.

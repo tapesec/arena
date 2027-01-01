@@ -5,7 +5,6 @@ import {
   CHARGE_PAW,
   chargeRun,
   boltTime,
-  SNARE_SLOW,
   CRIT_CHANCE,
   CRIT_MULTIPLIER,
   DOT_INTERVAL,
@@ -103,7 +102,7 @@ import {
   type ShelterZone,
   type UmbrellaFlight,
   type UmbrellaThrown,
-  chargesLeft,
+  chargesLeft, storeReadyAt,
   smokeBetween,
   type SmokeCloud,
   canSee,
@@ -121,11 +120,17 @@ import {
   pillarOf,
   digs,
   tunnelExit,
-  tunnelOf,
+  trapOf, tunnelOf,
   wallBlocks,
   wallHolds,
   type WallKind,
   dynamiteOf,
+  fellsPillars,
+  MARKSMAN_SHOT_SPEED,
+  MELEE_RANGE,
+  MIRROR_RADIUS,
+  normalizeAngle,
+  type Body,
 } from "@arena/shared";
 import { initVitals, isGolem, isIdol, isImage, isMirror, isPlanted, type ActiveEffect, type ForcedMove, type PlayerRuntime, type RepeatedControl } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
@@ -156,6 +161,29 @@ export interface Dynamite extends Position {
   team: number;
   laidAt: number;
   until: number;
+}
+
+// A trap of a Nightrunner, ready from armedAt (game time), until someone walks on it.
+export interface Trap extends Position {
+  id: number;
+  casterId: string;
+  team: number;
+  armedAt: number;
+  effect: Extract<AbilityEffect, { type: "trap" }>;
+}
+
+// A tornado of a Mirage: the way she threw it, the one it takes now (radians) and until when; when it hurts each enemy
+// again (game time).
+export interface Tornado extends Position {
+  id: number;
+  casterId: string;
+  team: number;
+  way: number;
+  angle: number;
+  turnsAt: number;
+  until: number;
+  hurts: Map<string, number>;
+  effect: Extract<AbilityEffect, { type: "tornado" }>;
 }
 
 // The one she threw: whom it has struck on its way out, or on its way back, and who gave her a Glint.
@@ -190,6 +218,12 @@ export interface CombatOutput {
   smokes?(smokes: readonly Smoke[]): void;
   // The sticks of dynamite laid changed.
   dynamites?(dynamites: readonly Dynamite[]): void;
+  // The traps laid, or the tornadoes, changed.
+  traps?(traps: readonly Trap[]): void;
+  tornadoes?(tornadoes: readonly Tornado[]): void;
+  // The Builder sets up his ballista there; the Necromancer raises someone dead: units.
+  ballista?(caster: PlayerRuntime, at: Position, effect: Extract<AbilityEffect, { type: "ballista" }>): void;
+  specter?(caster: PlayerRuntime, dead: PlayerRuntime, effect: Extract<AbilityEffect, { type: "specter" }>): void;
   // The Necromancer raises her golem.
   golem?(caster: PlayerRuntime, target: PlayerRuntime): void;
   // A summon ability resolved (Fire Elementals): the room brings the units in (see combat/Summons.ts). Without it,
@@ -223,6 +257,8 @@ export interface IceWall {
   falls?: { at: number; angle: number };
   // A pillar raised at the right moment, standing or lying: it does not count among his two.
   extra?: boolean;
+  // It stopped a Charge, and its author has its cooldown back.
+  refunded?: boolean;
 }
 
 // Immunité associée à chaque type de contrôle.
@@ -231,9 +267,9 @@ const IMMUNITY_EFFECTS: Record<RepeatedControl, EffectKind> = { mez: "immuneMez"
 const repeated = (cc: CrowdControl): RepeatedControl => (cc === "toad" ? "mez" : cc);
 
 // Effets posés par un joueur sur d'autres, qui disparaissent à sa mort ou à son départ.
-const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "intercept", "taunted", "entranced", "contract"];
+const LINKED_EFFECTS: EffectKind[] = ["buffHp", "buffStrength", "buffDexterity", "intercept", "taunted", "entranced", "contract", "baleLink", "heldUp", "raven"];
 // What does nothing to an idol, nor to an image (a bleed or a burn destroys this one at its first tick).
-const IDOL_IGNORES = new Set<AbilityEffect["type"]>(["dot", "bleed", "silence", "debuff", "oblivion", "nearSight", "heal", "hot", "cc", "snare", "taunt", "cleanse", "buff", "status", "absorb", "blind", "pacify", "rescue", "disarm", "intercept", "fear"]);
+const IDOL_IGNORES = new Set<AbilityEffect["type"]>(["dot", "bleed", "silence", "debuff", "oblivion", "nearSight", "heal", "hot", "cc", "snare", "taunt", "cleanse", "buff", "status", "absorb", "blind", "pacify", "rescue", "disarm", "intercept", "fear", "interrupt", "wither", "link", "holdUp", "raven"]);
 // A wall may be raised this much further than its reach (m): the player aims from where its own screen shows it, a
 // little ahead of the server.
 const AIM_SLACK = 1;
@@ -309,11 +345,18 @@ function hasRoom(at: Position, walls: readonly WallLine[]): boolean {
 // One of the dynamite's pillars this close to it (m, from its side) has it at its foot: it then falls away from the Builder.
 const AT_FOOT = 1;
 const PILLAR = pillarOf(getAbility("pillar"))!;
+// The ride stops by itself after this long (s), whatever the arena. Thrown aside by it: how high (m), for how long (s).
+const CART = { longest: 8, height: 1.2, airTime: 0.5 };
+// What the tornado does comes this often (s), and holds a little longer. It keeps a way this long (s).
+const TORNADO = { beat: 0.5, holds: 0.7, keeps: 0.6, body: 0.5 };
+const WITHER = getAbility("consumption")?.effects.find((e): e is Extract<AbilityEffect, { type: "wither" }> => e.type === "wither");
+const BALE_LINK = getAbility("baleLink")?.effects.find((e): e is Extract<AbilityEffect, { type: "link" }> => e.type === "link");
+const HOLD_UP = getAbility("handsUp")?.effects.find((e): e is Extract<AbilityEffect, { type: "holdUp" }> => e.type === "holdUp");
 // Fleeing: how long a way is kept (s), how far it must be clear (m), and what is tried, from straight away from the caster.
 const FLIGHT = { keep: 0.4, clear: 2.5 };
 const FLIGHT_WAYS = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.6, -2.6, Math.PI];
 
-const middleOf = (line: WallLine): Position => ({ x: (line.x1 + line.x2) / 2, z: (line.z1 + line.z2) / 2 });
+export const middleOf = (line: WallLine): Position => ({ x: (line.x1 + line.x2) / 2, z: (line.z1 + line.z2) / 2 });
 
 // Damage an ability deals at once to this target, before any bonus: not its bleeds and burns.
 function directDamage(caster: PlayerRuntime, target: PlayerRuntime, ability: AbilityDef, center: PlayerRuntime): number {
@@ -329,7 +372,7 @@ function directDamage(caster: PlayerRuntime, target: PlayerRuntime, ability: Abi
 }
 
 // Share of a heal it really takes (Gangrene, Open Wound: they do not add up).
-const healingTaken = (player: PlayerRuntime) => (player.has("gangrene") || player.has("openWound") ? GANGRENE_HEAL_FACTOR : 1);
+const healingTaken = (player: PlayerRuntime) => (player.has("gangrene") || player.has("openWound") || player.has("venom") ? GANGRENE_HEAL_FACTOR : 1);
 // Round a target, where the Stalk may come out (radians from its back), the best first.
 const AMBUSH_SIDES = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5, Math.PI];
 
@@ -391,9 +434,12 @@ export class CombatSystem {
 
   private sight = (from: Position, to: Position) => this.sees(from, to);
 
-  // The enemy golems, which stand in this character's way.
-  golemsAgainst(player: PlayerRuntime): Position[] {
-    return this.golems.filter((golem) => golem.alive && this.areEnemies(golem, player)).map((golem) => golem.state);
+  // What stands in this character's way, round: the enemy golems, and every mirror. but: the one it runs at, if any.
+  bodiesAgainst(player: PlayerRuntime, but?: PlayerRuntime): Body[] {
+    if (!this.bodies.length) return [];
+    return this.bodies
+      .filter((unit) => unit.alive && unit !== but && unit !== player && (isMirror(unit) || (!isGolem(player) && this.areEnemies(unit, player))))
+      .map((unit) => (isMirror(unit) ? { x: unit.state.x, z: unit.state.z, radius: MIRROR_RADIUS } : unit.state));
   }
 
   get now(): number {
@@ -413,8 +459,13 @@ export class CombatSystem {
 
   private dynamites: Dynamite[] = [];
   private dynamiteSeq = 0;
-  // The golems walking about, listed at each tick.
-  private golems: PlayerRuntime[] = [];
+  // The golems walking about and the mirrors, listed at each tick.
+  private bodies: PlayerRuntime[] = [];
+
+  private traps: Trap[] = [];
+  private trapSeq = 0;
+  private tornadoes: Tornado[] = [];
+  private tornadoSeq = 0;
 
   private smokes: Smoke[] = [];
   private smokeSeq = 0;
@@ -516,7 +567,7 @@ export class CombatSystem {
   // longer the ones of the press.
   private turnTowardsEnemy(player: PlayerRuntime, targetId: string, steer = true) {
     const target = this.players.get(targetId);
-    if (!target?.alive || !this.areEnemies(player, target) || player.incapacitated) return;
+    if (!target?.alive || !this.areEnemies(player, target) || player.incapacitated || target.has("vanished")) return;
     if (isFacing(player.state, target.state)) return;
     player.state.facing = facingTowards(player.state, target.state);
     // Clic droit tenu : la commande impose l'orientation de la souris à chaque tic ; elle suit la rotation jusqu'à la
@@ -528,7 +579,7 @@ export class CombatSystem {
   faceTarget(id: string) {
     const player = this.players.get(id);
     const target = player?.targetId ? this.players.get(player.targetId) : undefined;
-    if (player?.alive && !player.incapacitated && target) {
+    if (player?.alive && !player.incapacitated && target && !(target.has("vanished") && this.areEnemies(player, target))) {
       player.state.facing = facingTowards(player.state, target.state);
     }
   }
@@ -547,6 +598,7 @@ export class CombatSystem {
     const used = this.chainedAbility(caster, ability);
     if (used.melee && this.time < caster.globalReadyAt) return false;
     if (this.checkCanUse(caster, used, ignoreMovement)) return false;
+    if (fellsPillars(used) && this.pillarToStrike(caster, used)) return true;
     const targetId = pickTarget(this.players, caster, used);
     return !!targetId && !this.refusal(caster, used, targetId) && !comboError(used, caster.state.comboAbility, caster.state.comboTarget, targetId);
   }
@@ -559,8 +611,15 @@ export class CombatSystem {
     // A draft has no rules yet (see AbilityDef.draft): refused even if a class lists it.
     if (!caster?.alive || !pressed || pressed.draft || !caster.classDef.abilities.includes(abilityId)) return;
     const image = this.imageOf(caster, pressed);
-    if (image) return this.returnToImage(caster, image);
-    if (this.commandRefusal(caster, pressed) !== undefined) return this.command(caster, pressed);
+    if (image) {
+      if (!this.returnRefusal(caster) && this.springHoldUp(caster)) return;
+      return this.returnToImage(caster, image);
+    }
+    const command = this.commandRefusal(caster, pressed);
+    if (command !== undefined) {
+      if (!command && this.springHoldUp(caster)) return;
+      return this.command(caster, pressed);
+    }
     const ability = this.chainedAbility(caster, pressed);
 
     // Suivre sa cible (voir stickToEnemy), c'est bouger : pas d'incantation tant que le suivi fait avancer. Mais lancer
@@ -583,9 +642,15 @@ export class CombatSystem {
       return;
     }
 
+    // No enemy at hand but a pillar: the blow is for it.
+    if (fellsPillars(ability) && this.strikePillar(caster, ability)) return;
+
     const targetId = pickTarget(this.players, caster, ability);
     if (!targetId) return this.sendError(caster, "noTarget");
     if (ability.target === "enemy") this.turnTowardsEnemy(caster, targetId, !fromQueue);
+    // A cone goes towards the enemy it targets, if it is within reach of it.
+    const faced = ability.cone && caster.targetId ? this.players.get(caster.targetId) : undefined;
+    if (faced?.alive && this.areEnemies(caster, faced) && distance(caster.state, faced.state) <= ability.radius! + PLAYER_RADIUS) this.turnTowardsEnemy(caster, faced.id, !fromQueue);
 
     // Technique de mêlée : elle part aussitôt (voir fireQueuedTechnique) ; sinon elle attend le contact (le suivi
     // automatique y mène) ou la fin de la recharge commune. Ses conditions (position) sont vérifiées au
@@ -612,6 +677,8 @@ export class CombatSystem {
     if (targetError) return this.sendError(caster, targetError);
     if (!this.netFits(caster, ability, aim)) return this.sendError(caster, "noRoom");
     if (!this.tunnelLeads(caster, ability, aim)) return this.sendError(caster, "noExit");
+    if (this.springHoldUp(caster)) return;
+    this.unveil(caster);
     // Ballade rythmée : agir (autre chose que se déplacer) la fait perdre ; couper son chant ne compte pas.
     // Chant de vitesse : lancer ou couper un chant ne compte pas comme une action.
     if (!stopsSong(caster, ability)) this.endBallad(caster);
@@ -658,7 +725,7 @@ export class CombatSystem {
     if (this.shelters.some((s) => s.until <= this.time)) this.keepShelters(this.shelters.filter((s) => s.until > this.time));
     this.burnDynamites();
     const alive = [...this.players.values()].filter((p) => p.alive);
-    this.golems = alive.filter(isGolem);
+    this.bodies = alive.filter((p) => isGolem(p) || isMirror(p));
     for (const p of alive) this.updateEffectTimers(p, dt);
     for (const p of alive) this.updateDerivedEffects(p);
     for (const p of alive) this.updateDroppedWeapons(p);
@@ -682,6 +749,8 @@ export class CombatSystem {
       p.cooldownsHastened = hastened;
     }
     this.updateNets(dt);
+    this.updateTraps();
+    this.updateTornadoes(dt);
     for (const p of alive) if (p.alive) this.updateSwarm(p);
     this.stopProjectiles();
     this.updateThrown(dt);
@@ -698,7 +767,7 @@ export class CombatSystem {
   // manches, où les joueurs peuvent marcher sans que rien d'autre ne change.
   tickMovement(dt: number) {
     const alive = [...this.players.values()].filter((p) => p.alive);
-    this.golems = alive.filter(isGolem);
+    this.bodies = alive.filter((p) => isGolem(p) || isMirror(p));
     this.tickStart = new Map(alive.map((p) => [p.id, { x: p.state.x, z: p.state.z }]));
     for (const p of alive) this.updateMovement(p, dt);
   }
@@ -732,7 +801,7 @@ export class CombatSystem {
       confine: confine ? (pos) => confine(player, pos) : null,
       // (An elemental flies over a rift.)
       walls: player.owner && !isGolem(player) ? this.iceLines : this.wallsFor(player),
-      bodies: this.golemsAgainst(player),
+      bodies: this.bodiesAgainst(player),
     });
     state.facing = next.facing;
     player.stickMoving = next.stickMoving;
@@ -906,7 +975,9 @@ export class CombatSystem {
     const state = player.state;
     if (!state.lock) return;
     const target = player.targetId ? this.players.get(player.targetId) : undefined;
-    if (lockReleased(player.input, !!target?.alive, player.effects)) state.lock = "";
+    // (The Mirage out of sight: nobody runs after her.)
+    const followed = !!target?.alive && !(target.has("vanished") && this.areEnemies(player, target));
+    if (lockReleased(player.input, followed, player.effects)) state.lock = "";
   }
 
   // The spells flying to this player (not the basic bolts), and in how long they arrive: what a player sees coming.
@@ -927,6 +998,10 @@ export class CombatSystem {
 
     const ability = getAbility(state.castAbility)!;
     const targetId = caster.castTargetId!;
+    if (caster.has("heldUp")) {
+      this.springHoldUp(caster);
+      return;
+    }
     this.endCast(caster);
     // La fin d'une incantation est une action, même si le sort ne part pas (Chant de vitesse).
     caster.lastEngagedAt = this.time;
@@ -960,6 +1035,8 @@ export class CombatSystem {
       attacker.state.attacking = false;
       return;
     }
+    // (Out of sight for a moment: the attack waits, and whatever technique was to go with it.)
+    if (target.has("vanished")) return;
     this.fireQueuedTechnique(attacker);
     // La technique a pu achever la cible. Pendant une incantation, les mains sont prises.
     // Behind her open umbrellas, the Dawn Blade does not strike.
@@ -981,6 +1058,7 @@ export class CombatSystem {
       return;
     }
 
+    if (this.springHoldUp(attacker)) return;
     // Buff dextérité : coups d'arme plus rapprochés.
     const interval = attacker.classDef.autoAttack.interval * dexterityFactor(attacker);
     attacker.swingTimer = interval;
@@ -1049,6 +1127,7 @@ export class CombatSystem {
       this.refusal(caster, queued, target.id) ??
       comboError(queued, caster.state.comboAbility, caster.state.comboTarget, target.id);
     if (error) return this.sendError(caster, error, error === "combo" ? queued.after : undefined);
+    if (this.springHoldUp(caster)) return;
     this.noteAction(caster);
     this.clearCombo(caster);
     this.startGlobalCooldown(caster);
@@ -1097,6 +1176,8 @@ export class CombatSystem {
     if (caster.state.castAbility) return "alreadyCasting";
     if (ability.needsGlint && !caster.has("glint")) return "needGlint";
     if (ability.needsMirror && !this.mirrorsOf(caster).length) return "needMirror";
+    const trapped = trapOf(ability) ? this.trapRefusal(caster, ability, ignoreGlobal && this.waitsForGlobal(caster, ability) ? caster.globalReadyAt : this.time) : null;
+    if (trapped) return trapped;
     if (caster.has("silenced") && isMagic(ability)) return "silenced";
     // Before the cooldown: a melee technique still recharging is kept (see useAbility), never while pacified.
     if (caster.has("pacified")) return "pacified";
@@ -1112,6 +1193,7 @@ export class CombatSystem {
   // attend SONG_SPEED_CALM secondes de calme.
   private noteAction(player: PlayerRuntime) {
     this.endBallad(player);
+    this.unveil(player);
     player.lastEngagedAt = this.time;
   }
 
@@ -1145,8 +1227,8 @@ export class CombatSystem {
   // Retourne vrai si une attaque de mêlée a porté sur sa cible (ni évitée ni interceptée) : elle ouvre un combo.
   // quickened: cast at once thanks to the fervour of Smite (it then gives none back).
   private resolveAbility(caster: PlayerRuntime, ability: AbilityDef, targetId: string, quickened = false): boolean {
-    // (That of a lasting ability starts when what it brought is over: see endLasting.)
-    if (ability.cooldown > 0 && !ability.lasting) {
+    // (That of a lasting ability starts when what it brought is over: see endLasting; that of a trap, as it snaps.)
+    if (ability.cooldown > 0 && !ability.lasting && !trapOf(ability)) {
       const target = ability.preyCooldown !== undefined ? this.players.get(targetId) : undefined;
       this.startCooldown(caster, ability.id, target && contractOf(caster, target) ? ability.preyCooldown! : ability.cooldown);
     }
@@ -1272,6 +1354,8 @@ export class CombatSystem {
     }
     const center = areaCenter(this.players, caster, ability, targetId);
     const affected = affectedBy(this.players, caster, ability, targetId, this.sight);
+    const relay = ability.effects.find((effect) => effect.type === "pillarRelay");
+    if (relay) affected.push(...this.nearPillars(caster, relay.radius).filter((p) => !affected.includes(p)));
     const split = ability.effects.find((effect) => effect.type === "splitHeal");
     const shares = split ? splitHealShares(caster, split.amount, affected) : undefined;
     // Technique de mêlée ou coup instantané (Coup de pied) : un coup d'arme, qui peut être évité.
@@ -1318,7 +1402,7 @@ export class CombatSystem {
       const busy = ability.timely?.against === "cast" ? !!target.state.castAbility : !!target.charge;
       for (const effect of ability.effects) {
         // Les effets suivants ne s'appliquent pas à une cible tuée par le premier.
-        if (!target.alive && effect.type !== "resurrect") break;
+        if (!target.alive && effect.type !== "resurrect" && effect.type !== "specter") break;
         this.applyEffect(caster, ability, target, withFalloff(effect, ability, center, target, caster), meleeAttack, shares, volley);
       }
       // (It must really be stopped: neither the Charge of an enemy immune to roots, nor the cast of one immune to stuns.)
@@ -1330,16 +1414,17 @@ export class CombatSystem {
   }
 
   // The ability came at the right moment: what it gives more (see AbilityDef.timely).
-  private rewardTiming(caster: PlayerRuntime, ability: AbilityDef, caught: PlayerRuntime) {
-    const { cooldown, quicken, snare } = ability.timely!;
-    if (cooldown !== undefined) {
+  // refunds: the cooldown running is the one of the use that did it.
+  private rewardTiming(caster: PlayerRuntime, ability: AbilityDef, caught: PlayerRuntime, refunds = true) {
+    const { cooldown, quicken, steady } = ability.timely!;
+    if (cooldown !== undefined && refunds) {
       const readyAt = (caster.cooldowns.get(ability.id) ?? 0) - ability.cooldown * (1 - cooldown);
       caster.cooldowns.set(ability.id, readyAt);
       const event: CooldownEvent = { abilityId: ability.id, duration: Math.max(0, readyAt - this.time), resync: true };
       this.out.sendTo(caster.id, "cooldown", event);
     }
     if (quicken) addEffect(caster, "quickened", quicken, caster.id);
-    if (snare && !this.resistsMagic(caster, caught, ability.id)) this.applySnare(caster, caught, SNARE_SLOW, snare, ability.id, true);
+    if (steady && caster.cart) caster.cart.steady = true;
     this.emit({ kind: "wellTimed", sourceId: caster.id, targetId: caught.id, abilityId: ability.id, detail: ability.timely!.against });
   }
 
@@ -1651,14 +1736,16 @@ export class CombatSystem {
   // The smoke keeps one from aiming at the other. A Nightrunner always sees his prey, and anyone their allies (the
   // designer, 2026-12-30: heals go through).
   hidden(from: PlayerRuntime, to: PlayerRuntime): boolean {
-    return from.state.team !== to.state.team && this.smokes.length > 0 && smokeBetween(from.state, to.state, this.smokes) && !contractOf(from, to);
+    if (from.state.team === to.state.team) return false;
+    return to.has("vanished") || (this.smokes.length > 0 && smokeBetween(from.state, to.state, this.smokes) && !contractOf(from, to));
   }
 
   // Why the ability cannot go off on this target, if it cannot.
   private refusal(caster: PlayerRuntime, ability: AbilityDef, targetId: string): GameErrorCode | null {
     const refused = validateTarget(this.players, caster, ability, targetId, this.sight);
     const target = this.players.get(targetId);
-    return refused ?? (target && this.hidden(caster, target) ? "smoke" : null);
+    if (refused || !target || !this.hidden(caster, target)) return refused;
+    return target.has("vanished") ? "vanished" : "smoke";
   }
 
   // One more Glint, up to GLINTS_MAX: they all last their whole time again.
@@ -1990,6 +2077,83 @@ export class CombatSystem {
         caster.lastLaidAt = this.time;
         this.out.golem?.(caster, target);
         break;
+      case "ballista": {
+        const { at } = this.spotAimed(caster, effect.reach);
+        this.out.ballista?.(caster, ARENA.move(caster.state, pushOutOfWalls(at, this.wallLines, PLAYER_RADIUS), PLAYER_RADIUS), effect);
+        break;
+      }
+      case "fellPillar":
+        this.fellAtHand(caster);
+        break;
+      case "minecart":
+        this.rideCart(caster, effect, ability.id);
+        break;
+      case "pillarRelay":
+        // See applyAbility.
+        break;
+      case "interrupt":
+        if (target.state.castAbility && !target.castProtected) this.interrupt(target, "cc");
+        break;
+      case "wither": {
+        const running = target.getEffect("withered");
+        if (running) removeEffect(target, running);
+        addEffect(target, "withered", effect.duration, caster.id, { magic });
+        this.emit({ kind: "debuff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "withered" });
+        break;
+      }
+      case "specter":
+        if (!target.alive) this.out.specter?.(caster, target, effect);
+        break;
+      case "link":
+        for (const p of this.players.values()) {
+          const running = p.effects.find((e) => e.kind === "baleLink" && e.sourceId === caster.id);
+          if (running) removeEffect(p, running);
+        }
+        addEffect(target, "baleLink", effect.duration, caster.id, { magic, perSource: true });
+        this.emit({ kind: "debuff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "baleLink" });
+        break;
+      case "vanish":
+        // Her next shot would show her at once.
+        caster.state.attacking = false;
+        addEffect(caster, "vanished", effect.duration, caster.id);
+        break;
+      case "unsnare":
+        for (const active of [...caster.effects]) if (active.kind === "snare") removeEffect(caster, active);
+        break;
+      case "backLeap": {
+        const way = forwardOf(caster.state.facing);
+        this.startForced(caster, {
+          kind: "leap",
+          height: effect.height,
+          direction: { x: -way.x, z: -way.z },
+          duration: effect.airTime,
+          progress: (elapsed) => effect.distance * Math.min(1, elapsed / effect.airTime),
+          sourceId: caster.id,
+          abilityId: ability.id,
+          wallStun: 0,
+        });
+        break;
+      }
+      case "ricochet":
+        this.bounce(caster, target, effect, new Set([target.id]), ability.id);
+        break;
+      case "tornado":
+        this.raiseTornado(caster, effect);
+        break;
+      case "holdUp":
+        addEffect(target, "heldUp", effect.duration, caster.id);
+        this.emit({ kind: "debuff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "heldUp" });
+        break;
+      case "trap":
+        this.layTrap(caster, effect);
+        break;
+      case "raven": {
+        const ticks = Math.round(effect.duration / DOT_INTERVAL);
+        const raven = addEffect(target, "raven", effect.duration, caster.id, { value: effect.amount / ticks, perSource: true });
+        raven.ticks = { abilityId: ability.id, done: 0, total: ticks, kind: "damage" };
+        if (!this.ravenSteals(target, raven)) this.emit({ kind: "debuff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "raven" });
+        break;
+      }
       case "fear":
         this.frighten(caster, target, effect.duration, ability.id, magic);
         break;
@@ -2216,7 +2380,8 @@ export class CombatSystem {
     abilityId: string,
     // melee : coup de mêlée (critique, évitement, Brise armure) ; avoidanceDone : évitement et interception déjà
     // tranchés (attaque spéciale, Charge) ; dot : tic d'un effet sur la durée.
-    { melee = false, avoidanceDone = false, dot = false, volley }: { melee?: boolean; avoidanceDone?: boolean; dot?: boolean; volley?: Volley } = {},
+    // linked: what the Bale Link passes on, as it is: neither increased nor passed on again.
+    { melee = false, avoidanceDone = false, dot = false, linked = false, volley }: { melee?: boolean; avoidanceDone?: boolean; dot?: boolean; linked?: boolean; volley?: Volley } = {},
   ) {
     if (!target.alive) return;
     // Lame en nuée : ni coup, ni trait, ni tic ne porte.
@@ -2231,7 +2396,7 @@ export class CombatSystem {
     if (untouchable(source, target)) return;
 
     const plain = amount;
-    amount = this.increasedDamage(source, target, amount, melee);
+    if (!linked) amount = this.increasedDamage(source, target, amount, melee);
     let crit = false;
     if (melee) {
       target.lastMeleeHitAt = this.time;
@@ -2239,12 +2404,20 @@ export class CombatSystem {
       if (!avoidanceDone && this.avoidMelee(source, target, abilityId, plain)) return;
       crit = source.has("rage") || this.random() < CRIT_CHANCE;
       if (crit) amount *= CRIT_MULTIPLIER;
-    } else if (source.has("arcanePower")) {
+    } else if (source.has("arcanePower") && !linked) {
       // Puissance arcanique : tous les sorts de dégâts sont critiques, tics de la Brûlure compris.
       crit = true;
       amount *= CRIT_MULTIPLIER;
     }
     amount = Math.round(amount);
+
+    // Bound by her Bale Link, an enemy takes its share of what strikes the Necromancer.
+    const bound = linked || !BALE_LINK ? undefined : this.boundTo(target);
+    if (bound && amount > 1) {
+      const passed = Math.round(amount * BALE_LINK!.given);
+      amount -= passed;
+      this.dealDamage(target, bound, passed, "baleLink", { dot: true, linked: true });
+    }
 
     // Divine Shield, Bubble: it takes the damage first, until it is used up. A hit it takes whole does nothing else.
     const shield = target.getEffect("divineShield") ?? target.getEffect("bubble");
@@ -2265,6 +2438,8 @@ export class CombatSystem {
     const hpBefore = state.hp;
     state.hp = Math.max(0, state.hp - amount);
     const killed = state.hp === 0;
+    // What the one she bound loses costs her too.
+    const binders = linked || !BALE_LINK ? [] : target.effects.filter((e) => e.kind === "baleLink").map((e) => e.sourceId);
     // Summoned units do not count in the statistics (damage, eliminations), but what they do counts for their summoner.
     const credited = (source.owner && this.players.get(source.owner)) || source;
     const enemy = source.state.team !== state.team && !target.owner;
@@ -2273,6 +2448,12 @@ export class CombatSystem {
     if (killed && enemy) credited.stats.kills++;
     if (enemy) this.addToContracts(source, target, hpBefore - state.hp, abilityId);
     this.emit({ kind: "damage", sourceId: source.id, targetId: target.id, abilityId, amount, crit, killed, ...(dot && { dot: true }), ...(melee && { melee }) });
+
+    for (const id of binders) {
+      const binder = this.players.get(id);
+      const share = Math.round((hpBefore - state.hp) * BALE_LINK!.taken);
+      if (binder?.alive && share > 0) this.dealDamage(target, binder, share, "baleLink", { dot: true, linked: true });
+    }
 
     // Blood Moon: half of what she really takes comes back to her.
     if (source !== target && source.alive && source.has("bloodMoon") && source.state.hp < source.state.maxHp && hpBefore > state.hp) {
@@ -2424,7 +2605,8 @@ export class CombatSystem {
       return;
     }
     addEffect(target, cc, this.wornDuration(target, repeated(cc), duration, target.getEffect(cc)?.remaining, source.id), source.id, { magic: options.magic, value: options.sentBack ? 1 : 0 });
-    source.stats.controls++;
+    // (Not the crash of his own minecart.)
+    if (source !== target) source.stats.controls++;
     // Un Gardien mez ou stun perd son Rempart.
     const rampart = cc !== "root" ? target.getEffect("rampart") : undefined;
     if (rampart) removeEffect(target, rampart);
@@ -2552,6 +2734,12 @@ export class CombatSystem {
       if (!Number.isFinite(effect.remaining)) continue;
       const second = Math.floor(effect.duration - effect.remaining + 1e-6);
       effect.remaining -= dt;
+      if (effect.kind === "raven" && this.ravenSteals(player, effect)) continue;
+      if (effect.kind === "withered") this.wither(player, effect);
+      if (effect.kind === "baleLink" && !this.linkHolds(player, effect)) {
+        removeEffect(player, effect);
+        continue;
+      }
       if (effect.ticks) this.updateTicks(player, effect);
       // (Freed, or killed, by a bleed at this very tick: nothing grows back.)
       if (!player.effects.includes(effect)) continue;
@@ -2660,8 +2848,8 @@ export class CombatSystem {
 
   // The character is carried from now on: its cast, its charge and its follow stop.
   private startForced(player: PlayerRuntime, move: Omit<ForcedMove, "elapsed" | "travelled">) {
-    // (Planted in the ground.)
-    if (isPlanted(player)) return;
+    // (Planted in the ground; or in his minecart: nothing takes him out of it.)
+    if (isPlanted(player) || player.cart) return;
     if (player.charge) this.stopCharge(player);
     if (player.state.castAbility) this.interrupt(player, "cc");
     // A leap cut short by another movement still counts as landed (its guard cone starts).
@@ -2700,6 +2888,7 @@ export class CombatSystem {
 
   private endForced(player: PlayerRuntime) {
     player.forced = null;
+    player.cart = null;
     player.state.forced = "";
     // Thrown or leaping over an ice wall: whoever comes down inside one is let out by the nearest side.
     this.leaveWalls(player);
@@ -2774,6 +2963,8 @@ export class CombatSystem {
   // Every wall comes down (end of a round), and every umbrella away from its Blade; the smoke clears, the dynamite is gone.
   clearWalls() {
     if (this.dynamites.length) this.keepDynamites([]);
+    if (this.traps.length) this.keepTraps([]);
+    if (this.tornadoes.length) this.keepTornadoes([]);
     if (this.smokes.length) this.keepSmokes([]);
     this.thrown = [];
     if (this.shelters.length) this.keepShelters([]);
@@ -2931,8 +3122,10 @@ export class CombatSystem {
     }
   }
 
-  // What dies with its author: his pillars, his dynamite, her net. (The golem: see combat/Summons.ts.)
+  // What dies with its author: his pillars, his dynamite, her net, his traps, her tornado. (The golem: see combat/Summons.ts.)
   private dropWorks(player: PlayerRuntime) {
+    if (this.traps.some((t) => t.casterId === player.id)) this.keepTraps(this.traps.filter((t) => t.casterId !== player.id));
+    if (this.tornadoes.some((t) => t.casterId === player.id)) this.keepTornadoes(this.tornadoes.filter((t) => t.casterId !== player.id));
     if (this.dynamites.some((d) => d.casterId === player.id)) this.keepDynamites(this.dynamites.filter((d) => d.casterId !== player.id));
     if (!this.iceWalls.some((w) => w.casterId === player.id && WORKS.includes(w.kind))) return;
     const left = this.iceWalls.filter((w) => w.casterId !== player.id || !WORKS.includes(w.kind));
@@ -3095,7 +3288,7 @@ export class CombatSystem {
     const { state } = player;
     const confine = this.confine;
     const walls = this.wallsFor(player);
-    const bodies = this.golemsAgainst(player);
+    const bodies = this.bodiesAgainst(player);
     if (!player.flight || this.time >= player.flight.until) {
       const source = this.players.get(player.getEffect("feared")?.sourceId ?? "");
       const away = source && distance(source.state, state) > 1e-6 ? facingTowards(source.state, state) : state.facing;
@@ -3140,6 +3333,7 @@ export class CombatSystem {
   }
 
   private updateForced(player: PlayerRuntime, dt: number) {
+    if (player.cart) return this.rollCart(player, player.cart, dt);
     const move = player.forced!;
     const state = player.state;
     move.elapsed += dt;
@@ -3209,11 +3403,11 @@ export class CombatSystem {
     for (const standing of this.iceWalls) {
       if (!wallHolds(standing, state.team)) continue;
       const held = holdBehindWalls(state, next, [standing.line], PLAYER_RADIUS);
-      if (distance(held, next) > 1e-3) wall ??= standing;
+      if (distance(held, next) > 1e-3) wall = standing;
       next = held;
     }
-    // So does an enemy golem in the way (not the one it charges).
-    const past = stopAtBodies(state, next, this.golemsAgainst(player).filter((golem) => golem !== target.state));
+    // So does an enemy golem or a mirror in the way (not the one it charges).
+    const past = stopAtBodies(state, next, this.bodiesAgainst(player, target));
     const barred = distance(past, next) > 1e-3;
     next = past;
     if (this.confine) next = this.confine(player, next);
@@ -3224,11 +3418,7 @@ export class CombatSystem {
     if (distance(state, target.state) <= CHARGE_STOP_DISTANCE + 0.05) return this.chargeImpact(player, target, charge);
     if (wall || barred) {
       this.stopCharge(player);
-      const raiser = this.players.get(wall?.casterId ?? "");
-      if (wall && raiser && wall.raisedAt >= charge.startedAt && this.areEnemies(raiser, player)) {
-        if (wall.kind === "ice" || wall.kind === "net") this.rewardTiming(raiser, getAbility(wall.kind === "ice" ? "iceWall" : "net")!, player);
-        else if (wall.kind === "pillar") this.rewardPillar(raiser, wall, player, "charge");
-      }
+      this.rewardBarrier(player, wall, charge.startedAt);
       return this.sendError(player, "chargeInterrupted");
     }
     charge.stuck = moved < 1e-3 && charge.elapsed > CHARGE_PAW + dt ? charge.stuck + dt : 0;
@@ -3261,6 +3451,356 @@ export class CombatSystem {
     if (this.parried(player, target, "charge", charge.damage)) return;
     this.dealDamage(player, target, charge.damage, "charge", { melee: true, avoidanceDone: true });
     if (target.alive && !untouchable(player, target)) this.applyControl(player, target, "stun", charge.stun, "charge");
+  }
+
+  // --- More for the Builder (2027-01-01): his ballista (combat/Summons.ts), his heavy blow, his minecart, his tremor ---
+
+  private pillarsOf(team: number): IceWall[] {
+    return this.iceWalls.filter((w) => w.kind === "pillar" && w.team === team);
+  }
+
+  // Those he can strike from there, the nearest first.
+  pillarsAtHand(builder: PlayerRuntime): IceWall[] {
+    const gap = (w: IceWall) => distance(builder.state, middleOf(w.line));
+    return this.pillarsOf(builder.state.team)
+      .filter((w) => !w.falling && gap(w) - w.line.half <= MELEE_RANGE)
+      .sort((a, b) => gap(a) - gap(b));
+  }
+
+  // The way a pillar falls when he strikes it: away from him, or on the enemy he targets when it stands on that side.
+  fellAngle(builder: PlayerRuntime, pillar: IceWall): number {
+    const foot = middleOf(pillar.line);
+    const push = facingTowards(builder.state, foot);
+    const target = builder.targetId ? this.players.get(builder.targetId) : undefined;
+    if (!target?.alive || !this.areEnemies(builder, target) || target.has("vanished")) return push;
+    const towards = facingTowards(foot, target.state);
+    return Math.abs(normalizeAngle(towards - push)) <= Math.PI / 2 ? towards : push;
+  }
+
+  // The nearest pillar before him comes down with the blow.
+  private fellAtHand(builder: PlayerRuntime) {
+    const way = forwardOf(builder.state.facing);
+    const pillar = this.pillarsAtHand(builder).find((w) => {
+      const foot = middleOf(w.line);
+      return (foot.x - builder.state.x) * way.x + (foot.z - builder.state.z) * way.z > 0;
+    });
+    if (pillar) this.topplePillar(builder, pillar, this.fellAngle(builder, pillar));
+  }
+
+  // The blow goes to the nearest pillar when his target is not within its reach.
+  private pillarToStrike(builder: PlayerRuntime, ability: AbilityDef): IceWall | undefined {
+    const target = builder.targetId ? this.players.get(builder.targetId) : undefined;
+    if (target?.alive && this.areEnemies(builder, target) && !target.has("vanished") && distance(builder.state, target.state) <= ability.range && this.sees(builder.state, target.state)) return undefined;
+    return this.pillarsAtHand(builder)[0];
+  }
+
+  // True: the blow is dealt with.
+  private strikePillar(builder: PlayerRuntime, ability: AbilityDef): boolean {
+    const pillar = this.pillarToStrike(builder, ability);
+    if (!pillar) return false;
+    if (!builder.isReady(ability.id, this.time)) this.sendError(builder, "cooldown");
+    else if (this.time < builder.globalReadyAt) builder.queuedAfterGlobal = ability.id;
+    else if (!this.springHoldUp(builder)) {
+      this.noteAction(builder);
+      this.startGlobalCooldown(builder);
+      this.startCooldown(builder, ability.id, ability.cooldown);
+      builder.lastStrikeAt = this.time;
+      builder.state.facing = facingTowards(builder.state, middleOf(pillar.line));
+      const struck: AbilityUsedEvent = { casterId: builder.id, abilityId: ability.id, targetId: builder.id };
+      this.out.broadcast("ability", struck);
+      this.fellAtHand(builder);
+    }
+    return true;
+  }
+
+  // The enemies each of his team's pillars relays the tremor to (radius: from its stone).
+  private nearPillars(builder: PlayerRuntime, radius: number): PlayerRuntime[] {
+    const pillars = this.pillarsOf(builder.state.team);
+    return [...this.players.values()].filter((p) => p.alive && this.areEnemies(builder, p) && !untouchable(builder, p) && pillars.some((w) => distance(middleOf(w.line), p.state) <= radius + w.line.half));
+  }
+
+  private rideCart(rider: PlayerRuntime, effect: Extract<AbilityEffect, { type: "minecart" }>, abilityId: string) {
+    const angle = rider.aim?.angle ?? rider.state.facing;
+    this.startForced(rider, { kind: "cart", height: 0, direction: forwardOf(angle), duration: CART.longest, progress: (elapsed) => elapsed * effect.speed, sourceId: rider.id, abilityId, wallStun: 0 });
+    // (The cart is there as soon as he casts it.)
+    rider.cart = { effect, struck: new Set(), startedAt: Math.max(rider.castStartedAt, this.time - 1), steady: false };
+    rider.state.facing = angle;
+  }
+
+  // Straight on, whatever he suffers meanwhile, until something stops it.
+  private rollCart(rider: PlayerRuntime, cart: NonNullable<PlayerRuntime["cart"]>, dt: number) {
+    const move = rider.forced!;
+    const { state } = rider;
+    const { effect, struck } = cart;
+    const from = { x: state.x, z: state.z };
+    move.elapsed += dt;
+    const step = effect.speed * dt;
+    let next = stepMovement(state, move.direction, dt, step / (MOVE_SPEED * dt));
+    let wall: IceWall | undefined;
+    for (const standing of this.iceWalls) {
+      if (!wallHolds(standing, state.team)) continue;
+      const held = holdBehindWalls(state, next, [standing.line], PLAYER_RADIUS);
+      if (distance(held, next) > 1e-3) wall = standing;
+      next = held;
+    }
+    // (Through the enemies, their golem and their mirrors; not through the mirrors of his own team.)
+    next = stopAtBodies(state, next, this.bodies.filter((unit) => unit.alive && isMirror(unit) && !this.areEnemies(unit, rider)).map(({ state: at }) => ({ x: at.x, z: at.z, radius: MIRROR_RADIUS })));
+    if (this.confine) next = this.confine(rider, next);
+    const ahead = (next.x - from.x) * move.direction.x + (next.z - from.z) * move.direction.z;
+    Object.assign(state, { x: next.x, z: next.z });
+    for (const enemy of [...this.players.values()]) {
+      if (!enemy.alive || struck.has(enemy.id) || !this.areEnemies(rider, enemy)) continue;
+      if (distanceToStretch(enemy.state, from, next) > effect.radius || !this.sees(next, enemy.state)) continue;
+      // (Scattered into bats, she lets it through, like a Charge.)
+      if (untouchable(rider, enemy)) {
+        this.dodge(enemy, rider);
+        continue;
+      }
+      struck.add(enemy.id);
+      enemy.lastEngagedAt = this.time;
+      if (this.parried(rider, enemy, move.abilityId, effect.damage)) continue;
+      const casting = !!enemy.state.castAbility;
+      this.dealDamage(rider, enemy, effect.damage, move.abilityId, { avoidanceDone: true });
+      if (!enemy.alive) continue;
+      // To the side it was on.
+      const { x, z } = move.direction;
+      const side = (enemy.state.x - from.x) * z - (enemy.state.z - from.z) * x >= 0 ? 1 : -1;
+      const arc = { distance: effect.aside, height: CART.height, airTime: CART.airTime };
+      this.startForced(enemy, { kind: "knockback", height: arc.height, direction: { x: z * side, z: -x * side }, duration: arc.airTime, progress: (elapsed) => knockbackArc(arc, elapsed).travelled, sourceId: rider.id, abilityId: move.abilityId, wallStun: 0 });
+      if (casting && !enemy.state.castAbility && !cart.steady) this.rewardTiming(rider, getAbility(move.abilityId)!, enemy);
+    }
+    // (Her umbrellas may have sent him to his death.)
+    if (rider.alive && (ahead < step * FORCED_BLOCKED_SHARE || move.elapsed >= move.duration)) {
+      this.crashCart(rider, cart, move.abilityId);
+      this.rewardBarrier(rider, wall, cart.startedAt);
+    }
+  }
+
+  // What an enemy raised across the way of a Charge (or of a minecart) since it started stopped it: at the right moment.
+  private rewardBarrier(stopped: PlayerRuntime, wall: IceWall | undefined, startedAt: number) {
+    const raiser = this.players.get(wall?.casterId ?? "");
+    if (!wall || !raiser || wall.raisedAt < startedAt || !this.areEnemies(raiser, stopped)) return;
+    const abilityId = { ice: "iceWall", net: "net", rift: "rift" }[wall.kind as string];
+    if (abilityId) {
+      // (Once for each: stopping a second one, it would refund the next, already raised.)
+      this.rewardTiming(raiser, getAbility(abilityId)!, stopped, !wall.refunded);
+      wall.refunded = true;
+    } else if (wall.kind === "pillar") this.rewardPillar(raiser, wall, stopped, "charge");
+  }
+
+  private crashCart(rider: PlayerRuntime, { effect: { impact }, steady }: NonNullable<PlayerRuntime["cart"]>, abilityId: string) {
+    this.endForced(rider);
+    const at = { x: rider.state.x, z: rider.state.z };
+    const crash: AbilityUsedEvent = { casterId: rider.id, abilityId: "minecartCrash", targetId: rider.id };
+    this.out.broadcast("ability", crash);
+    for (const enemy of [...this.players.values()]) {
+      if (!enemy.alive || !this.areEnemies(rider, enemy) || untouchable(rider, enemy) || distance(at, enemy.state) > impact.radius || !this.sees(at, enemy.state)) continue;
+      enemy.lastEngagedAt = this.time;
+      if (this.parried(rider, enemy, abilityId, impact.damage, { glint: false })) continue;
+      this.dealDamage(rider, enemy, impact.damage, abilityId, { avoidanceDone: true });
+      if (enemy.alive) this.applyControl(rider, enemy, "stun", impact.stun, abilityId);
+    }
+    if (!rider.alive) return;
+    this.dealDamage(rider, rider, impact.damage, abilityId, { avoidanceDone: true });
+    if (rider.alive && !steady) this.applyControl(rider, rider, "stun", impact.stun, abilityId);
+  }
+
+  // --- More for the Necromancer (2027-01-01): Consumption, the Bale Link (her specters: see combat/Summons.ts) ---
+
+  // Its greatest life goes down second by second; its life never goes over it.
+  private wither(player: PlayerRuntime, effect: ActiveEffect) {
+    if (!WITHER) return;
+    const elapsed = Math.min(WITHER.over, Math.floor(effect.duration - effect.remaining + 1e-6));
+    const whole = player.state.maxHp + effect.value;
+    const gone = Math.round((whole * WITHER.share * elapsed) / WITHER.over);
+    if (gone === effect.value) return;
+    effect.value = gone;
+    effect.view.value = gone;
+    player.state.maxHp = whole - gone;
+    player.state.hp = Math.min(player.state.hp, player.state.maxHp);
+  }
+
+  private linkHolds(bound: PlayerRuntime, link: ActiveEffect): boolean {
+    const source = this.players.get(link.sourceId);
+    return !!source?.alive && !!BALE_LINK && distance(source.state, bound.state) <= BALE_LINK.reach;
+  }
+
+  private boundTo(source: PlayerRuntime): PlayerRuntime | undefined {
+    for (const p of this.players.values()) if (p.alive && p.effects.some((e) => e.kind === "baleLink" && e.sourceId === source.id)) return p;
+    return undefined;
+  }
+
+  // --- More for the Mirage (2027-01-01): her vanishing, her ricochet, her tornado ---
+
+  private unveil(player: PlayerRuntime) {
+    const veil = player.getEffect("vanished");
+    if (veil) removeEffect(player, veil);
+  }
+
+  // On to the nearest enemy not struck yet, the fighters before what they summoned.
+  private bounce(caster: PlayerRuntime, last: PlayerRuntime, effect: Extract<AbilityEffect, { type: "ricochet" }>, struck: Set<string>, abilityId: string) {
+    const amount = effect.amounts[struck.size - 1];
+    if (amount === undefined) return;
+    const from = { x: last.state.x, z: last.state.z };
+    const rank = (p: PlayerRuntime) => distance(from, p.state) + (p.owner ? effect.reach : 0);
+    const [next] = [...this.players.values()]
+      .filter((p) => p.alive && !struck.has(p.id) && this.areEnemies(caster, p) && !untouchable(caster, p) && !p.has("vanished") && distance(from, p.state) <= effect.reach && this.sees(from, p.state))
+      .sort((a, b) => rank(a) - rank(b));
+    if (!next) return;
+    struck.add(next.id);
+    const hop: AbilityUsedEvent = { casterId: last.id, abilityId: "ricochetBounce", targetId: next.id };
+    this.out.broadcast("ability", hop);
+    this.pending.push({
+      at: this.time + autoShotFlight(distance(from, next.state), MARKSMAN_SHOT_SPEED),
+      way: { leaves: this.time, abilityId, from, at: null },
+      casterId: caster.id,
+      targetId: next.id,
+      run: (shooter, hit) => {
+        if (!this.sees(from, hit.state) || untouchable(shooter, hit)) return;
+        hit.lastEngagedAt = this.time;
+        if (this.parried(shooter, hit, abilityId, amount, { from, glint: false })) return;
+        this.bounce(shooter, hit, effect, struck, abilityId);
+        this.dealDamage(shooter, hit, amount, abilityId);
+      },
+    });
+  }
+
+  private keepTornadoes(tornadoes: Tornado[]) {
+    this.tornadoes = tornadoes;
+    this.out.tornadoes?.(tornadoes);
+  }
+
+  get whirling(): readonly Tornado[] {
+    return this.tornadoes;
+  }
+
+  private raiseTornado(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "tornado" }>) {
+    const way = caster.aim?.angle ?? caster.state.facing;
+    this.keepTornadoes([
+      ...this.tornadoes,
+      { id: ++this.tornadoSeq, casterId: caster.id, team: caster.state.team, x: caster.state.x, z: caster.state.z, way, angle: way, turnsAt: this.time + TORNADO.keeps, until: this.time + effect.duration, hurts: new Map(), effect },
+    ]);
+  }
+
+  // They wander on, over what the fighters raised; the decor turns them away.
+  private updateTornadoes(dt: number) {
+    if (!this.tornadoes.length) return;
+    const left = this.tornadoes.filter((t) => t.until > this.time);
+    for (const tornado of left) {
+      const { effect } = tornado;
+      if (this.time >= tornado.turnsAt) {
+        tornado.angle = tornado.way + (this.random() * 2 - 1) * effect.wander;
+        tornado.turnsAt = this.time + TORNADO.keeps;
+      }
+      const way = forwardOf(tornado.angle);
+      const step = effect.speed * dt;
+      const next = ARENA.move(tornado, { x: tornado.x + way.x * step, z: tornado.z + way.z * step }, TORNADO.body);
+      if (Math.hypot(next.x - tornado.x, next.z - tornado.z) < step / 2) {
+        tornado.way = tornado.angle = tornado.angle + (this.random() < 0.5 ? 1 : -1) * (Math.PI / 2 + this.random() * (Math.PI / 4));
+        tornado.turnsAt = this.time + TORNADO.keeps;
+      }
+      Object.assign(tornado, { x: next.x, z: next.z });
+      const caster = this.players.get(tornado.casterId);
+      if (!caster) continue;
+      for (const enemy of [...this.players.values()]) {
+        if (!enemy.alive || !this.areEnemies(caster, enemy) || untouchable(caster, enemy) || distance(tornado, enemy.state) > effect.radius) continue;
+        if (this.time < (tornado.hurts.get(enemy.id) ?? 0) - 1e-6 || !hasLineOfSight(tornado, enemy.state)) continue;
+        tornado.hurts.set(enemy.id, this.time + TORNADO.beat);
+        enemy.lastEngagedAt = this.time;
+        this.dealDamage(caster, enemy, effect.amount * TORNADO.beat, "sandTornado", { dot: true });
+        if (!enemy.alive || isPlanted(enemy)) continue;
+        this.applySnare(caster, enemy, effect.slow, TORNADO.holds, "sandTornado");
+        const sight = enemy.getEffect("nearSight");
+        if (!sight || sight.remaining < TORNADO.holds) addEffect(enemy, "nearSight", TORNADO.holds, caster.id);
+      }
+    }
+    // (She may have died of her own sand sent back: hers are gone already.)
+    this.keepTornadoes(left.filter((t) => this.tornadoes.includes(t)));
+  }
+
+  // --- More for the Nightrunner (2027-01-01): Hands Up, his traps, his raven ---
+
+  // At gunpoint, it was about to act: the action is cut, and the shot goes off. True: it was.
+  private springHoldUp(player: PlayerRuntime): boolean {
+    const held = player.getEffect("heldUp");
+    if (!held || !HOLD_UP) return false;
+    removeEffect(player, held);
+    const gunman = this.players.get(held.sourceId);
+    if (!gunman?.alive) return false;
+    if (player.state.castAbility) this.interrupt(player, "cc");
+    player.state.queuedAbility = "";
+    player.queuedAfterGlobal = "";
+    player.swingTimer = Math.max(player.swingTimer, player.classDef.autoAttack.interval);
+    this.startGlobalCooldown(player);
+    this.unveil(player);
+    const shot: AbilityUsedEvent = { casterId: gunman.id, abilityId: "handsUpShot", targetId: player.id };
+    this.out.broadcast("ability", shot);
+    this.dealDamage(gunman, player, HOLD_UP.amount, "handsUp");
+    return true;
+  }
+
+  private keepTraps(traps: Trap[]) {
+    this.traps = traps;
+    this.out.traps?.(traps);
+  }
+
+  get laidTraps(): readonly Trap[] {
+    return this.traps;
+  }
+
+  // by: when it is to be laid (pressed during the global cooldown, it waits for its end).
+  trapRefusal(caster: PlayerRuntime, ability: AbilityDef, by = this.time): "trapsLaid" | "cooldown" | null {
+    const laid = this.traps.filter((t) => t.casterId === caster.id).length;
+    if (laid >= (trapOf(ability)?.count ?? Infinity)) return "trapsLaid";
+    return storeReadyAt(ability, caster.cooldowns.get(ability.id) ?? -Infinity, laid) > by ? "cooldown" : null;
+  }
+
+  private layTrap(caster: PlayerRuntime, effect: Extract<AbilityEffect, { type: "trap" }>) {
+    const { at } = this.spotAimed(caster, effect.reach);
+    const spot = ARENA.move(caster.state, pushOutOfWalls(at, this.wallLines, NET_FOOT), NET_FOOT);
+    this.keepTraps([...this.traps, { id: ++this.trapSeq, casterId: caster.id, team: caster.state.team, x: spot.x, z: spot.z, armedAt: this.time + effect.arms, effect }]);
+  }
+
+  // The first enemy to walk on one: whoever flies over it, or is carried over it, does not.
+  private updateTraps() {
+    for (const trap of this.traps) {
+      // (Gone meanwhile: its master fell as the one before snapped.)
+      if (trap.armedAt > this.time || !this.traps.includes(trap)) continue;
+      const caster = this.players.get(trap.casterId);
+      const walks = (p: PlayerRuntime) => p.alive && p.state.team !== trap.team && !p.forced && !p.has("batSwarm") && !p.has("root") && (!p.owner || isGolem(p));
+      // (Rooted, it walks on nothing: two side by side do not snap together, the second would free it from the first.)
+      // (A Charge covers 2 m at once.)
+      const caught = [...this.players.values()].find((p) => walks(p) && distanceToStretch(trap, this.tickStart.get(p.id) ?? p.state, p.state) <= trap.effect.radius);
+      if (!caster || !caught) continue;
+      this.keepTraps(this.traps.filter((t) => t !== trap));
+      const snap: AbilityUsedEvent = { casterId: caster.id, abilityId: "wolfTrapSnap", targetId: caught.id };
+      this.out.broadcast("ability", snap);
+      this.startCooldown(caster, "wolfTrap", getAbility("wolfTrap")!.cooldown);
+      caught.lastEngagedAt = this.time;
+      // (First its teeth: a wound would free it.)
+      this.dealDamage(caster, caught, trap.effect.damage, "wolfTrap");
+      if (caught.alive) this.applyControl(caster, caught, "root", trap.effect.root, "wolfTrap");
+    }
+  }
+
+  // It finds a shield on its victim: off with it, back to its master. True: it is done.
+  private ravenSteals(victim: PlayerRuntime, raven: ActiveEffect): boolean {
+    const thief = this.players.get(raven.sourceId);
+    const shield = victim.getEffect("divineShield") ?? victim.getEffect("bubble");
+    if (!thief?.alive || !shield) return false;
+    const kind = shield.kind as "divineShield" | "bubble";
+    const { value, remaining } = shield;
+    removeEffect(victim, shield);
+    removeEffect(victim, raven);
+    const theft: AbilityUsedEvent = { casterId: thief.id, abilityId: "ravenTheft", targetId: victim.id };
+    this.out.broadcast("ability", theft);
+    // (Two shields do not add up: the bigger one stays.)
+    const own = thief.getEffect("divineShield") ?? thief.getEffect("bubble");
+    if (own && own.value >= value) return true;
+    if (own) removeEffect(thief, own);
+    addEffect(thief, kind, remaining, thief.id, { value });
+    this.emit({ kind: "buff", sourceId: thief.id, targetId: thief.id, abilityId: raven.ticks?.abilityId ?? "thievingRaven", detail: kind });
+    return true;
   }
 
   // Provocation : la cible s'arrête net, son incantation est interrompue, son attaque s'arrête et elle se tourne vers
@@ -3320,7 +3860,7 @@ export class CombatSystem {
       this.closeBlock(player);
       player.state.song = "";
       // (Effects no longer run out during the pause: the Blade would stay a flock of bats, the frightened would run on.)
-      for (const effect of [...player.effects]) if (effect.kind === "batSwarm" || effect.kind === "parasol" || effect.kind === "feared") removeEffect(player, effect);
+      for (const effect of [...player.effects]) if (effect.kind === "batSwarm" || effect.kind === "parasol" || effect.kind === "feared" || effect.kind === "vanished" || effect.kind === "heldUp" || effect.kind === "raven" || effect.kind === "baleLink") removeEffect(player, effect);
       player.flight = null;
       player.swarm = null;
     }

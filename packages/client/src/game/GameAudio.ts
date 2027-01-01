@@ -94,6 +94,7 @@ const BOLT_HIT: Cue[] = [{ sound: "spellFantasy1", volume: 0.45, rate: 1.5 }];
 // Between the sounds of two mirrors that burst together (s).
 const BURST_APART = 0.08;
 
+const isBallista = (player: PlayerVisual) => (player.state.classId as string) === "ballista";
 const isMirror = (player: PlayerVisual) => (player.state.classId as string) === "mirror";
 
 export class GameAudio {
@@ -169,6 +170,10 @@ export class GameAudio {
         // TargetVisuals).
         // (Glass is not flesh: a mirror is only heard as it breaks, see mirror.)
         if (melee && isMirror(target)) break;
+        if (melee && isBallista(target)) {
+          this.playCues([{ sound: "hitWood" }], position, HIT_DELAY);
+          break;
+        }
         if (melee && event.killed) this.playCues([{ track: this.pick("meleeKill") }], position, HIT_DELAY);
         else if (melee && (event.abilityId === "auto" || !hasSoundTrack(event.abilityId, "impact"))) {
           const heavy = event.crit || event.abilityId === "backstab";
@@ -255,7 +260,7 @@ export class GameAudio {
   update(dt: number, players: Iterable<PlayerVisual>, self: PlayerVisual | undefined, phase: MatchPhase, timeLeft: number) {
     for (const player of players) {
       // (The summoned elementals fly: no steps.)
-      if (!player.state.owner) this.footsteps(player, player === self, dt);
+      if (!player.state.owner && !player.unseen) this.footsteps(player, player === self, dt);
       this.croak(player);
       if (isMirror(player)) this.mirror(player);
     }

@@ -16,13 +16,17 @@ export function Face({ classId, camp }: { classId: string; camp: number }) {
   return <span className="ec-face ec-face-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: classIcon(classId) }} />;
 }
 
-export function Portrait({ classId, camp, hp, maxHp, tone }: { classId: string; camp: number; hp: number; maxHp: number; tone: Tone }) {
+export function Portrait({ classId, camp, hp, maxHp, lostHp, tone }: { classId: string; camp: number; hp: number; maxHp: number; lostHp: number; tone: Tone }) {
   const ratio = maxHp > 0 ? Math.max(0, Math.min(1, hp / maxHp)) : 0;
+  // (What was taken off its greatest life keeps its place on the ring, hatched.)
+  const whole = maxHp + lostHp;
+  const share = (life: number) => `${whole > 0 ? Math.max(0, Math.min(1, life / whole)) * 100 : 0}%`;
   const classes = ["ec-portrait", `ec-${tone}`, hp <= 0 ? "ec-dead" : ratio <= LOW_LIFE && "ec-low"];
   return (
-    <span className={classes.filter(Boolean).join(" ")} style={{ "--life": `${ratio * 100}%` } as CSSProperties}>
+    <span className={classes.filter(Boolean).join(" ")} style={{ "--life": share(hp), "--lost": share(lostHp) } as CSSProperties}>
       <Face classId={classId} camp={camp} />
       <span className="ec-ring" />
+      {lostHp > 0 && <span className="ec-ring ec-lost" />}
     </span>
   );
 }

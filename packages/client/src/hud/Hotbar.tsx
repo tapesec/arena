@@ -7,6 +7,8 @@ import {
   chainStep,
   chainSteps,
   chargesLeft,
+  storeReadyAt,
+  trapOf,
   getAbility,
   leavesImage,
 } from "@arena/shared";
@@ -117,9 +119,16 @@ export function AbilitySlot({
   const ability = getAbility(shownId);
   if (!ability) return null;
   const chain = chainSteps(classAbilities, abilityId);
-  const remaining = Math.max(0, ((cooldownEnds[abilityId] ?? 0) - now) / 1000);
-  const charges = ability.charges ? chargesLeft(ability, (chargesReady ?? 0) / 1000, now / 1000) : 0;
-  const total = cooldownDurations[abilityId] ?? ability.cooldown;
+  // (His traps on the ground are out of the store: with one there and one on its way back, the dial waits for that one.)
+  const trap = trapOf(ability);
+  const out = trap ? self.traps : 0;
+  const waits = trap && out > 0 && out < trap.count ? storeReadyAt(ability, (chargesReady ?? -Infinity) / 1000, out) - now / 1000 : 0;
+  // (As one snaps, its cooldown is told a moment before it is gone from the ground.)
+  const back = waits < ability.cooldown - 0.2 ? waits : 0;
+  const own = Math.max(0, ((cooldownEnds[abilityId] ?? 0) - now) / 1000);
+  const remaining = Math.max(own, back);
+  const charges = ability.charges ? chargesLeft(ability, (chargesReady ?? -Infinity) / 1000, now / 1000) - out : 0;
+  const total = back > own ? ability.cooldown : (cooldownDurations[abilityId] ?? ability.cooldown);
   const status = abilityStatus(ability, self, target);
   const active = abilityId === self.song;
   // Technique de mêlée en attente (cible pas encore au contact, ou recharge commune).
@@ -160,7 +169,7 @@ export function AbilitySlot({
             <span className="ec-moon" style={{ transform: `translateX(${(camp === 0 ? 1 : -1) * (elapsed / 360) * 100}%)` }} />
           </span>
           {/* No number for the global cooldown: too short to be read. */}
-          {!shared && <span className="ec-seconds">{Math.ceil(remaining)}</span>}
+          {(!shared || back > own) && <span className="ec-seconds">{Math.ceil(remaining)}</span>}
         </>
       )}
       {timely && <span key={`timely-${wellTimed.seq}`} className="slot-timely" aria-hidden="true" />}

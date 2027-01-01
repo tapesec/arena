@@ -9,7 +9,8 @@ export const AUTO_ATTACK_ID = "auto";
 export const ZONE_DAMAGE_ID = "zone";
 
 // The bolts of the elementals bear the name and the icon of the ability that summons them.
-export const strikeOf = (abilityId: string) => (abilityId === "elementalBolt" ? "fireElementals" : abilityId);
+const STRIKES: Record<string, string> = { elementalBolt: "fireElementals", ballistaBolt: "ballista", minecartCrash: "minecart" };
+export const strikeOf = (abilityId: string) => STRIKES[abilityId] ?? abilityId;
 
 export function killIcon(abilityId: string): string {
   return (abilityId !== AUTO_ATTACK_ID && abilityIcon(abilityId)) || SWORDS;

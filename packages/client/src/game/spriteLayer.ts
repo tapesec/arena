@@ -31,6 +31,25 @@ void main() {
   gl_Position = viewProjection * mat4(world0, world1, world2, world3) * vec4(position, 1.0);
 }`;
 
+// The first pictures, in which what compiles a shader is drawn once out of sight. Pictures, not updates: behind the loading
+// screen the scene is drawn only now and then.
+export class WarmUp {
+  private left = 4;
+  private last = -1;
+
+  constructor(private scene: Scene) {}
+
+  // True while it has to be drawn.
+  get on(): boolean {
+    const picture = this.scene.getFrameId();
+    if (this.left > 0 && picture !== this.last) {
+      this.last = picture;
+      this.left--;
+    }
+    return this.left > 0;
+  }
+}
+
 export class SpriteLayer {
   // The camera's axes this frame.
   readonly right = new Vector3(1, 0, 0);
@@ -49,6 +68,13 @@ export class SpriteLayer {
   constructor(private scene: Scene, private name: string, private fragment: string, private color: Color3, private max: number, private picture?: { name: string; texture: BaseTexture; round?: boolean }, private blend = Constants.ALPHA_COMBINE) {
     this.matrices = new Float32Array(max * 16);
     this.looks = new Float32Array(max * 4);
+  }
+
+  // Drawn once out of sight: its shader is compiled before its first use (half a second on a slow computer).
+  warm() {
+    this.begin();
+    this.facing(0, 0, -60, 0, 0.1, 0.1, 0, 0.02, 0, 0);
+    this.flush(0);
   }
 
   begin() {

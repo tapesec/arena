@@ -16,7 +16,9 @@ export const SKIRMISH_TEAM_SIZE = 3;
 // nor the bots propose them. Take a class out of this list to release it. On the development servers (UNRELEASED=1: see the
 // server's package.json and the client's vite.config.ts), they can be picked to try them.
 declare const process: { env: Record<string, string | undefined> };
-export const UNRELEASED_CLASSES: readonly ClassId[] = process.env.UNRELEASED === "1" ? [] : ["batisseur", "necromancien"];
+// (None for now: the Builder and the Necromancer, the last ones, were released on 2027-01-01.)
+const HELD_BACK: readonly ClassId[] = [];
+export const UNRELEASED_CLASSES: readonly ClassId[] = process.env.UNRELEASED === "1" ? [] : HELD_BACK;
 
 // Classes one can play for now, in the order of the lobby.
 export const SKIRMISH_CLASSES: ClassId[] = (["gardien", "pretre", "arcaniste", "lame", "tireur", "batisseur", "necromancien"] as ClassId[]).filter((id) => !UNRELEASED_CLASSES.includes(id));
@@ -53,6 +55,10 @@ const MORE_ABILITIES: Record<string, string[]> = {
   arcaniste: ["frostbolt", "mirrorImage", "bubble", "toad"],
   "lame-0": ["thrownParasol", "backlight", "plantedParasol", "daybreak"],
   "lame-1": ["stalk", "bloodPact", "openWound", "bloodCall"],
+  "tireur-0": ["vanish", "stunBead", "veilLeap", "ricochet", "sandTornado"],
+  "tireur-1": ["poisonBolt", "handsUp", "gunButt", "wolfTrap", "thievingRaven"],
+  "batisseur-0": ["ballista", "heavyBlow", "minecart", "cigarPuff", "tremor"],
+  "necromancien-1": ["baleBolt", "consumption", "raiseDead", "baleLink"],
 };
 
 export const BAR_SIZE = 4;
@@ -141,6 +147,26 @@ const PREPARED_BARS: Record<string, string[][]> = {
     ["lacerate", "bite", "batSwarm", "stalk"],
     ["lacerate", "bite", "batSwarm", "bloodPact"],
     ["lacerate", "openWound", "batSwarm", "bloodCall"],
+  ],
+  "tireur-0": [
+    ["glassBead", "ricochet", "stunBead", "veilLeap"],
+    ["glassBead", "standingMirror", "highNoon", "vanish"],
+    ["glassBead", "ricochet", "sandTornado", "veilLeap"],
+  ],
+  "tireur-1": [
+    ["buckshot", "contract", "grapple", "poisonBolt"],
+    ["buckshot", "handsUp", "gunButt", "wolfTrap"],
+    ["buckshot", "contract", "thievingRaven", "smokeBomb"],
+  ],
+  "batisseur-0": [
+    ["pillar", "heavyBlow", "tremor", "dynamite"],
+    ["pillar", "heavyBlow", "ballista", "cigarPuff"],
+    ["heavyBlow", "minecart", "tunnel", "tremor"],
+  ],
+  "necromancien-1": [
+    ["baleBolt", "blight", "golem", "dread"],
+    ["baleBolt", "blight", "consumption", "net"],
+    ["baleBolt", "net", "raiseDead", "baleLink"],
   ],
 };
 
