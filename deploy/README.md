@@ -35,8 +35,7 @@ Journaux : `journalctl -u dnf-automatic -u arena-maintenance` (Session Manager).
 
 Le serveur écrit ses événements de jeu (`packages/server/src/telemetry.ts`) dans `/var/log/arena/events.log`, une ligne
 JSON par événement : `join` (clic sur « Jouer »), `match_start`, `match_end`, `enter_match` (salon privé : à la place d'un bot en cours de partie), et `snapshot` chaque minute (joueurs connectés et en
-partie). **`player_result` n'est pas écrit** par le 3v3. Les tableaux et la métrique `ActivePlayers`
-qui le lisent restent vides, et `npm run retention` ne voit pas les parties finies. Ni IP, ni pseudo : la famille de navigateur et, pour mesurer le retour des joueurs, un
+partie), et `player_result` (ce que devient chaque joueur humain : partie finie, départ, départ pendant le chargement, chargement trop long, arrêt du serveur ; écrit par le 3v3 depuis janvier 2027). Ni IP, ni pseudo : la famille de navigateur et, pour mesurer le retour des joueurs, un
 identifiant tiré au hasard dans le navigateur (voir `visitorOf` dans `telemetry.ts`).
 
 L'agent CloudWatch (`deploy/observability/`) les envoie dans le groupe `/arena/events` (gardé 30 jours). Des filtres en

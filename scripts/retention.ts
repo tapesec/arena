@@ -1,14 +1,18 @@
 // Player return (decided 2026-12-10): reads, from the game's CloudWatch logs (/arena/events), the events that carry a
 // visitor (an ID drawn at random in the browser), and prints, per arrival day, per source and per browser, the number
 // of new players, the share who came back the next day (D1) and 7 days later (D7), and the share who finished a game
-// on their arrival day. Developers' games ("?src=dev" links) are not counted. Computation:
+// on their arrival day. Then the funnel before the match, per source of the visit: home pages opened, "Play" and
+// Discord clicks. Developers' games ("?src=dev" links) and robots are not counted. Computation:
 // packages/server/src/retention.ts.
 //
-// Usage: npm run retention [-- <days>]   (default: the last 30 days, the log retention period)
+// Usage: npm run retention [-- <days> [file.json]]   (default: the last 30 days, the log retention period)
+//   file.json: also writes the figures there (no visitor ID), to keep them longer than the logs.
 //   AWS_PROFILE (default lionnel-perso; without AWS_PROFILE, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are taken from
 //   the environment if set), AWS_REGION (default eu-west-3). Requires the AWS CLI, signed in.
 import { execFileSync } from "node:child_process";
-import { retention, type Cohort, type VisitDay } from "../packages/server/src/retention";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { DEV_SOURCE, retention, ROBOT_BROWSER, type Cohort, type VisitDay } from "../packages/server/src/retention";
 
 const LOG_GROUP = "/arena/events";
 // Row cap of a Logs Insights query.
@@ -63,16 +67,18 @@ const dayOfBin = (value: string) => Math.floor(Date.parse(`${value.replace(" ", 
 
 // One row per visitor and day they joined a game, then per visitor and day they finished one.
 const joined = run(`filter event = "join" and ispresent(visitor)
-| stats count(*) as games by visitor, since, src, browser, bin(1d)
+| stats count(*) as games, max(results) as measured by visitor, since, src, browser, bin(1d)
 | limit ${MAX_ROWS}`, start, now);
 const finished = new Set(
   run(`filter event = "player_result" and ispresent(visitor) and left = "fin"
 | stats count(*) as finished by visitor, bin(1d)
 | limit ${MAX_ROWS}`, start, now).map((row) => `${row.visitor}|${dayOfBin(row["bin(1d)"])}`),
 );
+const playDays = new Set(joined.map((row) => `${row.visitor}|${dayOfBin(row["bin(1d)"])}`));
 const visits: VisitDay[] = joined.map((row) => {
   const day = dayOfBin(row["bin(1d)"]);
-  return { visitor: row.visitor, since: Number(row.since), day, src: row.src || "unknown", browser: row.browser || "unknown", finished: finished.has(`${row.visitor}|${day}`) };
+  return { visitor: row.visitor, since: Number(row.since), day, src: row.src || "unknown", browser: row.browser || "unknown", // (A game begun before midnight and finished after it, with no other one that next day, counts for the day it began.)
+    finished: finished.has(`${row.visitor}|${day}`) || (finished.has(`${row.visitor}|${day + 1}`) && !playDays.has(`${row.visitor}|${day + 1}`)), measured: Number(row.measured) === 1 };
 });
 
 const date = (day: number) => new Date(day * DAY_MS).toISOString().slice(0, 10);
@@ -82,8 +88,32 @@ const table = (title: string, rows: Cohort[]) => {
   console.log(`\n${title}`);
   console.table(rows.map((c) => ({ "": c.key, "new players": c.newPlayers, "D1 return": percent(c.day1), "D7 return": percent(c.day7), "finished a game on day 1": percent(c.finishedFirstDay) })));
 };
-console.log(`Player return, arrivals from ${date(firstDay)} to today (${visits.length} play days read; "—": too early to tell).`);
+console.log(`Player return, arrivals from ${date(firstDay)} to today (${visits.length} play days read; "—": too early to tell, or not measured).`);
 table("Per arrival day", byDay);
 table("Per source", bySource);
 table("Per browser (Safari erases storage after 7 days without a visit: its D7 may be underestimated)", byBrowser);
 table("Whole period", [total]);
+
+// Before the match: one session per opening of the home page. Its source is that of this visit; the tables above use the
+// one of the player's very first visit.
+const funnel = run(`filter event in ["home_view", "home_click"] and browser != "${ROBOT_BROWSER}" and (not ispresent(src) or src != "${DEV_SOURCE}")
+| fields if(event = "home_view", if(auto = "play", "auto", "view"), button) as step, coalesce(src, "unknown") as source
+| filter step in ["view", "auto", "play", "discord"]
+| stats count_distinct(session) as sessions by source, step
+| limit ${MAX_ROWS}`, start, now);
+const sources = new Map<string, { view: number; auto: number; play: number; discord: number }>();
+for (const row of funnel) {
+  const counts = sources.get(row.source) ?? { view: 0, auto: 0, play: 0, discord: 0 };
+  counts[row.step as keyof typeof counts] = Number(row.sessions);
+  sources.set(row.source, counts);
+}
+const visitsBySource = [...sources].sort(([, a], [, b]) => b.view - a.view).map(([source, counts]) => ({ source, ...counts }));
+console.log("\nHome page, sessions per source of the visit");
+console.table(visitsBySource.map(({ source, view, auto, play, discord }) => ({ "": source, opened: view, "clicked Play": play, "Play / opened": percent(view ? play / view : null), "clicked Discord": discord, "started by the link": auto })));
+
+const file = process.argv[3];
+if (file) {
+  mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
+  writeFileSync(file, `${JSON.stringify({ from: date(firstDay), to: date(today), total, byDay, bySource, byBrowser, home: visitsBySource }, null, 1)}\n`);
+  console.log(`Written: ${file}`);
+}

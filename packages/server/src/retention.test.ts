@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { retention, type VisitDay } from "./retention";
 
 const D = 20790; // an arrival day
-const at = (visitor: string, day: number, values: Partial<VisitDay> = {}): VisitDay => ({ visitor, since: D, day, src: "reddit", browser: "Chrome", finished: false, ...values });
+const at = (visitor: string, day: number, values: Partial<VisitDay> = {}): VisitDay => ({ visitor, since: D, day, src: "reddit", browser: "Chrome", finished: false, measured: true, ...values });
 const date = (day: number) => `d${day - D}`;
 
 test("retention: D1 and D7 per arrival day, over that day's new players", () => {
@@ -23,6 +23,7 @@ test("retention: too early for D7, sources and browsers split, developers and re
     at("a", D), at("a", D + 1),
     at("b", D, { src: "crazygames.com", browser: "Safari" }),
     at("dev", D, { src: "dev" }), at("dev", D + 1, { src: "dev" }),
+    at("robot", D, { browser: "HeadlessChrome" }),
     // First visit 40 days earlier: a returning player, not a new one.
     at("old", D + 1, { since: D - 40 }),
   ];
@@ -40,4 +41,10 @@ test("retention: arrival day is the server's; a device clock one day off is tole
   assert.deepEqual(late.byDay.map((c) => [c.key, c.newPlayers, c.day1]), [["d0", 1, 1]]);
   // Arrived before the first fully read day: its cohort would be incomplete, so it is not counted.
   assert.equal(retention([at("y", D), at("y", D + 1)], D + 1, D + 3, date).total.newPlayers, 0);
+});
+
+test("retention: finished games are a share of the players for whom they were measured", () => {
+  const { bySource, total } = retention([at("a", D, { finished: true }), at("b", D, { measured: false }), at("c", D, { src: "itch", measured: false })], D - 5, D + 3, date);
+  assert.equal(total.finishedFirstDay, 1);
+  assert.deepEqual(bySource.map((c) => [c.key, c.finishedFirstDay]), [["reddit", 1], ["itch", null]]);
 });

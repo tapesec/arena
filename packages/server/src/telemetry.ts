@@ -8,6 +8,9 @@ import { openSync, writeSync } from "node:fs";
 // return measurement (decided 2026-12-10), an ID drawn at random in the browser (tied to no nickname or IP address),
 // with its first-visit day and source (see visitorOf, and client/src/visitor.ts).
 
+// A player counts as active from this many actions in a match (the others: a tab opened then left alone, a robot).
+export const ACTIVE_PLAYER_ACTIONS = 5;
+
 // Fréquence des relevés (joueurs connectés, en partie).
 const SNAPSHOT_INTERVAL_MS = 60_000;
 

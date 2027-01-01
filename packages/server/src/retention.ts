@@ -14,6 +14,8 @@ export interface VisitDay {
   browser: string;
   // It finished a game that day.
   finished: boolean;
+  // Whether the server was telling who finishes (the 3v3 did not before January 2027).
+  measured: boolean;
 }
 
 export interface Cohort {
@@ -23,12 +25,14 @@ export interface Cohort {
   // Came back the next day / 7 days later. null: too early to tell (that day is not over yet).
   day1: number | null;
   day7: number | null;
-  // Share who finished a game on their arrival day.
-  finishedFirstDay: number;
+  // Share who finished a game on their arrival day. null: not measured then.
+  finishedFirstDay: number | null;
 }
 
 // Source of developers' games ("?src=dev" links): never counted.
-const DEV_SOURCE = "dev";
+export const DEV_SOURCE = "dev";
+// Automated browser (see browserFamily): a robot, never counted.
+export const ROBOT_BROWSER = "HeadlessChrome";
 // Allowed gap between the browser's first-visit day and the first day seen by the server.
 const CLOCK_SLACK = 1;
 
@@ -38,23 +42,25 @@ interface Player {
   browser: string;
   days: Set<number>;
   finishedFirstDay: boolean;
+  measured: boolean;
 }
 
 // New players of the period: arrived (first day seen) on or after firstDay, the first fully read day, and new
 // according to their browser (an older visitor who came back during the period is not a new player).
 function players(days: readonly VisitDay[], firstDay: number): Player[] {
-  const byVisitor = new Map<string, { since: number; src: string; browser: string; days: Map<number, boolean> }>();
+  const byVisitor = new Map<string, { since: number; src: string; browser: string; days: Map<number, boolean>; measured: Set<number> }>();
   for (const visit of days) {
-    if (visit.src === DEV_SOURCE) continue;
+    if (visit.src === DEV_SOURCE || visit.browser === ROBOT_BROWSER) continue;
     let player = byVisitor.get(visit.visitor);
-    if (!player) byVisitor.set(visit.visitor, (player = { since: visit.since, src: visit.src, browser: visit.browser, days: new Map() }));
+    if (!player) byVisitor.set(visit.visitor, (player = { since: visit.since, src: visit.src, browser: visit.browser, days: new Map(), measured: new Set() }));
     player.days.set(visit.day, (player.days.get(visit.day) ?? false) || visit.finished);
+    if (visit.measured) player.measured.add(visit.day);
   }
   const result: Player[] = [];
   for (const player of byVisitor.values()) {
     const first = Math.min(...player.days.keys());
     if (first < firstDay || Math.abs(player.since - first) > CLOCK_SLACK) continue;
-    result.push({ first, src: player.src, browser: player.browser, days: new Set(player.days.keys()), finishedFirstDay: player.days.get(first) ?? false });
+    result.push({ first, src: player.src, browser: player.browser, days: new Set(player.days.keys()), finishedFirstDay: player.days.get(first) ?? false, measured: player.measured.has(first) });
   }
   return result;
 }
@@ -65,12 +71,13 @@ function cohort(key: string, group: Player[], today: number): Cohort {
     const ripe = group.filter((p) => p.first + offset < today);
     return ripe.length ? ripe.filter((p) => p.days.has(p.first + offset)).length / ripe.length : null;
   };
+  const measured = group.filter((p) => p.measured);
   return {
     key,
     newPlayers: group.length,
     day1: share(1),
     day7: share(7),
-    finishedFirstDay: group.length ? group.filter((p) => p.finishedFirstDay).length / group.length : 0,
+    finishedFirstDay: measured.length ? measured.filter((p) => p.finishedFirstDay).length / measured.length : null,
   };
 }
 
