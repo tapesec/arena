@@ -24,6 +24,7 @@ du concepteur. Pour les images : `illustrations.md`.
 - **Article de dev blog itch.io** : 50 phrases au plus, prêt à coller, en anglais, avec la version française pour relecture.
 - **Captures** : le jeu actuel, sans interface pour montrer l'arène, avec l'interface pour montrer une partie.
 - **Discord** : serveur en anglais ; montrer chaque message au concepteur avant de le publier.
+  Le lien du jeu y porte toujours sa provenance (2027-01-01) : `https://twilightrift.io/?src=discord`.
 - **Page itch.io** : vignette 630 × 500, bannière 960 de large, fond du cadre de jeu 960 × 540 exactement (itch.io ne réduit pas cette
   image), fond de page 1920 × 1080 dont seuls les bords se voient, GIF léger (moins de 3 Mo ; limite d'itch.io à vérifier).
 - Textes et images livrés vont dans `~/devProject/arena-community-manager/<AAAA-MM-JJ>/`, hors du dépôt.
