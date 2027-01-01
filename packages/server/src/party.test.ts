@@ -476,3 +476,17 @@ test("only the host may have the room announced, not who stands in for them", ()
     Object.assign(announcements, { open, close });
   }
 });
+
+test("going into the match: the seat carries the visitor known in the lobby, if there is one", async () => {
+  const { lobby, party } = runningMatch();
+  const client = lobby.join(2);
+  const asked: any[] = [];
+  party.match!.reserve = async (options) => (asked.push(options), { options }) as never;
+  await lobby.room.messages.enterMatch(client);
+  assert.equal(asked[0].visitor, undefined);
+  lobby.room.entering.clear();
+  const visitor = { id: "123e4567-e89b-42d3-a456-426614174000", since: 20_800, src: "amis" };
+  lobby.room.browsers.set(client.sessionId, { browser: "Chrome", mobile: false, visitor: visitor.id, since: visitor.since, src: visitor.src });
+  await lobby.room.messages.enterMatch(client);
+  assert.deepEqual(asked[1].visitor, visitor);
+});

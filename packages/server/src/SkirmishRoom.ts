@@ -64,7 +64,7 @@ import { CLOSED_AFTER_MS, PARTY_PLACES, cleanToken, findParty, newPassword, open
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { envNumber } from "./settings";
 import { ArenaState, EntrantState, LoadingState, PartyMemberState, PlayerState, WatcherState } from "./state";
-import { browserFamily, telemetry, trackRoom, untrackRoom, visitorOf } from "./telemetry";
+import { ACTIVE_PLAYER_ACTIONS, browserFamily, telemetry, trackRoom, untrackRoom, visitorOf } from "./telemetry";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
 // Durations that tests and local runs can shorten (seconds).
@@ -151,6 +151,11 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   // Players replaced by a bot (loading too long, or gone during the match): their character stays, played by the server.
   private replacedByBot = new Set<string>();
   private browsers = new Map<string, ReturnType<typeof browserFamily>>();
+  // What each player did in the match (abilities, auto attack, targets), and who is moving: see reportPlayer.
+  private actions = new Map<string, number>();
+  private moving = new Set<string>();
+  // When those who came in during the match took their place (elapsedMs).
+  private arrivedAt = new Map<string, number>();
   private elapsedMs = 0;
   private matchStartedAt: number | null = null;
   private fightSeconds = 0;
@@ -193,18 +198,31 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 
   messages = {
     input: (client: Client, message: unknown) => {
-      this.combat.setInput(client.sessionId, sanitizeInput(message), inputSeq(message));
+      const input = sanitizeInput(message);
+      this.combat.setInput(client.sessionId, input, inputSeq(message));
+      // Inputs come in continuously: only the start of a move counts.
+      const moves = input.up || input.down || input.left || input.right;
+      if (!moves) this.moving.delete(client.sessionId);
+      else if (!this.moving.has(client.sessionId)) {
+        this.moving.add(client.sessionId);
+        this.countAction(client.sessionId);
+      }
     },
     target: (client: Client, message: unknown) => {
       const targetId = (message as { targetId?: unknown } | null)?.targetId;
       this.combat.setTarget(client.sessionId, typeof targetId === "string" ? targetId : null);
+      if (typeof targetId === "string") this.countAction(client.sessionId);
     },
     toggleAttack: (client: Client) => {
-      if (this.acting) this.combat.toggleAttack(client.sessionId);
+      if (!this.acting) return;
+      this.combat.toggleAttack(client.sessionId);
+      this.countAction(client.sessionId);
     },
     cast: (client: Client, message: unknown) => {
       const { abilityId } = (message ?? {}) as { abilityId?: unknown };
-      if (typeof abilityId === "string" && this.acting) this.combat.useAbility(client.sessionId, abilityId, false, readAim(message));
+      if (typeof abilityId !== "string" || !this.acting) return;
+      this.combat.useAbility(client.sessionId, abilityId, false, readAim(message));
+      this.countAction(client.sessionId);
     },
     // No longer sent. A tab still open on an older version sends them, and Colyseus disconnects a client whose message
     // has no handler.
@@ -356,7 +374,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.entering.add(id);
       this.updatePartyLobby();
       try {
-        const seat = await match.reserve({ code: this.party!.code, token: member.token, name: member.name, skill: this.skills.get(id) });
+        const seat = await match.reserve({ code: this.party!.code, token: member.token, name: member.name, skill: this.skills.get(id), visitor: this.visitorFields(id) });
         client.send("matchSeat", seat);
         // (Still here after the seat has expired: they may ask again.)
         this.clock.setTimeout(() => this.entering.delete(id), SEAT_SECONDS * 1000);
@@ -561,7 +579,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     const toDeadline = Math.max(0, LOBBY_SECONDS - this.elapsedMs / 1000);
     this.state.phaseTimeLeft = Math.min(Math.max(this.state.phaseTimeLeft, SKIRMISH.lobbyJoin), Math.max(toDeadline, SKIRMISH.lobbyJoin));
     this.lobbyChanged();
-    telemetry("join", { room: this.roomId, mode: "3v3", private: !!this.party, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)) });
+    // (results: this server tells what becomes of each player, see reportPlayer; read by scripts/retention.ts.)
+    telemetry("join", { room: this.roomId, mode: "3v3", results: 1, private: !!this.party, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)) });
   }
 
   // The match is on. In a private room, a member takes the place of a bot when the next round begins, once their arena is
@@ -659,6 +678,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       initVitals(player, classDef);
       this.state.players.set(id, player);
       this.combat.add(new PlayerRuntime(id, player, classDef));
+      this.arrivedAt.set(id, this.elapsedMs);
       seated = true;
       telemetry("enter_match", { room: this.roomId, mode: "3v3", round: this.state.round });
     }
@@ -679,8 +699,14 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     // Already in this room (page reloaded, second tab): the last one in takes over.
     for (const client of this.clients.filter((c) => this.tokens.get(c.sessionId) === token)) {
       if (this.phase === "classSelect") this.dropFromLobby(client.sessionId);
-      else if (this.phase === "loading") this.dropFromLoading(client.sessionId);
-      else this.handToBot(client.sessionId);
+      else if (this.phase === "loading") {
+        this.reportPlayer(client.sessionId, "parti_chargement");
+        this.dropFromLoading(client.sessionId);
+      }
+      else {
+        this.reportPlayer(client.sessionId, "parti");
+        this.handToBot(client.sessionId);
+      }
       this.state.entrants.delete(client.sessionId);
       this.tokens.delete(client.sessionId);
       party.leave(token, client.sessionId, true, Date.now());
@@ -711,6 +737,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 
   onLeave(client: Client, code?: number) {
     const id = client.sessionId;
+    // (Before what is known of them is forgotten.)
+    if (this.inMatch || this.phase === "loading") this.reportPlayer(id, this.shuttingDown ? "arret" : this.inMatch ? "parti" : "parti_chargement");
     const token = this.tokens.get(id);
     this.tokens.delete(id);
     if (token) {
@@ -724,6 +752,9 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.dropWatcher(id);
     this.loadProgress.delete(id);
     this.browsers.delete(id);
+    this.actions.delete(id);
+    this.moving.delete(id);
+    this.arrivedAt.delete(id);
     this.addresses.delete(id);
     this.skills.delete(id);
     this.bars.delete(id);
@@ -1051,12 +1082,48 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const id = client.sessionId;
       const player = this.state.players.get(id);
       if (!player || player.isBot || (this.loadProgress.get(id) ?? 0) >= 100) continue;
+      this.reportPlayer(id, "chargement");
       this.handToBot(id);
       this.replacedByBot.add(id);
       client.send("replacedByBot");
       client.leave(CloseCode.CONSENTED);
     }
     this.lobbyChanged();
+  }
+
+  // The visitor as the browser sent it (see visitorOf), for the seat of a member in the match: the options of a seat
+  // are the only ones its room sees.
+  private visitorFields(id: string): { id: string; since: number; src: string } | undefined {
+    const known = this.browsers.get(id) as { visitor?: string; since?: number; src?: string } | undefined;
+    return known?.visitor ? { id: known.visitor, since: known.since!, src: known.src! } : undefined;
+  }
+
+  private countAction(id: string) {
+    if (this.inMatch) this.actions.set(id, (this.actions.get(id) ?? 0) + 1);
+  }
+
+  // What became of a human player, from the loading screen on: at the end of the match, or when a bot takes over their
+  // character (they left, before or after the match started, loaded for too long, the server stopped). Once per player: a bot is not reported. Read by npm run retention and the
+  // CloudWatch dashboard, which know these French values of "left".
+  private reportPlayer(id: string, left: "fin" | "parti" | "parti_chargement" | "chargement" | "arret") {
+    const player = this.state.players.get(id);
+    if (!player || player.isBot) return;
+    const from = this.arrivedAt.get(id) ?? this.matchStartedAt ?? this.elapsedMs;
+    const actions = this.actions.get(id) ?? 0;
+    telemetry("player_result", {
+      room: this.roomId,
+      mode: "3v3",
+      private: !!this.party,
+      class: player.classId,
+      team: player.team,
+      actions,
+      // 1 or 0, not true or false: compared as is by the metric filters and Logs Insights.
+      active: actions >= ACTIVE_PLAYER_ACTIONS ? 1 : 0,
+      seconds: Math.round((this.elapsedMs - from) / 1000),
+      won: left === "fin" ? player.team === this.state.winner : null,
+      left,
+      ...(this.browsers.get(id) ?? browserFamily(undefined)),
+    });
   }
 
   // The server plays this character from now on, under a bot's name.
@@ -1226,6 +1293,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const won = player.team === winner;
       const event: XpEvent = { gained: skirmishXp(won), won };
       client.send("xp", event);
+      this.reportPlayer(client.sessionId, "fin");
     }
     telemetry("match_end", {
       room: this.roomId,

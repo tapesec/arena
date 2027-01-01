@@ -48,7 +48,7 @@ export interface RunningMatch {
   // Turns a member out of it.
   expel: (token: string) => void;
   // Holds a connection for a member who comes from the lobby, to take the place of a bot (see SkirmishRoom, entrants).
-  reserve: (options: { code: string; token: string; name: string; skill?: number }) => ReturnType<typeof matchMaker.reserveSeatFor>;
+  reserve: (options: { code: string; token: string; name: string; skill?: number; visitor?: { id: string; since: number; src: string } }) => ReturnType<typeof matchMaker.reserveSeatFor>;
   // The same in the stands, or null if they are full.
   watch: (options: { token: string; name: string }) => ReturnType<typeof matchMaker.reserveSeatFor> | null;
 }
