@@ -1055,7 +1055,7 @@
       ]
     },
     "consomption": {
-      "label": "Consomption de la Nécromancienne (ElevenLabs)",
+      "label": "Dépérissement de la Nécromancienne (ElevenLabs)",
       "category": "Compétences",
       "files": [
         "ElevenLabs/consomption_*.wav"
