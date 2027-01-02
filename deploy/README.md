@@ -45,10 +45,10 @@ tirent six métriques (espace `WinOrWipe` : `PlayersOnline`, `PlayersInMatch`, `
 Cloudflare, script injecté automatiquement).
 
 **Tunnel de conversion**, en haut du tableau de bord et, en pourcentages, dans `npm run retention` : arrivée sur l'accueil, clic
-sur « Jouer », salon, partie lancée, manche 2, partie finie, relance. Il compte des **visites** (une ouverture de la page,
+sur « Jouer », salon, partie lancée, manche 2, partie finie, relance (retour dans un salon après une partie finie). Il compte des **visites** (une ouverture de la page,
 champ `session`, tiré au hasard et gardé en mémoire seulement), que la page envoie aussi en rejoignant une partie. Une partie n'y
 apparaît qu'au départ du joueur ou à la fin du match. Ne sont pas comptés : les liens `?src=dev`, les robots, les joueurs qui refusent
-la mesure, ni les visites d'avant sa mise en ligne. La requête existe en deux exemplaires (`infra/main/observability.tf`,
+la mesure (sauf leur arrivée, si le refus vient après : ils ont alors l'air d'être partis), ni les visites d'avant sa mise en ligne. La requête existe en deux exemplaires (`infra/main/observability.tf`,
 `packages/server/src/funnel.ts`), un test vérifie qu'ils sont identiques.
 
 ## Alertes

@@ -49,14 +49,15 @@ locals {
   funnel_visits = <<-EOT
     filter ispresent(session)
     | fields if(event = "home_view" and coalesce(linked, 0) = 1 and coalesce(src, "") != "dev" and coalesce(browser, "") != "HeadlessChrome", 1, 0) as is_view,
-      if(event = "join" or (event = "home_click" and coalesce(button, "") in ["play", "create", "join", "friends"]) or (event = "home_view" and coalesce(auto, "") = "play"), 1, 0) as is_click,
-      if(event = "join", 1, 0) as is_lobby, if(event = "join" and coalesce(from, "") = "again", 1, 0) as is_again,
-      if(event = "player_result" and coalesce(left, "") in ["fin", "parti", "arret"], 1, 0) as is_start,
-      if(event = "player_result" and coalesce(round, 0) >= 2, 1, 0) as is_round2, if(event = "player_result" and coalesce(left, "") = "fin", 1, 0) as is_end
-    | stats coalesce(max(is_view), 0) as viewed, coalesce(max(is_click), 0) as click, coalesce(max(is_lobby), 0) as lob, coalesce(max(is_again), 0) as replay,
-      coalesce(sum(is_start), 0) as starts, coalesce(max(is_round2), 0) as r2, coalesce(max(is_end), 0) as done, earliest(src) as source, earliest(mobile) as phone by session
+      if(event = "join" or (event = "player_result" and coalesce(round, 0) >= 1 and coalesce(left, "") in ["fin", "parti", "arret"]) or (event = "home_click" and coalesce(button, "") in ["play", "create", "join", "friends"]) or (event = "home_view" and coalesce(auto, "") = "play"), 1, 0) as is_click,
+      if(event = "join" or (event = "player_result" and coalesce(round, 0) >= 1 and coalesce(left, "") in ["fin", "parti", "arret"]), 1, 0) as is_lobby, if(event = "join", toMillis(@timestamp), 0) as join_at,
+      if((event = "player_result" and coalesce(round, 0) >= 1 and coalesce(left, "") in ["fin", "parti", "arret"]), 1, 0) as is_start,
+      if(event = "player_result" and coalesce(round, 0) >= 2, 1, 0) as is_round2, if(event = "player_result" and coalesce(left, "") = "fin", 1, 0) as is_end,
+  if(event = "player_result" and coalesce(left, "") = "fin", toMillis(@timestamp), 9999999999999) as end_at
+    | stats coalesce(max(is_view), 0) as viewed, coalesce(max(is_click), 0) as click, coalesce(max(is_lobby), 0) as lob, max(join_at) as last_join, min(end_at) as first_end,
+      coalesce(max(is_start), 0) as begun, coalesce(max(is_round2), 0) as r2, coalesce(max(is_end), 0) as done, earliest(src) as source, earliest(mobile) as phone by session
     | filter viewed = 1
-    | fields if(starts > 0, 1, 0) as begun, if(done = 1 and (replay = 1 or starts > 1), 1, 0) as more, if(phone = 1, "téléphone", "ordinateur") as appareil, "visites" as tunnel
+    | fields if(done = 1 and last_join > first_end, 1, 0) as more, if(phone = 1, "téléphone", "ordinateur") as appareil, "visites" as tunnel
   EOT
   funnel_counts = "count(*) as arrivee, sum(click) as clic_jouer, sum(lob) as salon, sum(begun) as partie_lancee, sum(r2) as manche_2, sum(done) as partie_finie, sum(more) as relance"
   funnel_shares = "count(*) as visites, floor(0.5 + 100 * sum(click) / count(*)) as clic_jouer_pct, floor(0.5 + 100 * sum(lob) / count(*)) as salon_pct, floor(0.5 + 100 * sum(begun) / count(*)) as partie_lancee_pct, floor(0.5 + 100 * sum(r2) / count(*)) as manche_2_pct, floor(0.5 + 100 * sum(done) / count(*)) as partie_finie_pct, floor(0.5 + 100 * sum(more) / count(*)) as relance_pct"
@@ -96,7 +97,7 @@ locals {
       query = "filter event = \"player_result\" and round >= 1 and coalesce(src, \"\") != \"dev\" | fields if(left = \"parti\", 1, 0) as gone, if(left = \"fin\", 1, 0) as done | stats sum(gone) as partis, sum(done) as finis by round as manche | sort manche asc"
     },
     {
-      title = "Ce qui mène au salon (home : accueil, again : rejouer, invite : invitation, link : lien direct)"
+      title = "Ce qui mène au salon (home : accueil, again : rejouer, invite : invitation ou page rechargée, link : lien direct)"
       view  = "table"
       x     = 12
       y     = 12
