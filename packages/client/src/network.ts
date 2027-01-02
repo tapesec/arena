@@ -2,7 +2,7 @@ import { Client, type Room } from "@colyseus/sdk";
 import type { MatchSeat } from "./store";
 import { PARTY_ROOM, type EnterRefusal, type OpenRoom, type WatchRefusal } from "@arena/shared";
 import { partyToken } from "./party";
-import { currentVisitor } from "./visitor";
+import { currentVisit, currentVisitor } from "./visitor";
 
 // Par défaut, on passe par la même adresse que la page : en développement, Vite redirige /colyseus vers le serveur de
 // jeu ; en production, c'est le serveur de jeu lui-même qui sert la page. Ça fonctionne en local, depuis un autre PC
@@ -13,6 +13,11 @@ const serverUrl = import.meta.env.VITE_SERVER_URL ?? (viaVite ? `${window.locati
 const client = new Client(serverUrl);
 // Événements de l'accueil (voir homeEvents.ts), reçus par le serveur de jeu.
 export const EVENTS_URL = `${serverUrl}/events`;
+
+// What led into a room, told to the server for the conversion funnel (its list: telemetry.ts, entryOf). home: a button of
+// the home screen; invite: the one of an invitation link; link: a direct play link; again: "Play again" at the end of a
+// match; watch: from the stands; rejoin: back after a cut, an error, or a match that closed meanwhile.
+export type Entry = "home" | "invite" | "link" | "again" | "watch" | "rejoin";
 
 // Rooms open now, for the list of the home screen (see server/src/rooms.ts).
 export async function fetchRooms(): Promise<OpenRoom[]> {
@@ -32,12 +37,12 @@ async function askRoom<Answer = { code?: string; error?: EnterRefusal }>(path: "
 export const enterRoom = (id: string, password: string) => askRoom("enter", { id, password });
 
 // "Play": the best room open to all, or a new one (create: always a new one). onRoom: told its code.
-export async function playRoom(create: boolean, name: string, skill: number, onRoom: (code: string) => void): Promise<Room> {
+export async function playRoom(create: boolean, name: string, skill: number, from: Entry, onRoom: (code: string) => void): Promise<Room> {
   for (let tries = 3; ; tries--) {
     const { code } = await askRoom("play", { create });
     if (!code) throw new Error("rooms/play");
     try {
-      const room = await joinParty(code, name, skill);
+      const room = await joinParty(code, name, skill, from);
       onRoom(code);
       return room;
     } catch (error) {
@@ -75,9 +80,10 @@ export async function watchRoom(room: { id?: string; code?: string }, name: stri
 }
 
 // A room (see server/src/party.ts): its lobby, opened if it is not.
-export async function joinParty(code: string, name: string, skill: number): Promise<Room> {
+export async function joinParty(code: string, name: string, skill: number, from: Entry): Promise<Room> {
   const visitor = currentVisitor();
-  const options = { code, token: partyToken(), name, skill, ...(visitor && { visitor }) };
+  const session = currentVisit();
+  const options = { code, token: partyToken(), name, skill, from, ...(visitor && { visitor }), ...(session && { session }) };
   try {
     return await client.joinOrCreate(PARTY_ROOM, options);
   } catch (error) {
@@ -93,6 +99,6 @@ export async function takeMatchSeat(seat: MatchSeat, code: string, name: string,
   try {
     return await client.consumeSeatReservation(seat);
   } catch {
-    return joinParty(code, name, skill);
+    return joinParty(code, name, skill, "rejoin");
   }
 }

@@ -2,7 +2,7 @@
 // visitor (an ID drawn at random in the browser), and prints, per arrival day, per source and per browser, the number
 // of new players, the share who came back the next day (D1) and 7 days later (D7), and the share who finished a game
 // on their arrival day. Then the funnel before the match, per source of the visit: home pages opened, "Play" and
-// Discord clicks. Developers' games ("?src=dev" links) and robots are not counted. Computation:
+// Discord clicks. Then the whole funnel, to a second match, in total, per device and per source. Developers' games ("?src=dev" links) and robots are not counted. Computation:
 // packages/server/src/retention.ts.
 //
 // Usage: npm run retention [-- <days> [file.json]]   (default: the last 30 days, the log retention period)
@@ -12,6 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { FUNNEL_LABELS, FUNNEL_QUERY, funnelBy, funnelRow, funnelShares } from "../packages/server/src/funnel";
 import { DEV_SOURCE, retention, ROBOT_BROWSER, type Cohort, type VisitDay } from "../packages/server/src/retention";
 
 const LOG_GROUP = "/arena/events";
@@ -111,9 +112,23 @@ const visitsBySource = [...sources].sort(([, a], [, b]) => b.view - a.view).map(
 console.log("\nHome page, sessions per source of the visit");
 console.table(visitsBySource.map(({ source, view, auto, play, discord }) => ({ "": source, opened: view, "clicked Play": play, "Play / opened": percent(view ? play / view : null), "clicked Discord": discord, "started by the link": auto })));
 
+// From the home page to a second match, in visits (see packages/server/src/funnel.ts).
+const visitRows = run(FUNNEL_QUERY, start, now).map(funnelRow);
+const conversion = { total: funnelBy(visitRows, () => "total"), bySource: funnelBy(visitRows, (r) => r.source), byDevice: funnelBy(visitRows, (r) => (r.phone ? "phone" : "computer")) };
+console.log("\nConversion funnel, in visits (pages opened since the visit follows the player into the game)");
+if (!conversion.total.length) console.log("No such visit yet.");
+for (const counts of [...conversion.total, ...conversion.byDevice]) {
+  console.log(`\n${counts.key}`);
+  console.table(funnelShares(counts).map((s) => ({ "": FUNNEL_LABELS[s.step], visits: s.visits, "of the step before": percent(s.ofPrevious), "of the arrivals": percent(s.ofArrivals) })));
+}
+if (conversion.bySource.length) {
+  console.log("\nPer source of the visit (share of the arrivals)");
+  console.table(conversion.bySource.map((c) => ({ "": c.key, visits: c.arrived, ...Object.fromEntries(funnelShares(c).slice(1).map((s) => [FUNNEL_LABELS[s.step], percent(s.ofArrivals)])) })));
+}
+
 const file = process.argv[3];
 if (file) {
   mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
-  writeFileSync(file, `${JSON.stringify({ from: date(firstDay), to: date(today), total, byDay, bySource, byBrowser, home: visitsBySource }, null, 1)}\n`);
+  writeFileSync(file, `${JSON.stringify({ from: date(firstDay), to: date(today), total, byDay, bySource, byBrowser, home: visitsBySource, conversion }, null, 1)}\n`);
   console.log(`Written: ${file}`);
 }

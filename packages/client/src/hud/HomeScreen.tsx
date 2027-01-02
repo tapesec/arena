@@ -60,7 +60,7 @@ export function HomeScreen() {
     homeClicked(button, currentVisitor());
     go();
   };
-  const startAny = () => start("play", () => play());
+  const startAny = () => start("play", () => play("home"));
   // Direct play link ("?jouer" or "?play", for shared links and game portals): skips the home screen with the suggested
   // nickname. The parameter is removed from the address so a reload or a copied link does not chain games.
   useEffect(() => {
@@ -72,7 +72,7 @@ export function HomeScreen() {
     for (const key of ["jouer", "play"]) url.searchParams.delete(key);
     window.history.replaceState(null, "", url.toString());
     setPlayerName(playerName);
-    play();
+    play("link");
     // Mobile fullscreen needs a user gesture: on the first tap in the game.
     window.addEventListener("pointerdown", () => enterMobileFullscreen(), { once: true });
     // Once, on the first render of the home screen.
@@ -153,7 +153,7 @@ export function HomeScreen() {
   if (listing)
     return (
       <Stage camp={1} className="lb-home lb-own-sound" backdrop={backdrop}>
-        <RoomList rooms={rooms} onEnter={(code) => start("join", () => joinParty(code))} onCreate={() => start("create", () => play(true))} onWatch={(id) => start("watch", () => watch({ id }))} onClose={closeList} />
+        <RoomList rooms={rooms} onEnter={(code) => start("join", () => joinParty(code, "home"))} onCreate={() => start("create", () => play("home", true))} onWatch={(id) => start("watch", () => watch({ id }))} onClose={closeList} />
       </Stage>
     );
   if (settings)
@@ -177,7 +177,7 @@ export function HomeScreen() {
         className="lb-join"
         onSubmit={(event) => {
           event.preventDefault();
-          if (invitation) start("friends", () => joinParty(invitation));
+          if (invitation) start("friends", () => joinParty(invitation, "invite"));
           else startAny();
         }}
       >
@@ -207,7 +207,7 @@ export function HomeScreen() {
           className="lb-friends lb-title"
           button={{
             disabled: !playerName,
-            onClick: () => (invitation ? startAny() : start("create", () => play(true))),
+            onClick: () => (invitation ? startAny() : start("create", () => play("home", true))),
           }}
         >
           <span>{t(invitation ? "party.public" : "rooms.create")}</span>

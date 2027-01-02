@@ -85,7 +85,7 @@ export function ErrorScreen({ message }: { message: string | null }) {
       : watching && (!refusal || message === "watch.full")
         ? { action: t("party.retry"), onAction: () => watch(watching) }
         : party && !refusal
-          ? { action: t("party.retry"), onAction: () => joinParty(party) }
+          ? { action: t("party.retry"), onAction: () => joinParty(party, "rejoin") }
           : {};
   return <Notice title={t(refusal ? refusal[0] : "connect.failed")} text={t(refusal ? refusal[1] : "connect.failedText")} {...again} />;
 }
@@ -94,7 +94,7 @@ export function ErrorScreen({ message }: { message: string | null }) {
 export function ReplacedScreen() {
   const party = useHudStore((s) => s.party);
   const joinParty = useHudStore((s) => s.joinParty);
-  return <Notice title={t("loading.replaced")} text={t("loading.replacedText")} {...(party ? { action: t("party.rejoin"), onAction: () => joinParty(party) } : {})} />;
+  return <Notice title={t("loading.replaced")} text={t("loading.replacedText")} {...(party ? { action: t("party.rejoin"), onAction: () => joinParty(party, "rejoin") } : {})} />;
 }
 
 // Out of the room: place taken from another tab, connection lost, turned out by its host, or closed for want of a sign of life.
@@ -104,5 +104,5 @@ export function PartyLeftScreen({ why }: { why: PartyLeft }) {
   const watching = useHudStore((s) => s.watching);
   const watch = useHudStore((s) => s.watch);
   if (watching) return <Notice title={t(`party.left.${why}`)} text={t(why === "lost" ? "watch.lostText" : `party.left.${why}Text`)} {...(why === "lost" ? { action: t("party.retry"), onAction: () => watch(watching) } : {})} />;
-  return <Notice title={t(`party.left.${why}`)} text={t(`party.left.${why}Text`)} {...(party && (why === "lost" || why === "idle") ? { action: t("party.rejoin"), onAction: () => joinParty(party) } : {})} />;
+  return <Notice title={t(`party.left.${why}`)} text={t(`party.left.${why}Text`)} {...(party && (why === "lost" || why === "idle") ? { action: t("party.rejoin"), onAction: () => joinParty(party, "rejoin") } : {})} />;
 }

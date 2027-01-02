@@ -1,26 +1,27 @@
 import { currentLanguage } from "./i18n/language";
 import { EVENTS_URL } from "./network";
-import { DEV_SOURCE, knownVisitor, measureRefused, sourceOf, type Visitor } from "./visitor";
+import { currentVisit, DEV_SOURCE, knownVisitor, sourceOf, type Visitor } from "./visitor";
 
 // Entonnoir de l'accueil (décidé le 2026-12-12) : arrivée sur l'accueil, boutons touchés, départ de la page depuis
 // l'accueil, avec le temps écoulé. Envoyés au serveur de jeu (server/src/homeEvents.ts), qui les écrit dans CloudWatch
-// avec le reste. Rien si le joueur a refusé la mesure d'audience. « session » : tirée au hasard à l'ouverture de la
-// page, gardée en mémoire seulement ; le visiteur (visitor.ts) n'existe qu'après la première partie.
+// avec le reste. Rien si le joueur a refusé la mesure d'audience. « session » : la visite (currentVisit, visitor.ts) ; le
+// visiteur n'existe qu'après la première partie. « linked » : cette version de la page envoie aussi la visite en
+// rejoignant une partie, donc l'entonnoir peut la suivre jusqu'au bout.
 export type HomeButton = "play" | "language" | "credits" | "discord" | "friends" | "rooms" | "join" | "create" | "watch";
 // Ce que l'accueil a fait de lui-même : partie lancée par un lien direct.
 export type HomeAuto = "play" | "none";
 
-const session = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : null;
 let shownAt: number | null = null;
 // Départ déjà envoyé pour cet affichage de l'accueil.
 let leftSent = false;
 const pageSource = sourceOf(location.search, document.referrer, location.hostname);
 
 function send(event: string, fields: Record<string, unknown> = {}, visitor: Visitor | null = knownVisitor()) {
-  if (!session || measureRefused()) return;
+  const session = currentVisit();
+  if (!session) return;
   // Navigateur de développeur (lien ?src=dev une fois) : toutes ses visites sont marquées, comme ses parties.
   const src = visitor?.src === DEV_SOURCE ? DEV_SOURCE : pageSource;
-  const body = JSON.stringify({ event, session, lang: currentLanguage(), src, ...(visitor && { visitor }), ...fields });
+  const body = JSON.stringify({ event, session, lang: currentLanguage(), src, linked: true, ...(visitor && { visitor }), ...fields });
   try {
     if (navigator.sendBeacon?.(EVENTS_URL, body)) return;
   } catch {

@@ -22,6 +22,11 @@
 >
 > **À discuter avec le concepteur (demandé le 2027-01-01) : la boutique d'achat dans l'arène, entre les manches.** Rien n'est conçu ni décidé. Déjà évoqué dans `gdd-3v3.md` (section 2) : des potions qui guérissent les afflictions, d'autres protections que le Corbeau pourrait voler. En parler avant de coder.
 >
+> **Tunnel de conversion** (2027-01-02), branche `conversion-funnel`, mise en ligne le même jour à la demande du concepteur :
+> de l'accueil à la partie relancée, en haut du tableau CloudWatch et dans `npm run retention` (`deploy/README.md`, Observabilité).
+> Reste : vérifier l'affichage en barres dans la console, jamais vu, et les premières visites. Le concepteur doit ouvrir une fois
+> `?src=dev` (puis « Jouer ») dans chacun de ses navigateurs, téléphone compris, pour ne pas être compté.
+>
 > **À la reprise** : faire essayer par le concepteur le Pilier en deux temps et le Tunnel (dont un vrai téléphone, et leurs sons). Partir d'une nouvelle branche depuis `main`.
 
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)
@@ -215,8 +220,6 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 - **Éditeur de carte réduit à l'arène** : plus de rivière, berges, végétation dispersée, couronne, chemins, gomme, pluie, musiques de rive,
   ni de peinture du sol (le sol de l'arène est une image, `paint-arena-floor.py` ; la peinture gardée dans la carte ne sert qu'aux bruits de
   pas et au sable, mais ses textures `flat-*.webp` restent chargées et publiées). `GameMap` n'a plus `zones`, `waterLevel`, `scatter` ni `music`, et l'eau ne ralentit plus (chemins des bots inchangés).
-- **À décider** : le 3v3 n'écrit pas `player_result` (joueurs actifs, classes jouées), donc plusieurs tableaux
-  CloudWatch et la part « a fini une partie » de `npm run retention` sont vides (`deploy/README.md`, Observabilité).
 - **Mesures de performance** : le client n'envoie plus ses images/s (le serveur les jetait) ; `?stats` et `?bench` les affichent à l'écran.
   `SkirmishRoom` garde deux gestionnaires vides, `perf` et `bench`, pour les onglets ouverts sur une ancienne version (Colyseus
   déconnecte un client dont le message n'a pas de gestionnaire) ; à retirer après quelques mises en ligne.

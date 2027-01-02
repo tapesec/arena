@@ -11,10 +11,11 @@ const folder = mkdtempSync(path.join(tmpdir(), "player-result-"));
 process.env.TELEMETRY_FILE = path.join(folder, "events.log");
 after(() => rmSync(folder, { recursive: true, force: true }));
 
-const results = (room: string) =>
-  readFileSync(process.env.TELEMETRY_FILE!, "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((e) => e.event === "player_result" && e.room === room);
+const results = (room: string, event = "player_result") =>
+  readFileSync(process.env.TELEMETRY_FILE!, "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((e) => e.event === event && e.room === room);
 
 const VISITOR = { id: "123e4567-e89b-42d3-a456-426614174000", since: Math.floor(Date.now() / 86_400_000), src: "yt-short-1" };
+const VISIT = "0d3c2b7a-1f2e-4c5d-8a9b-0c1d2e3f4a5b";
 
 // A match under way with one human, who has loaded the arena.
 function play(roomId: string) {
@@ -29,8 +30,8 @@ function play(roomId: string) {
   });
   room.onCreate();
   room.clients.push(client);
-  room.onAuth(client, { visitor: VISITOR }, { headers: new Headers({ "user-agent": "Mozilla/5.0 Chrome/140.0" }), ip: "127.0.0.1" });
-  room.onJoin(client, { name: "Me" });
+  room.onAuth(client, { visitor: VISITOR, session: VISIT }, { headers: new Headers({ "user-agent": "Mozilla/5.0 Chrome/140.0" }), ip: "127.0.0.1" });
+  room.onJoin(client, { name: "Me", from: "again" });
   room.messages.loadProgress(client, { progress: 100 });
   for (let t = 0; t < SKIRMISH.lobby + 90 && room.state.phase !== "fighting"; t += 0.05) update(50);
   assert.equal(room.state.phase, "fighting");
@@ -45,13 +46,19 @@ test("player_result: a finished match, with its source, and nothing more when th
   const [result, ...others] = results("finished");
   assert.equal(others.length, 0);
   assert.deepEqual([result.left, result.won, result.active, result.visitor, result.src, result.browser], ["fin", true, 1, VISITOR.id, "yt-short-1", "Chrome"]);
+  // The funnel: the visit from the lobby to the result, what led there, and the round reached.
+  const [join] = results("finished", "join");
+  assert.deepEqual([join.session, join.from], [VISIT, "again"]);
+  assert.deepEqual([result.session, result.round], [VISIT, 1]);
 });
 
 test("player_result: a player who leaves during the match, once, inactive if they did nothing", () => {
   const { room, client } = play("left");
+  room.state.round = 2;
   room.onLeave(client);
   room.endMatch(0);
   const [result, ...others] = results("left");
+  assert.equal(result.round, 2);
   assert.equal(others.length, 0);
   assert.deepEqual([result.left, result.won, result.active, result.src], ["parti", null, 0, "yt-short-1"]);
 });
