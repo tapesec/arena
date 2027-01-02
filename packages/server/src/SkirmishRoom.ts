@@ -73,6 +73,7 @@ import { CLOSED_AFTER_MS, PARTY_PLACES, cleanToken, findParty, newPassword, open
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { envNumber } from "./settings";
 import { ArenaState, EntrantState, LoadingState, PartyMemberState, PlayerState, PurseState, WatcherState } from "./state";
+import { isRobot, visitorEvent } from "./robots";
 import { ACTIVE_PLAYER_ACTIONS, browserFamily, entryOf, telemetry, trackRoom, untrackRoom, visitOf, visitorOf } from "./telemetry";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
@@ -190,6 +191,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private party: Party | null = null;
   private tokens = new Map<string, string>();
   private addresses = new Map<string, string>();
+  // Robots among the clients (see robots.ts): their events are written apart.
+  private robots = new Set<string>();
   // Since when someone ready waits for the host to start (ms).
   private waitingSince: number | null = null;
   private waitedFor: Member | null = null;
@@ -441,6 +444,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   onAuth(client: Client, options: unknown, context: AuthContext) {
     const today = Math.floor(Date.now() / 86_400_000);
     this.addresses.set(client.sessionId, addressOf(context.headers?.get?.("x-forwarded-for"), context.ip));
+    if (isRobot(context.headers?.get?.("x-forwarded-for"), typeof context.ip === "string" ? context.ip : undefined, context.headers?.get?.("user-agent"))) this.robots.add(client.sessionId);
     this.browsers.set(client.sessionId, { ...browserFamily(context.headers?.get?.("user-agent")), ...visitorOf(options, today), ...visitOf(options) });
     return true;
   }
@@ -615,7 +619,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.state.phaseTimeLeft = Math.min(Math.max(this.state.phaseTimeLeft, SKIRMISH.lobbyJoin), Math.max(toDeadline, SKIRMISH.lobbyJoin));
     this.lobbyChanged();
     // (results: this server tells what becomes of each player, see reportPlayer; read by scripts/retention.ts.)
-    telemetry("join", { room: this.roomId, mode: "3v3", results: 1, from: entryOf(options), private: !!this.party, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)) });
+    visitorEvent(this.robots.has(client.sessionId), "join", { room: this.roomId, mode: "3v3", results: 1, from: entryOf(options), private: !!this.party, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)) });
   }
 
   // The match is on. In a private room, a member takes the place of a bot when the next round begins, once their arena is
@@ -657,7 +661,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.state.watchers.set(client.sessionId, watcher);
     this.watcherTokens.set(client.sessionId, token);
     client.view = new StateView();
-    telemetry("watch", { room: this.roomId, mode: "3v3", watchers: this.state.watchers.size, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)) });
+    visitorEvent(this.robots.has(client.sessionId), "watch", { room: this.roomId, mode: "3v3", watchers: this.state.watchers.size, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)) });
   }
 
   private holdWatcherSeat(token: string, name: string, reserve: (options: Record<string, unknown>) => ReturnType<typeof matchMaker.reserveSeatFor>) {
@@ -795,6 +799,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.moving.delete(id);
     this.arrivedAt.delete(id);
     this.addresses.delete(id);
+    this.robots.delete(id);
     this.skills.delete(id);
     this.bars.delete(id);
     // Already played by a bot: the character stays.
@@ -1235,7 +1240,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     if (!player || player.isBot) return;
     const from = this.arrivedAt.get(id) ?? this.matchStartedAt ?? this.elapsedMs;
     const actions = this.actions.get(id) ?? 0;
-    telemetry("player_result", {
+    visitorEvent(this.robots.has(id), "player_result", {
       room: this.roomId,
       mode: "3v3",
       private: !!this.party,
