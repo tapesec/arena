@@ -61,6 +61,7 @@ import {
   isOffensive,
   stepMovement,
   simulateMovement,
+  attackHeld,
   lockReleased,
   holdBehindWalls,
   iceWallLine,
@@ -529,9 +530,13 @@ export class CombatSystem {
     const player = this.players.get(id);
     if (!player) return;
     const next = targetId && targetId !== id && this.players.has(targetId) ? targetId : null;
-    // Changer de cible lâche le suivi (voir stickToEnemy).
-    if (next !== player.targetId) player.state.lock = "";
+    if (next === player.targetId) return;
+    // Another target lets go of the one followed (see stickToEnemy). Chosen in the middle of the attack, the attack goes on
+    // with it: it is followed in turn. Not the one picked after a death: nobody asked to run there.
+    const goesOn = player.state.attacking && player.state.lock === "stick" && !!this.players.get(player.targetId ?? "")?.alive;
+    player.state.lock = "";
     player.targetId = next;
+    if (goesOn) this.stickToEnemy(player);
   }
 
   // Suivi automatique de la cible (stick, décidé le 2026-12-05, à la place de la touche C et du bouton « suivre ») :
@@ -551,31 +556,30 @@ export class CombatSystem {
     player.state.lock = "stick";
   }
 
-  toggleAttack(id: string) {
+  // The attack key or button: always "strike", never "stop", however many times it is pressed (2027-01-02; it was a switch
+  // before, and a press too many cut everything). Pressed again once the following was let go, it takes it up again, but not
+  // on the move: it would be let go at once. What stops it: see updateAutoAttack.
+  attack(id: string) {
     const player = this.players.get(id);
     if (!player?.alive) return;
-    // Attaque déjà active mais suivi lâché (le joueur s'est déplacé) : la réactiver reprend le suivi, au lieu de la
-    // couper (décidé le 2026-12-11). Un second appui la coupe. Pas en se déplaçant : le suivi serait aussitôt lâché, et
-    // l'attaque ne pourrait plus être coupée.
-    if (player.state.attacking && !player.state.lock && !lockReleased(player.input, true, player.effects)) {
-      this.stickToEnemy(player);
-      if (player.state.lock) {
-        if (player.targetId) this.turnTowardsEnemy(player, player.targetId);
-        return;
-      }
-    }
-    player.state.attacking = !player.state.attacking;
-    if (player.state.attacking) {
-      this.noteAction(player);
-      if (player.targetId) this.turnTowardsEnemy(player, player.targetId);
-      this.stickToEnemy(player);
-    }
-    // Couper l'attaque annule la technique en attente et l'enchaînement d'un combo, et arrête le suivi.
+    if (player.state.attacking && (player.state.lock || lockReleased(player.input, true, player.effects))) return;
     if (!player.state.attacking) {
-      player.state.lock = "";
-      player.state.queuedAbility = "";
-      this.clearCombo(player);
+      player.state.attacking = true;
+      // (Out of sight, the attack waits: that is not acting yet.)
+      if (!player.has("vanished")) this.noteAction(player);
     }
+    if (player.targetId) this.turnTowardsEnemy(player, player.targetId);
+    this.stickToEnemy(player);
+  }
+
+  // For the bots: no key does it. Drops the technique waiting, the combo and the following too.
+  stopAttack(id: string) {
+    const player = this.players.get(id);
+    if (!player?.alive) return;
+    player.state.attacking = false;
+    player.state.lock = "";
+    player.state.queuedAbility = "";
+    this.clearCombo(player);
   }
 
   // Se tourner tout seul vers l'ennemi visé (décidé le 2026-11-19, pour les débutants) : en lançant une compétence
@@ -701,6 +705,10 @@ export class CombatSystem {
     // Chant de vitesse : lancer ou couper un chant ne compte pas comme une action.
     if (!stopsSong(caster, ability)) this.endBallad(caster);
     if (!isSong(ability)) caster.lastEngagedAt = this.time;
+    // An ability cast on an enemy turns the auto attack on with it (2027-01-02), as a melee technique does; but from where one
+    // stands: a fighter casting from afar does not run to its target. (The bots decide for themselves.)
+    const struck = this.players.get(targetId);
+    if (!caster.state.isBot && struck && this.areEnemies(caster, struck)) caster.state.attacking = true;
 
     // Smite: the spell that follows is instant.
     const quickened = quickenable(ability) ? caster.getEffect("quickened") : undefined;
@@ -1060,6 +1068,7 @@ export class CombatSystem {
     // La technique a pu achever la cible. Pendant une incantation, les mains sont prises.
     // Behind her open umbrellas, the Dawn Blade does not strike.
     if (!target.alive || attacker.swingTimer > 0 || attacker.has("parasol") || attacker.has("weaponAway") || attacker.state.castAbility) return;
+    if (!attacker.state.isBot && attackHeld(attacker.effects, target.effects)) return;
     const range = attacker.classDef.autoAttack.range;
     if (range) {
       // A bolt, thrown in any direction, also on the run (the body turns towards the target, see the client). Like a
@@ -1521,7 +1530,6 @@ export class CombatSystem {
       if (effect.type !== "cc" || effect.cc !== "toad") continue;
       // The Metamorphosis, alone of all controls, goes back to its caster. It holds its fire meanwhile, and its bolts
       // still in the air are lost: sent back too, they would free it at once.
-      source.state.attacking = false;
       source.swingTimer = Math.max(source.swingTimer, TOAD.back + 0.1);
       this.pending.push({
         at: this.time + TOAD.back,
@@ -1533,8 +1541,8 @@ export class CombatSystem {
           for (const umbrella of this.thrown) if (umbrella.casterId === blade.id) umbrella.spared = author.id;
           const between = [blade.id, author.id];
           this.pending = this.pending.filter((p) => !(p.shot && between.includes(p.casterId) && p.targetId !== null && between.includes(p.targetId)));
-          // (Her next blow would free it at once.)
-          if (blade.targetId === author.id) blade.state.attacking = false;
+          // (A bot's next blow would free it at once; a player's holds itself back, see attackHeld.)
+          if (blade.state.isBot && blade.targetId === author.id) blade.state.attacking = false;
         },
       });
     }
@@ -2025,9 +2033,9 @@ export class CombatSystem {
       }
       case "cc":
         this.applyControl(caster, target, effect.cc, effect.duration, ability.id, { magic });
-        // Mezzing one's own target cuts one's attack: the next weapon hit or bolt would wake it up at once. Not a mez sent
-        // back by Spell Reflect: the Guardian did not cast it.
-        if ((effect.cc === "mez" || effect.cc === "toad") && caster.classDef.abilities.includes(ability.id) && caster.targetId === target.id && target.has(effect.cc)) {
+        // A bot mezzing its own target cuts its attack: the next weapon hit or bolt would wake it up at once (a player's holds
+        // itself back, see attackHeld). Not a mez sent back by Spell Reflect: the Guardian did not cast it.
+        if (caster.state.isBot && (effect.cc === "mez" || effect.cc === "toad") && caster.classDef.abilities.includes(ability.id) && caster.targetId === target.id && target.has(effect.cc)) {
           caster.state.attacking = false;
         }
         break;
@@ -2134,8 +2142,8 @@ export class CombatSystem {
         this.emit({ kind: "debuff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "baleLink" });
         break;
       case "vanish":
-        // Her next shot would show her at once.
-        caster.state.attacking = false;
+        // A bot's next shot would show it at once (a player's holds itself back, see attackHeld).
+        if (caster.state.isBot) caster.state.attacking = false;
         addEffect(caster, "vanished", effect.duration, caster.id);
         break;
       case "unsnare":
@@ -2632,6 +2640,8 @@ export class CombatSystem {
     addEffect(target, cc, this.wornDuration(target, repeated(cc), duration, target.getEffect(cc)?.remaining, source.id), source.id, { magic: options.magic, value: options.sentBack ? 1 : 0 });
     // (Not the crash of his own minecart, nor a teammate on a banana peel.)
     if (this.areEnemies(source, target)) source.stats.controls++;
+    // The bolts of the players' auto attack already on their way would free it: lost (see attackHeld for the next ones).
+    if (cc !== "stun") this.pending = this.pending.filter((p) => !(p.shot && p.way?.abilityId === "auto" && p.targetId === target.id && this.players.get(p.casterId)?.state.isBot === false));
     // Un Gardien mez ou stun perd son Rempart.
     const rampart = cc !== "root" ? target.getEffect("rampart") : undefined;
     if (rampart) removeEffect(target, rampart);
@@ -3190,6 +3200,8 @@ export class CombatSystem {
     if (ability.id === "golem" && golem && caster.targetId) {
       if (golem.targetId === caster.targetId) return;
       this.setTarget(golem.id, caster.targetId);
+      // (Like any ability cast on an enemy, see useAbility.)
+      if (!caster.state.isBot) caster.state.attacking = true;
       const sent: AbilityUsedEvent = { casterId: caster.id, abilityId: "golemSent", targetId: caster.targetId };
       return this.out.broadcast("ability", sent);
     }

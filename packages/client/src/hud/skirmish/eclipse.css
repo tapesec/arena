@@ -469,14 +469,6 @@ html.touch.skirmish { --pad: max(1px, var(--u) * 2); }
   box-shadow: 0 0 0 calc(var(--u) * 2) #0a0a0c, 0 0 0 calc(var(--u) * 4) rgba(var(--glow), 0.75);
 }
 .eclipse .touch-attack-icon { width: 100%; height: 100%; }
-.eclipse .touch-utility {
-  width: calc(var(--pad) * 44);
-  height: calc(var(--pad) * 44);
-  border: 0;
-  color: var(--ink);
-  background: rgba(8, 8, 11, 0.74);
-  box-shadow: 0 0 0 calc(var(--u) * 2) rgba(var(--glow), 0.5);
-}
 .eclipse .touch-tooltip { text-shadow: none; }
 
 @media (prefers-reduced-motion: reduce) {

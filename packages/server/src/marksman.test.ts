@@ -220,7 +220,7 @@ describe("the Mirage", () => {
     const second = world.mirror(mirage, 3, 0);
     world.combat.setTarget("f", second.id);
     foe.swingTimer = 0;
-    world.combat.toggleAttack("f");
+    world.combat.attack("f");
     world.run(1.5);
     assert.ok(!second.alive);
     const third = world.mirror(mirage, 3, 0);
@@ -357,9 +357,9 @@ describe("the Nightrunner", () => {
     world.use(knave, "buckshot", foe);
     ally.swingTimer = 0;
     world.combat.setTarget("a", "f");
-    world.combat.toggleAttack("a");
+    world.combat.attack("a");
     world.run(1);
-    world.combat.toggleAttack("a");
+    world.combat.stopAttack("a");
     assert.equal(lost(foe), 240);
     near(contractOf(knave, foe)!.value, 48);
     world.run(4.9);
@@ -463,14 +463,14 @@ describe("the Nightrunner", () => {
     foe.swingTimer = 0;
     world.combat.setTarget("f", "k");
     world.use(knave, "smokeBomb");
-    world.combat.toggleAttack("f");
+    world.combat.attack("f");
     world.run(3.9);
     assert.equal(lost(knave), 0);
     assert.equal(world.smokes.length, 1);
     world.run(1.2);
     assert.equal(lost(knave), 40);
     assert.equal(world.smokes.length, 0);
-    world.combat.toggleAttack("f");
+    world.combat.stopAttack("f");
     reload();
     world.use(foe, "firebolt", knave);
     assert.ok(foe.state.castAbility);

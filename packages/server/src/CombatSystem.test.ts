@@ -115,8 +115,8 @@ class World {
     this.combat.useAbility(caster.id, abilityId);
   }
 
-  // Technique de mêlée seule : l'arme du lanceur est mise au repos, pour que son coup d'arme (qui part aussi à
-  // l'activation de l'attaque) ne s'ajoute pas aux dégâts ou aux effets mesurés.
+  // The ability alone: the weapon of its caster is put to rest, so that the auto attack that comes with it adds nothing to
+  // the damage or the effects measured.
   strike(caster: PlayerRuntime, abilityId: string, target?: PlayerRuntime) {
     caster.swingTimer = 1e9;
     this.cast(caster, abilityId, target);
@@ -141,7 +141,7 @@ describe("ranged basic attack (casters)", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const enemy = world.spawn("e", "lame", 1, 0, 15, Math.PI);
     world.combat.setTarget(pretre.id, enemy.id);
-    world.combat.toggleAttack(pretre.id);
+    world.combat.attack(pretre.id);
     world.run(SHOT - 0.1);
     assert.equal(bolts("p").length, 0, "still flying");
     world.run(0.15);
@@ -156,29 +156,38 @@ describe("ranged basic attack (casters)", () => {
     const mage = world.spawn("m", "arcaniste", 0, 0, 0, 0);
     const enemy = world.spawn("e", "lame", 1, 0, -10, 0);
     world.combat.setTarget(mage.id, enemy.id);
-    world.combat.toggleAttack(mage.id);
+    world.combat.attack(mage.id);
     world.combat.setInput(mage.id, keys({ up: true }));
     world.run(SHOT + 0.05);
     assert.ok(mage.isMoving);
     assert.equal(bolts("m").length, 1);
   });
 
-  it("a bolt wakes a mezzed target; mezzing one's own target cuts one's attack", () => {
+  it("a bolt wakes a mezzed target; the attack of a player holds itself back on it, a bot's is cut by its own mez", () => {
     const barde = world.spawn("b", "barde", 0, 0, 0, 0);
     const pretre = world.spawn("p", "pretre", 0, 3, 0, 0);
     const enemy = world.spawn("e", "lame", 1, 0, 12, Math.PI);
     world.combat.setTarget(barde.id, enemy.id);
-    world.combat.toggleAttack(barde.id);
+    world.combat.attack(barde.id);
     world.cast(barde, "mez", enemy);
     world.run((getAbility("mez")?.castTime ?? 0) + 0.05);
     assert.ok(enemy.has("mez"));
-    assert.ok(!barde.state.attacking, "attack cut by its own mez");
+    assert.ok(barde.state.attacking);
     world.run(2.5);
     assert.ok(enemy.has("mez"), "no bolt of its own woke it");
+    pretre.state.isBot = true;
     world.combat.setTarget(pretre.id, enemy.id);
-    world.combat.toggleAttack(pretre.id);
+    world.combat.attack(pretre.id);
     world.run(SHOT + 0.1);
-    assert.ok(!enemy.has("mez"), "another caster's bolt wakes it, like a weapon hit");
+    assert.ok(!enemy.has("mez"), "the bolt of a bot that chose to wakes it, like a weapon hit");
+    world.run(2.5);
+    assert.ok(bolts("b").length > 0, "the attack goes on by itself after the mez");
+    barde.state.isBot = true;
+    barde.cooldowns.clear();
+    for (const effect of [...enemy.effects]) removeEffect(enemy, effect);
+    world.cast(barde, "mez", enemy);
+    world.run((getAbility("mez")?.castTime ?? 0) + 0.05);
+    assert.ok(enemy.has("mez") && !barde.state.attacking, "a bot's is cut");
   });
 
   it("a blinded caster's bolt misses, like a weapon hit", () => {
@@ -186,7 +195,7 @@ describe("ranged basic attack (casters)", () => {
     const enemy = world.spawn("e", "lame", 1, 0, 12, Math.PI);
     addEffect(mage, "blinded", 3, "e");
     world.combat.setTarget(mage.id, enemy.id);
-    world.combat.toggleAttack(mage.id);
+    world.combat.attack(mage.id);
     world.run(SHOT + 0.1);
     assert.equal(bolts("m").length, 0);
     assert.ok(world.eventsOf("missed").some((e) => e.sourceId === "m" && e.abilityId === "auto"));
@@ -198,7 +207,7 @@ describe("ranged basic attack (casters)", () => {
     const barde = world.spawn("b", "barde", 0, 0, 0, 0);
     const enemy = world.spawn("e", "lame", 1, 0, (barde.classDef.autoAttack.range ?? 0) + 5, Math.PI);
     world.combat.setTarget(barde.id, enemy.id);
-    world.combat.toggleAttack(barde.id);
+    world.combat.attack(barde.id);
     world.run(1);
     assert.equal(bolts("b").length, 0, "out of range");
     enemy.state.z = 10;
@@ -419,7 +428,7 @@ describe("Gardien", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0);
     const enemy = world.spawn("e", "arcaniste", 1, 0, 10, Math.PI);
     world.cast(gardien, "intercept", arcaniste);
-    world.cast(enemy, "firebolt", arcaniste);
+    world.strike(enemy, "firebolt", arcaniste);
     world.run(2.6);
     assert.equal(arcaniste.state.hp, arcaniste.state.maxHp);
     assert.equal(gardien.state.hp, gardien.state.maxHp - 250);
@@ -452,7 +461,7 @@ describe("Arcaniste", () => {
     assert.equal(arcaniste.getEffect("bubble")?.value, 350);
     assert.ok(!enemy.has("bubble"));
     world.strike(lame, "backstab", arcaniste);
-    world.combat.toggleAttack(lame.id);
+    world.combat.attack(lame.id);
     const left = arcaniste.getEffect("bubble")!.value;
     assert.ok(left > 0 && left < 350);
     assert.equal(arcaniste.state.hp, arcaniste.state.maxHp);
@@ -531,7 +540,7 @@ describe("Arcaniste", () => {
     world.run(0.5);
     const before = arcaniste.state.castElapsed;
     world.strike(lame, "backstab", arcaniste);
-    world.combat.toggleAttack(lame.id);
+    world.combat.attack(lame.id);
     assert.equal(world.eventsOf("absorbed").length, 1);
     assert.equal(arcaniste.state.castElapsed, before);
     world.run(2.1);
@@ -541,7 +550,7 @@ describe("Arcaniste", () => {
   it("Trait de givre : 150 dégâts et snare magique de 4 s", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
     const lame = world.spawn("l", "lame", 1, 0, 10, Math.PI);
-    world.cast(arcaniste, "frostbolt", lame);
+    world.strike(arcaniste, "frostbolt", lame);
     world.run(2.05);
     assert.equal(lame.state.hp, lame.state.maxHp - 150);
     const snare = lame.getEffect("snare");
@@ -911,8 +920,8 @@ describe("Barde", () => {
   it("Oubli : n'interrompt pas, mais le sort qui finit pendant l'effet n'a aucun effet (recharge dépensée)", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
     const barde = world.spawn("b", "barde", 1, 0, 10, Math.PI);
-    world.cast(arcaniste, "firebolt", barde);
-    world.cast(barde, "silence", arcaniste);
+    world.strike(arcaniste, "firebolt", barde);
+    world.strike(barde, "silence", arcaniste);
     world.run(1.05);
     assert.ok(arcaniste.has("oblivion"));
     assert.equal(arcaniste.state.castAbility, "firebolt", "pas d'interruption");
@@ -920,7 +929,7 @@ describe("Barde", () => {
     world.run(1);
     assert.equal(barde.state.hp, barde.state.maxHp, "le sort oublié ne fait rien");
     assert.ok(!arcaniste.has("oblivion"), "consommé au premier sort");
-    world.cast(arcaniste, "firebolt", barde);
+    world.strike(arcaniste, "firebolt", barde);
     world.run(2.05);
     assert.equal(barde.state.hp, barde.state.maxHp - 250, "le sort suivant part");
   });
@@ -1004,7 +1013,7 @@ describe("Barde", () => {
     assert.ok(lame.has("speed"), "retrouvé après 5 s de calme");
 
     // Touché par un effet hostile (sans dégâts) : il le perd aussi.
-    world.cast(enemy, "nearSight", lame);
+    world.strike(enemy, "nearSight", lame);
     world.run(1.55);
     assert.ok(!lame.has("speed"), "touché par un effet hostile");
     world.combat.setInput(lame.id, { ...NO_INPUT, left: true });
@@ -1045,7 +1054,7 @@ describe("Barde", () => {
     const enemy = world.spawn("e", "gardien", 1, 0, 7, Math.PI);
     world.cast(lame, "evasion");
     world.combat.setTarget(lame.id, enemy.id);
-    world.combat.toggleAttack(lame.id);
+    world.combat.attack(lame.id);
     world.run(DT);
     assert.ok(Math.abs(lame.swingTimer - 2 * 0.85) < DT + 1e-6, `intervalle ${lame.swingTimer}`);
 
@@ -1287,7 +1296,7 @@ describe("Lame", () => {
     world.run(2.05);
     assert.ok(enemy.has("gangrene"));
     // La Lame arrête de frapper, et la cible tient jusqu'au bout du poison.
-    world.combat.toggleAttack(lame.id);
+    world.combat.attack(lame.id);
     enemy.state.hp = enemy.state.maxHp = 5000;
     assert.equal(world.eventsOf("damage").filter((e) => e.abilityId === "gangrene")[0]?.amount, 350);
     // Le poison : 300 en 10 s.
@@ -1603,14 +1612,14 @@ describe("Règles communes", () => {
     // Dos tourné : l'ennemi est derrière la Lame.
     const lame = world.spawn("l", "lame", 0, 0, 12, 0);
     world.combat.setTarget(lame.id, enemy.id);
-    world.combat.toggleAttack(lame.id);
+    world.combat.attack(lame.id);
     assert.ok(Math.abs(Math.abs(lame.state.facing) - Math.PI) < 1e-6, `orientation ${lame.state.facing}`);
 
     // Sous mez : l'attaque activée ne le tourne pas (ce chemin ne passe pas par checkCanUse).
     const gardien = world.spawn("g", "gardien", 0, -3, 0, Math.PI);
     addEffect(gardien, "mez", 10, "x");
     world.combat.setTarget(gardien.id, enemy.id);
-    world.combat.toggleAttack(gardien.id);
+    world.combat.attack(gardien.id);
     assert.equal(gardien.state.facing, Math.PI, "sous mez, pas de rotation");
 
     // Jamais vers un allié.
@@ -1721,7 +1730,7 @@ describe("Contrôles", () => {
     const lame = world.spawn("l", "lame", 0, 0, 0, Math.PI);
     const enemy = world.spawn("e", "arcaniste", 1, 0, 10, Math.PI);
     world.combat.setTarget(lame.id, enemy.id);
-    world.combat.toggleAttack(lame.id);
+    world.combat.attack(lame.id);
     world.run(2);
     const gap = Math.hypot(enemy.state.x - lame.state.x, enemy.state.z - lame.state.z);
     assert.ok(gap <= STICK_DISTANCE + 0.01, `encore à ${gap} m`);
@@ -1734,26 +1743,48 @@ describe("Contrôles", () => {
 
     // Un appui bref, lâché avant le tic suivant, lâche aussi le suivi : le personnage ne revient pas sur sa cible.
     world.combat.setInput(lame.id, keys({}));
-    world.combat.toggleAttack(lame.id);
+    world.combat.attack(lame.id);
     world.run(2);
     assert.equal(lame.state.lock, "stick");
     world.combat.setInput(lame.id, keys({ down: true }));
     world.combat.setInput(lame.id, keys({}));
     assert.equal(lame.state.lock, "", "appui bref");
 
-    // L'attaque encore active, réactiver reprend le suivi ; un second appui coupe l'attaque.
-    world.combat.toggleAttack(lame.id);
+    // The attack still on, a press takes the following up again; one more, or ten, changes nothing.
+    world.combat.attack(lame.id);
     assert.equal(lame.state.attacking, true);
     assert.equal(lame.state.lock, "stick", "réactiver reprend le suivi");
-    world.combat.toggleAttack(lame.id);
-    assert.equal(lame.state.attacking, false);
-    assert.equal(lame.state.lock, "");
+    for (let i = 0; i < 10; i++) world.combat.attack(lame.id);
+    assert.equal(lame.state.attacking, true);
+    assert.equal(lame.state.lock, "stick");
 
-    // En se déplaçant, l'appui coupe l'attaque (le suivi serait aussitôt lâché).
-    world.combat.toggleAttack(lame.id);
+    // On the move too, without the following (let go at once).
     world.combat.setInput(lame.id, keys({ up: true }));
-    world.combat.toggleAttack(lame.id);
-    assert.equal(lame.state.attacking, false, "coupée en se déplaçant");
+    world.combat.attack(lame.id);
+    assert.equal(lame.state.attacking, true);
+    assert.equal(lame.state.lock, "");
+  });
+
+  it("another enemy targeted in the middle of the attack is followed in turn; not once let go, nor after a death", () => {
+    const lame = world.spawn("l", "lame", 0, 0, 0, 0);
+    const first = world.spawn("e", "arcaniste", 1, 0, 10, Math.PI);
+    const second = world.spawn("f", "arcaniste", 1, 10, 0, Math.PI);
+    world.combat.setTarget(lame.id, first.id);
+    world.combat.attack(lame.id);
+    world.run(0.3);
+    world.combat.setTarget(lame.id, second.id);
+    assert.equal(lame.state.lock, "stick");
+    world.run(2.5);
+    assert.ok(second.state.hp < second.state.maxHp, "struck");
+    world.combat.setInput(lame.id, keys({ up: true }));
+    world.combat.setInput(lame.id, keys({}));
+    world.combat.setTarget(lame.id, first.id);
+    assert.equal(lame.state.lock, "", "let go by moving");
+    assert.ok(lame.state.attacking);
+    world.combat.attack(lame.id);
+    world.combat.zoneDamage(first.id, 1e6);
+    world.combat.setTarget(lame.id, second.id);
+    assert.equal(lame.state.lock, "", "after a death");
   });
 
   it("a melee technique still recharging sticks to the enemy and goes off once ready", () => {
@@ -1785,13 +1816,11 @@ describe("Contrôles", () => {
     const pretre = world.spawn("p", "pretre", 0, 4, 0, 0);
     const allie = world.spawn("a", "lame", 0, 4, 10, 0);
     world.combat.setTarget(pretre.id, allie.id);
-    world.combat.toggleAttack(pretre.id);
+    world.combat.attack(pretre.id);
     assert.equal(pretre.state.lock, "", "pas de suivi sur un allié");
-    world.combat.toggleAttack(pretre.id);
-    assert.equal(pretre.state.lock, "", "couper l'attaque ne suit pas");
 
-    // Couper l'attaque arrête le suivi.
-    world.combat.toggleAttack(gardien.id);
+    // Couper l'attaque (les bots seulement) arrête le suivi.
+    world.combat.stopAttack(gardien.id);
     assert.equal(gardien.state.attacking, false);
     assert.equal(gardien.state.lock, "", "couper l'attaque arrête le suivi");
 
@@ -1800,7 +1829,7 @@ describe("Contrôles", () => {
     world.combat.setTarget(mage.id, enemy.id);
     world.combat.useAbility(mage.id, "firebolt");
     assert.equal(mage.state.castAbility, "firebolt");
-    world.combat.toggleAttack(mage.id);
+    world.combat.attack(mage.id);
     assert.equal(mage.state.lock, "");
     world.run(0.3);
     assert.equal(mage.state.castAbility, "firebolt", "incantation intacte");
@@ -1808,7 +1837,7 @@ describe("Contrôles", () => {
     const bot = world.spawn("b", "lame", 0, 8, 0, 0);
     bot.state.isBot = true;
     world.combat.setTarget(bot.id, enemy.id);
-    world.combat.toggleAttack(bot.id);
+    world.combat.attack(bot.id);
     assert.equal(bot.state.lock, "", "pas de suivi automatique pour un bot");
   });
 
@@ -1820,7 +1849,7 @@ describe("Contrôles", () => {
     world.run(1.6);
     assert.ok(lame.has("root"));
     // Posé en étant rooté : accepté.
-    world.combat.toggleAttack(lame.id);
+    world.combat.attack(lame.id);
     assert.equal(lame.state.lock, "stick");
     // L'arcaniste passe sur le côté : la Lame pivote pour lui faire face, sans encore avancer (root tout frais).
     arcaniste.state.x += 10;
@@ -1869,7 +1898,7 @@ describe("Suivi de cible, root et incantation", () => {
     const pretre = world.spawn("p", "pretre", 0, 0, 0, 0);
     const enemy = world.spawn("x", "lame", 1, 0, 12, 0);
     world.combat.setTarget(pretre.id, enemy.id);
-    world.combat.toggleAttack(pretre.id);
+    world.combat.attack(pretre.id);
     world.run(0.2);
     assert.ok(!pretre.isMoving, "no following: the bolt reaches from here");
     assert.equal(pretre.state.lock, "");
@@ -1886,7 +1915,7 @@ describe("Suivi de cible, root et incantation", () => {
     const mage = world.spawn("m", "arcaniste", 0, 0, 0, 0);
     const enemy = world.spawn("e", "lame", 1, 0, 40, Math.PI);
     world.combat.setTarget(mage.id, enemy.id);
-    world.combat.toggleAttack(mage.id);
+    world.combat.attack(mage.id);
     mage.state.lock = "stick";
     world.run(0.2);
     world.combat.useAbility(mage.id, "firebolt");
@@ -1970,7 +1999,7 @@ describe("Gardien : nouvelles compétences", () => {
     // Pendant la provocation, un Trait de feu sur le Prêtre fait moitié moins de dégâts.
     enemy.state.facing = 0;
     world.run(0.6);
-    world.cast(enemy, "firebolt", pretre);
+    world.strike(enemy, "firebolt", pretre);
     world.run(2.6);
     assert.equal(pretre.state.hp, pretre.state.maxHp - 125);
   });
@@ -2115,12 +2144,12 @@ describe("Priest: 3v3 catalogue", () => {
     world.cast(pretre, "heal", pretre);
     foe.swingTimer = 0;
     world.combat.setTarget(foe.id, pretre.id);
-    world.combat.toggleAttack(foe.id);
+    world.combat.attack(foe.id);
     world.run(0.2);
     assert.ok(world.eventsOf("absorbed").length > 0);
     assert.equal(pretre.state.castAbility, "heal");
     assert.equal(pretre.state.hp, pretre.state.maxHp);
-    world.combat.toggleAttack(foe.id);
+    world.combat.stopAttack(foe.id);
     world.run(6);
     assert.ok(!pretre.has("divineShield"));
   });
@@ -2130,7 +2159,7 @@ describe("Priest: 3v3 catalogue", () => {
     const stays = world.spawn("s", "lame", 1, 0, 12, Math.PI);
     const near = world.spawn("n", "arcaniste", 1, 3, 12, Math.PI);
     const leaves = world.spawn("l", "barde", 1, -3, 12, Math.PI);
-    world.cast(pretre, "lightPillar", stays);
+    world.strike(pretre, "lightPillar", stays);
     // The cast (1 s), then the mark on the ground (1.2 s).
     world.run(1.05);
     world.run(1);
@@ -2156,7 +2185,7 @@ describe("Priest: 3v3 catalogue", () => {
     addEffect(foe, "blinded", 3, pretre.id);
     foe.swingTimer = 0;
     world.combat.setTarget(foe.id, pretre.id);
-    world.combat.toggleAttack(foe.id);
+    world.combat.attack(foe.id);
     world.run(2.5);
     assert.ok(world.eventsOf("missed").length >= 1);
     assert.equal(pretre.state.hp, pretre.state.maxHp);
@@ -2180,7 +2209,7 @@ describe("Priest: 3v3 catalogue", () => {
     assert.equal(world.errors.at(-1)?.code, "pacified");
     ally.swingTimer = 0;
     world.combat.setTarget(ally.id, foe.id);
-    world.combat.toggleAttack(ally.id);
+    world.combat.attack(ally.id);
     world.run(0.2);
     assert.ok(foe.state.hp < foe.state.maxHp);
     assert.ok(foe.has("pacified"), "damage does not wake it");
@@ -2315,7 +2344,7 @@ describe("Guardian: 3v3 catalogue", () => {
     const swing = (during: () => void) => {
       gardien.effects = [];
       gardien.cooldowns.clear();
-      world.cast(gardien, "batteringRam", foe);
+      world.strike(gardien, "batteringRam", foe);
       world.run(0.2);
       during();
       world.run(0.4);
@@ -2331,7 +2360,7 @@ describe("Guardian: 3v3 catalogue", () => {
     gardien.effects = [];
     gardien.cooldowns.clear();
     addEffect(gardien, "disarmed", 4, "f");
-    world.cast(gardien, "batteringRam", foe);
+    world.strike(gardien, "batteringRam", foe);
     assert.equal(world.errors.at(-1)?.code, "disarmed");
   });
 
@@ -2427,7 +2456,7 @@ describe("Guardian: 3v3 catalogue", () => {
     assert.ok(gardien.has("guardCone"));
     foe.swingTimer = 0;
     world.combat.setTarget(foe.id, ally.id);
-    world.combat.toggleAttack(foe.id);
+    world.combat.attack(foe.id);
     world.run(0.1);
     assert.ok(world.eventsOf("blocked").some((e) => e.targetId === ally.id && e.detail === gardien.id));
     assert.equal(ally.state.hp, ally.state.maxHp);
@@ -2443,14 +2472,14 @@ describe("Guardian: 3v3 catalogue", () => {
     addEffect(gardien, "guardCone", 5, gardien.id);
     foe.swingTimer = 0;
     world.combat.setTarget(foe.id, behind.id);
-    world.combat.toggleAttack(foe.id);
+    world.combat.attack(foe.id);
     world.run(0.1);
     assert.ok(behind.state.hp < behind.state.maxHp);
     // The Guardian itself, hit from the front: its cone does not block for it (last roll: its own shield fails).
     const front = world.spawn("h", "lame", 1, 0, 2, Math.PI);
     front.swingTimer = 0;
     world.combat.setTarget(front.id, gardien.id);
-    world.combat.toggleAttack(front.id);
+    world.combat.attack(front.id);
     world.run(0.1);
     assert.ok(gardien.state.hp < gardien.state.maxHp);
   });
@@ -2511,7 +2540,7 @@ describe("Guardian: 3v3 catalogue", () => {
     const hp = gardien.state.hp;
     foe.swingTimer = 0;
     world.combat.setTarget(foe.id, gardien.id);
-    world.combat.toggleAttack(foe.id);
+    world.combat.attack(foe.id);
     world.run(1);
     assert.equal(gardien.state.hp, hp, "no weapon hit while disarmed");
     world.combat.useAbility(foe.id, "poisonBlade");
@@ -2528,7 +2557,7 @@ describe("Guardian: 3v3 catalogue", () => {
     const foe = world.spawn("f", "lame", 1, 0, 2, Math.PI);
     gardien.lastBlockAt = world.combat.now;
     world.strike(gardien, "riposte", foe);
-    world.combat.toggleAttack(gardien.id);
+    world.combat.attack(gardien.id);
     world.run(3.9);
     assert.ok(foe.has("disarmed"));
     world.run(0.2);
@@ -2542,7 +2571,7 @@ describe("Guardian: 3v3 catalogue", () => {
     world.rolls = [0];
     foe.swingTimer = 0;
     world.combat.setTarget(foe.id, gardien.id);
-    world.combat.toggleAttack(foe.id);
+    world.combat.attack(foe.id);
     world.run(0.05);
     assert.equal(world.eventsOf("blocked").length, 1);
     world.combat.setTarget(gardien.id, foe.id);
@@ -2554,7 +2583,7 @@ describe("Guardian: 3v3 catalogue", () => {
     const foe = world.spawn("f", "arcaniste", 1, 0, 10, Math.PI);
     world.cast(gardien, "spellReflect");
     assert.ok(gardien.has("spellReflect"));
-    world.cast(foe, "frostbolt", gardien);
+    world.strike(foe, "frostbolt", gardien);
     world.run(4);
     assert.equal(gardien.state.hp, gardien.state.maxHp);
     assert.ok(foe.state.hp < foe.state.maxHp, "the caster takes its own spell");
@@ -3125,6 +3154,8 @@ describe("Arcanist 3v3 catalogue: Mirror Image and Toad (2026-12-30)", () => {
     const { mage, foe } = toaded("pretre");
     const shield = addEffect(foe, "divineShield", 6, foe.id, { value: 350 });
     mage.swingTimer = 0;
+    // (A bot: a player's attack holds itself back on a toad.)
+    mage.state.isBot = true;
     mage.state.attacking = true;
     world.run(1);
     assert.ok(world.eventsOf("absorbed").length > 0 && foe.has("toad"));
@@ -3175,13 +3206,14 @@ describe("Arcanist 3v3 catalogue: Mirror Image and Toad (2026-12-30)", () => {
     assert.equal(mage.state.x, OFFSET_X + 3);
   });
 
-  it("Toad: cuts a cast, stops its caster's attack, and wears off: 6, 3, 1.5 s, then immune", () => {
+  it("Toad: cuts a cast, its caster's attack holds itself back, and wears off: 6, 3, 1.5 s, then immune", () => {
     const mage = world.spawn("a", "arcaniste", 0, 0, 0, 0);
     const foe = world.spawn("e", "pretre", 1, 0, 15, Math.PI);
     world.combat.setTarget(mage.id, foe.id);
-    mage.swingTimer = 1e9;
-    mage.state.attacking = true;
     for (const length of [6, 3, 1.5]) {
+      // (No bolt before it: one in flight would free it.)
+      mage.swingTimer = 1.5;
+      mage.state.attacking = true;
       mage.cooldowns.clear();
       foe.cooldowns.clear();
       world.cast(mage, "toad", foe);
@@ -3190,8 +3222,12 @@ describe("Arcanist 3v3 catalogue: Mirror Image and Toad (2026-12-30)", () => {
       world.run(0.5);
       assert.equal(foe.getEffect("toad")?.duration, length);
       assert.equal(foe.state.castAbility, "");
-      assert.ok(!mage.state.attacking);
-      world.run(length + 0.1);
+      const bolts = () => world.eventsOf("damage").filter((e) => e.abilityId === "auto" && e.sourceId === "a").length;
+      const before = bolts();
+      world.run(length - 0.6);
+      assert.ok(foe.has("toad"), "no bolt frees it");
+      assert.equal(bolts(), before);
+      world.run(0.7);
       assert.ok(!foe.has("toad"));
     }
     mage.cooldowns.clear();

@@ -416,10 +416,93 @@ describe("the Mirage, more", () => {
     assert.ok(!mirage.has("vanished"));
   });
 
+  it("her attack holds itself back while nobody sees her, however often it is pressed, then goes on", () => {
+    world.combat.setTarget("z", "f");
+    world.combat.attack("z");
+    world.run(0.1);
+    world.use(mirage, "vanish");
+    mirage.swingTimer = 0;
+    for (let i = 0; i < 18; i++) {
+      world.combat.attack("z");
+      world.run(0.15);
+    }
+    assert.ok(mirage.has("vanished"));
+    const before = lost(foe);
+    world.run(3);
+    assert.ok(lost(foe) > before);
+  });
+
+  it("a control just landed is not freed by a bolt of a player's attack already in the air; a bot's still does", () => {
+    for (const bot of [false, true]) {
+      mirage.state.isBot = bot;
+      foe.effects = [];
+      foe.state.z = Z + 14;
+      world.combat.setTarget("z", "f");
+      mirage.swingTimer = 0;
+      mirage.state.attacking = true;
+      world.run(0.1);
+      world.combat["applyControl"](mirage, foe, "root", 3, "frostNova");
+      assert.ok(foe.has("root"));
+      mirage.state.attacking = false;
+      world.run(1);
+      assert.equal(foe.has("root"), !bot);
+    }
+  });
+
+  it("an ability cast on an enemy turns the attack of a player on, not one refused, without a target, nor a bot's", () => {
+    world.combat.setTarget("z", "f");
+    foe.state.z = Z + 200;
+    world.use(mirage, "ricochet", foe);
+    assert.equal(world.errors.length, 1);
+    assert.ok(!mirage.state.attacking, "refused");
+    foe.state.z = Z + 10;
+    world.use(mirage, "vanish");
+    assert.ok(!mirage.state.attacking, "on herself");
+    mirage.state.isBot = true;
+    world.use(mirage, "ricochet", foe);
+    assert.deepEqual([world.errors, mirage.state.attacking], [[], false], "a bot");
+    mirage.state.isBot = false;
+    mirage.cooldowns.clear();
+    mirage.globalReadyAt = 0;
+    world.use(mirage, "ricochet", foe);
+    assert.ok(mirage.state.attacking);
+    assert.equal(mirage.state.lock, "");
+    const before = lost(foe);
+    mirage.swingTimer = 0;
+    world.run(3);
+    assert.ok(lost(foe) > before);
+  });
+
+  it("the attack of a player held up waits, without setting the shot off", () => {
+    world.combat.setTarget("z", "f");
+    addEffect(mirage, "heldUp", 3, "f");
+    world.combat.attack("z");
+    world.run(2.9);
+    assert.ok(mirage.has("heldUp"));
+    assert.deepEqual([lost(mirage), lost(foe)], [0, 0]);
+    world.run(1.5);
+    assert.ok(lost(foe) > 0);
+  });
+
+  it("the attack of a player spares a rooted target until the root ends; an ability breaks it all the same", () => {
+    world.combat.setTarget("z", "f");
+    addEffect(foe, "root", 3, "z");
+    world.combat.attack("z");
+    world.run(2.9);
+    assert.ok(foe.has("root"));
+    assert.equal(lost(foe), 0);
+    world.run(1.5);
+    assert.ok(lost(foe) > 0);
+    addEffect(foe, "root", 3, "z");
+    world.use(mirage, "ricochet", foe);
+    world.run(1);
+    assert.ok(!foe.has("root"));
+  });
+
   it("no weapon finds her meanwhile, and nobody turns towards her", () => {
     const guardian = world.spawn("g", "gardien", 1, 0, -2, 0);
     world.combat.setTarget("g", "z");
-    world.combat.toggleAttack("g");
+    world.combat.attack("g");
     world.run(0.1);
     const before = lost(mirage);
     world.use(mirage, "vanish");
@@ -533,9 +616,11 @@ describe("the Nightrunner, more", () => {
     assert.deepEqual([lost(foe), lost(runner)], [200, 0]);
     runner.cooldowns.clear();
     foe.swingTimer = 0;
+    // (A bot: a player's attack holds itself back.)
+    foe.state.isBot = true;
     world.use(runner, "handsUp", foe);
     world.combat.setTarget("f", "k");
-    world.combat.toggleAttack("f");
+    world.combat.attack("f");
     world.run(0.1);
     assert.equal(lost(foe), 400);
     foe.state.attacking = false;

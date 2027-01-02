@@ -334,7 +334,7 @@ export abstract class BotBrain {
 
   private keepShooting() {
     if (this.holdsFire()) {
-      if (this.player.state.attacking) this.combat.toggleAttack(this.player.id);
+      if (this.player.state.attacking) this.combat.stopAttack(this.player.id);
       return;
     }
     if (!this.player.classDef.autoAttack.range || this.distracted()) return;
@@ -343,7 +343,8 @@ export abstract class BotBrain {
     // (The last enemy standing is struck even as a toad: see SkirmishBot.enemies.)
     const spared = target?.has("toad") && !this.enemies().includes(target);
     const wanted = enemy && !target!.has("mez") && !spared && !this.player.has("ballad");
-    if (wanted !== this.player.state.attacking && (wanted || enemy)) this.combat.toggleAttack(this.player.id);
+    if (wanted && !this.player.state.attacking) this.combat.attack(this.player.id);
+    else if (!wanted && enemy && this.player.state.attacking) this.combat.stopAttack(this.player.id);
   }
 
   // Distracted (a clumsy bot missing even an urgency): its auto-attack stops, as a player who lost the thread; a caster's
@@ -351,7 +352,7 @@ export abstract class BotBrain {
   private distractedUntil = -Infinity;
   private distract() {
     this.distractedUntil = this.combat.now + THINK_INTERVAL * this.pace;
-    if (this.player.state.attacking) this.combat.toggleAttack(this.player.id);
+    if (this.player.state.attacking) this.combat.stopAttack(this.player.id);
   }
   private distracted() {
     return this.combat.now < this.distractedUntil;
@@ -368,7 +369,7 @@ export abstract class BotBrain {
       this.stop();
       this.combat.faceTarget(this.player.id);
     }
-    if (!this.player.state.attacking) this.combat.toggleAttack(this.player.id);
+    if (!this.player.state.attacking) this.combat.attack(this.player.id);
   }
 
   // Speeds of the players, read from their positions from one decision to the next (as a player sees them

@@ -228,11 +228,9 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.combat.setTarget(client.sessionId, typeof targetId === "string" ? targetId : null);
       if (typeof targetId === "string") this.countAction(client.sessionId);
     },
-    toggleAttack: (client: Client) => {
-      if (!this.acting) return;
-      this.combat.toggleAttack(client.sessionId);
-      this.countAction(client.sessionId);
-    },
+    attack: (client: Client) => this.attack(client),
+    // (Its name before 2027-01-02: a page left open since then still sends it.)
+    toggleAttack: (client: Client) => this.attack(client),
     cast: (client: Client, message: unknown) => {
       const { abilityId } = (message ?? {}) as { abilityId?: unknown };
       if (typeof abilityId !== "string" || !this.acting) return;
@@ -1217,6 +1215,12 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private visitorFields(id: string): { id: string; since: number; src: string } | undefined {
     const known = this.browsers.get(id) as { visitor?: string; since?: number; src?: string } | undefined;
     return known?.visitor ? { id: known.visitor, since: known.since!, src: known.src! } : undefined;
+  }
+
+  private attack(client: Client) {
+    if (!this.acting) return;
+    this.combat.attack(client.sessionId);
+    this.countAction(client.sessionId);
   }
 
   private countAction(id: string) {

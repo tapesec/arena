@@ -417,7 +417,7 @@ describe("the Builder", () => {
     assert.ok(builder.has("weaponAway"));
     place(foe, 0, 2);
     builder.swingTimer = 0;
-    world.combat.toggleAttack("b");
+    world.combat.attack("b");
     builder.swingTimer = 0;
     world.run(0.4);
     assert.ok(lost(foe) <= 120);

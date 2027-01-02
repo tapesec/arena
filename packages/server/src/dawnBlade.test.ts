@@ -144,7 +144,7 @@ describe("Parasol", () => {
   it("stops the bolt of a caster in flight, and a charge", () => {
     const mage = world.spawn("m", "arcaniste", 1, 0, 6, Math.PI);
     world.combat.setTarget(mage.id, blade.id);
-    world.combat.toggleAttack(mage.id);
+    world.combat.attack(mage.id);
     world.run(0.1);
     world.use(blade, "parasol", foe);
     world.run(1);
@@ -216,7 +216,10 @@ describe("Parasol", () => {
     assert.ok(!blade.has("toad"));
     const toad = mage.getEffect("toad")!;
     assert.deepEqual([toad.duration, toad.sourceId, toad.value], [6, blade.id, 1]);
-    assert.ok(!blade.state.attacking);
+    // (Her attack is still on, and holds itself back.)
+    blade.swingTimer = 0;
+    world.run(1);
+    assert.ok(mage.has("toad"));
     // From her flank, it changes her.
     world.run(15);
     Object.assign(mage.state, { x: X + 8, z: Z, facing: -Math.PI / 2 });
@@ -252,7 +255,7 @@ describe("Parasol", () => {
 
   it("sends back a plain weapon hit, and a Charge", () => {
     world.combat.setTarget(foe.id, blade.id);
-    world.combat.toggleAttack(foe.id);
+    world.combat.attack(foe.id);
     world.use(blade, "parasol", foe);
     world.run(0.2);
     assert.equal(lost(blade), 0);
@@ -271,7 +274,7 @@ describe("Parasol", () => {
   it("sends a caster's bolt back, that takes its time to return", () => {
     const mage = world.spawn("m", "arcaniste", 1, 0, 12, Math.PI);
     world.combat.setTarget(mage.id, blade.id);
-    world.combat.toggleAttack(mage.id);
+    world.combat.attack(mage.id);
     world.use(blade, "parasol", foe);
     world.run(0.8);
     mage.state.attacking = false;
@@ -339,7 +342,7 @@ describe("Parasol", () => {
     const behind = world.spawn("g", "gardien", 1, 0, -2, 0);
     const mage = world.spawn("m", "arcaniste", 1, 0, -8, 0);
     world.combat.setTarget(mage.id, blade.id);
-    world.combat.toggleAttack(mage.id);
+    world.combat.attack(mage.id);
     world.run(0.1);
     world.use(blade, "parasol", foe);
     world.use(behind, "powerStrike", blade);

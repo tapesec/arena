@@ -440,7 +440,7 @@ describe("3v3 bots: human errors", () => {
     ]);
     bot.reading = { ...calm, focus: "p1" };
     combat.setTarget(blade.id, mage.id);
-    combat.toggleAttack(blade.id);
+    combat.attack(blade.id);
     run(6.5);
     assert.ok(used.includes("mirrorImage") && used.includes("mirrorReturn") && used.includes("bubble"), used.join(" "));
   });

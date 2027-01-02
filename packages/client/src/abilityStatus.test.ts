@@ -22,6 +22,7 @@ function self(overrides: Partial<SelfFrame> = {}, effects: EffectKind[] = []): S
     effects: effects.map((kind) => ({ kind, remaining: 5, duration: 5, sourceId: "x", source: "x" }) as SelfFrame["effects"][number]),
     classId: "arcaniste",
     attacking: false,
+    attackHeld: false,
     song: "",
     queuedAbility: "",
     comboAbility: "",

@@ -53,7 +53,7 @@ describe("jewels", () => {
   const strike = (seconds: number) => {
     combat.setTarget("me", "foe");
     combat.faceTarget("me");
-    combat.toggleAttack("me");
+    combat.attack("me");
     run(seconds);
     return hits();
   };

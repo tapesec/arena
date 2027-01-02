@@ -27,6 +27,7 @@ import {
   type EffectKind,
   type SmokeCloud,
   type WallLine,
+  attackHeld,
 } from "@arena/shared";
 import { abilityName } from "../i18n";
 import type { ItemUse, PurseFrame, CastFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, PartyFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
@@ -51,6 +52,7 @@ export function buildSelfFrame(self: PlayerVisual, target: PlayerVisual | undefi
     classId: self.state.classId,
     id: self.sessionId,
     attacking: self.state.attacking,
+    attackHeld: attackHeld(self.state.effects, target?.state.effects ?? []),
     song: self.state.song,
     queuedAbility: self.state.queuedAbility,
     // Le combo ne part que sur la cible de son ouverture.
