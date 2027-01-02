@@ -152,14 +152,6 @@ export function TouchActionPad() {
   const explain = useHudStore((s) => s.match?.phase !== "fighting");
   const { tooltip, handlers } = useAbilityPress((abilityId) => actions?.castAbility(abilityId), actions, explain);
   const classDef = self ? playedClass(self.classId) : undefined;
-  // Classe posée sur <html> tant que les boutons sont affichés (styles.css : le son monte en haut à droite). Pas de
-  // sélecteur :has, absent avant iOS 15.4.
-  const shown = !!self && !!classDef;
-  useEffect(() => {
-    if (!shown) return;
-    document.documentElement.classList.add("touch-pad-shown");
-    return () => document.documentElement.classList.remove("touch-pad-shown");
-  }, [shown]);
   if (!self || !classDef) return null;
   const abilities = barAbilities(classDef);
   // Comme sur la barre : l'étape de l'enchaînement que montre la case, et la chaîne entière.

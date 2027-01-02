@@ -2827,13 +2827,6 @@ html.touch .game-view {
 .touch-utility:active,
 .slot-touch:active,
 .touch-attack:active { filter: brightness(1.4); }
-/* En partie au doigt, le coin en bas à droite est aux boutons de combat : son et ping montent en haut à droite. */
-html.touch.touch-pad-shown .sound-control {
-  top: 8px;
-  bottom: auto;
-  right: calc(env(safe-area-inset-right) + 48px);
-}
-
 /* Infobulle d'une compétence tenue au doigt : à gauche de l'arc, au-dessus du bas de l'écran. */
 .touch-tooltip {
   position: fixed;

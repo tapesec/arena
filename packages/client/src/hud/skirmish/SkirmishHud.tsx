@@ -8,7 +8,7 @@ import { characterName, classTitle, t } from "../../i18n";
 import { type EffectFrame, type GroupMemberFrame, type SelfFrame, type TargetFrame, useHudStore } from "../../store";
 import { IS_TOUCH } from "../../touch";
 import { Hotbar } from "../Hotbar";
-import { FlashMessage, HintMessage } from "../HudWidgets";
+import { FlashMessage, HintMessage, SoundControl } from "../HudWidgets";
 import { RoundBanner } from "../RoundBanner";
 import { TouchActionPad } from "../TouchActionPad";
 import { Afflictions, Buffs, SelfCastBar } from "../UnitFrames";
@@ -82,6 +82,7 @@ function Team({ camp }: { camp: number }) {
       {group.map((member, index) =>
         member.isSelf ? null : <Mate key={member.id} member={member} camp={camp} hotkey={watching ? undefined : `F${index + 1}`} onSelect={() => actions?.selectTarget(member.id)} />,
       )}
+      {IS_TOUCH && <SoundControl place="ec-sound" />}
     </div>
   );
 }
