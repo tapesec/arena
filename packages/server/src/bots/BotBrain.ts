@@ -325,24 +325,13 @@ export abstract class BotBrain {
   }
 
   // Caster: its ranged basic attack (a bolt, see ClassDef.autoAttack) stays on at the enemy it targets, wherever it
-  // goes; it is cut on a mezzed target or a toad, which a bolt would free (as a player would), and not turned on under its
-  // Rhythmic Ballad, which any action would end. The server holds it during casts and the global cooldown.
-  // It keeps its weapon still (see SkirmishBot).
-  protected holdsFire(): boolean {
-    return false;
-  }
-
+  // goes, but not under its Rhythmic Ballad, which any action would end. Like a player's, it holds itself back where a blow
+  // would do harm (see attackHeld), during casts and during the global cooldown.
   private keepShooting() {
-    if (this.holdsFire()) {
-      if (this.player.state.attacking) this.combat.stopAttack(this.player.id);
-      return;
-    }
     if (!this.player.classDef.autoAttack.range || this.distracted()) return;
     const target = this.player.targetId ? this.world.players.get(this.player.targetId) : undefined;
     const enemy = !!target?.alive && target.state.team !== this.player.state.team;
-    // (The last enemy standing is struck even as a toad: see SkirmishBot.enemies.)
-    const spared = target?.has("toad") && !this.enemies().includes(target);
-    const wanted = enemy && !target!.has("mez") && !spared && !this.player.has("ballad");
+    const wanted = enemy && !this.player.has("ballad");
     if (wanted && !this.player.state.attacking) this.combat.attack(this.player.id);
     else if (!wanted && enemy && this.player.state.attacking) this.combat.stopAttack(this.player.id);
   }

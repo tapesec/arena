@@ -518,6 +518,17 @@ describe("3v3 bots: human errors", () => {
     assert.ok(!bats.used.includes("thrownParasol"), bats.used.join(" "));
   });
 
+  it("a Dawn Blade does not stand idle before a rooted enemy that strikes nobody", (t) => {
+    const { bot, all: [, foe], run, combat, used } = dawnBlade(t, ["thrust", "parasol", "sunstroke", "backlight"], { classId: "lame", team: 1, x: 0, z: 2 }, { classId: "pretre", team: 0, x: 0, z: 18 });
+    bot.reading = { ...calm, focus: "p1" };
+    // (After a Priest out of its reach.)
+    combat.setTarget("p1", "p2");
+    foe.state.attacking = true;
+    addEffect(foe, "root", 8, "p0");
+    run(2);
+    assert.ok(used.includes("thrust"), used.join(" "));
+  });
+
   it("a Dawn Blade dazzles whoever casts within her reach", (t) => {
     const { bot, all: [, priest], run, combat, used } = dawnBlade(t, ["thrust", "parasol", "sunstroke", "backlight"], { classId: "pretre", team: 1, x: 0, z: 9, life: 0.5 });
     bot.reading = { ...calm, focus: "p1" };

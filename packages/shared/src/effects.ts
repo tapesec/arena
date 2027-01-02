@@ -160,8 +160,7 @@ export const EFFECTS: Record<EffectKind, { label: string; category: EffectCatego
 export const PERMANENT = -1;
 
 // The auto attack holds itself back, and goes on by itself afterwards: on a target under a control that a blow would break,
-// while oneself is out of sight, which a blow would end, and under Hands Up!, where the first blow costs dear. Abilities go off all the same: breaking it is then a choice.
-// (For the players: the bots decide for themselves.)
+// while oneself is out of sight, which a blow would end, and under Hands Up!, where acting costs dear. Abilities go off all the same: breaking it is then a choice.
 const BROKEN_BY_BLOWS = ["mez", "root", "toad"];
 export function attackHeld(own: Iterable<{ kind: string }>, target: Iterable<{ kind: string }>): boolean {
   for (const effect of own) if (effect.kind === "vanished" || effect.kind === "heldUp") return true;

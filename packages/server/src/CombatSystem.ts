@@ -1068,7 +1068,7 @@ export class CombatSystem {
     // La technique a pu achever la cible. Pendant une incantation, les mains sont prises.
     // Behind her open umbrellas, the Dawn Blade does not strike.
     if (!target.alive || attacker.swingTimer > 0 || attacker.has("parasol") || attacker.has("weaponAway") || attacker.state.castAbility) return;
-    if (!attacker.state.isBot && attackHeld(attacker.effects, target.effects)) return;
+    if (attackHeld(attacker.effects, target.effects)) return;
     const range = attacker.classDef.autoAttack.range;
     if (range) {
       // A bolt, thrown in any direction, also on the run (the body turns towards the target, see the client). Like a
@@ -1086,7 +1086,6 @@ export class CombatSystem {
       return;
     }
 
-    if (this.springHoldUp(attacker)) return;
     // Buff dextérité : coups d'arme plus rapprochés.
     const interval = attacker.classDef.autoAttack.interval * dexterityFactor(attacker);
     attacker.swingTimer = interval;
@@ -1541,8 +1540,6 @@ export class CombatSystem {
           for (const umbrella of this.thrown) if (umbrella.casterId === blade.id) umbrella.spared = author.id;
           const between = [blade.id, author.id];
           this.pending = this.pending.filter((p) => !(p.shot && between.includes(p.casterId) && p.targetId !== null && between.includes(p.targetId)));
-          // (A bot's next blow would free it at once; a player's holds itself back, see attackHeld.)
-          if (blade.state.isBot && blade.targetId === author.id) blade.state.attacking = false;
         },
       });
     }
@@ -2033,11 +2030,6 @@ export class CombatSystem {
       }
       case "cc":
         this.applyControl(caster, target, effect.cc, effect.duration, ability.id, { magic });
-        // A bot mezzing its own target cuts its attack: the next weapon hit or bolt would wake it up at once (a player's holds
-        // itself back, see attackHeld). Not a mez sent back by Spell Reflect: the Guardian did not cast it.
-        if (caster.state.isBot && (effect.cc === "mez" || effect.cc === "toad") && caster.classDef.abilities.includes(ability.id) && caster.targetId === target.id && target.has(effect.cc)) {
-          caster.state.attacking = false;
-        }
         break;
       case "snare":
         if (magic && this.resistsMagic(caster, target, ability.id)) break;
@@ -2142,8 +2134,6 @@ export class CombatSystem {
         this.emit({ kind: "debuff", sourceId: caster.id, targetId: target.id, abilityId: ability.id, detail: "baleLink" });
         break;
       case "vanish":
-        // A bot's next shot would show it at once (a player's holds itself back, see attackHeld).
-        if (caster.state.isBot) caster.state.attacking = false;
         addEffect(caster, "vanished", effect.duration, caster.id);
         break;
       case "unsnare":
@@ -2640,8 +2630,8 @@ export class CombatSystem {
     addEffect(target, cc, this.wornDuration(target, repeated(cc), duration, target.getEffect(cc)?.remaining, source.id), source.id, { magic: options.magic, value: options.sentBack ? 1 : 0 });
     // (Not the crash of his own minecart, nor a teammate on a banana peel.)
     if (this.areEnemies(source, target)) source.stats.controls++;
-    // The bolts of the players' auto attack already on their way would free it: lost (see attackHeld for the next ones).
-    if (cc !== "stun") this.pending = this.pending.filter((p) => !(p.shot && p.way?.abilityId === "auto" && p.targetId === target.id && this.players.get(p.casterId)?.state.isBot === false));
+    // The bolts of the auto attack already on their way would free it: lost (see attackHeld for the next ones).
+    if (cc !== "stun") this.pending = this.pending.filter((p) => !(p.shot && p.way?.abilityId === "auto" && p.targetId === target.id));
     // Un Gardien mez ou stun perd son Rempart.
     const rampart = cc !== "root" ? target.getEffect("rampart") : undefined;
     if (rampart) removeEffect(target, rampart);

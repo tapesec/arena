@@ -62,7 +62,7 @@ const LINES: Record<string, { fr: string; en: string }> = {
   ricochet: { fr: "120 dégâts à 25 m, puis rebondit sur deux autres ennemis : 80 et 50.", en: "120 damage from 25 m, then bounces to two other enemies: 80 and 50." },
   sandTornado: { fr: "Avance lentement pendant 6 s : 40 dégâts par seconde à 2,5 m, et ralentit.", en: "Moves on slowly for 6 s: 40 damage per second within 2.5 m, and slows." },
   poisonBolt: { fr: "150 dégâts en 6 s à 20 m ; la cible reçoit moitié moins de soins.", en: "150 damage over 6 s from 20 m; the target receives half as much healing." },
-  handsUp: { fr: "Tient un ennemi en joue 3 s : s'il agit, 200 dégâts et son action est coupée.", en: "Holds an enemy at gunpoint for 3 s: if it acts, 200 damage and its action is cut." },
+  handsUp: { fr: "Tient un ennemi en joue 3 s : sa 1re compétence est coupée et lui coûte 200 dégâts.", en: "Holds an enemy at gunpoint for 3 s: its 1st ability is cut and costs it 200 damage." },
   gunButt: { fr: "60 dégâts au contact, repousse de 10 m et coupe l'incantation.", en: "60 damage at arm's length, knocks back 10 m and cuts the cast." },
   wolfTrap: { fr: "Un piège invisible à 7,5 m : 60 dégâts et enraciné 8 s. Deux à la fois.", en: "An unseen trap up to 7.5 m away: 60 damage, 8 s root. Two at once." },
   thievingRaven: { fr: "Harcèle la cible 6 s, 25 dégâts par seconde, et vous rapporte son bouclier.", en: "Harries the target for 6 s, 25 damage per second, and brings you its shield." },
