@@ -7,16 +7,17 @@ import { SHOP, SHOP_ITEMS, SHOP_SLOTS, advisedItem, crowdReaches, crowdSeat, ear
 const purse = (money: number, held: Partial<Purse> = {}): Purse => ({ money, crowd: "", potion: "", jewel: "", ...held });
 const item = (id: string) => shopItem(id)!;
 
-test("bought for good: no second purchase in the slot, nothing given back", () => {
+test("bought for good: nothing given back, and what was in the slot is lost", () => {
   const mine = purse(400);
   assert.equal(buyItem(mine, item("gloves")), true);
   assert.deepEqual(mine, purse(240, { jewel: "gloves" }));
   assert.equal(buyItem(mine, item("gloves")), false);
-  assert.equal(buyItem(mine, item("armor")), false);
   // Too dear.
   assert.equal(buyItem(mine, item("lifePotion")), false);
   assert.equal(buyItem(mine, item("salts")), true);
   assert.deepEqual(mine, purse(110, { jewel: "gloves", potion: "salts" }));
+  assert.equal(buyItem(mine, item("antidote")), true);
+  assert.deepEqual(mine, purse(10, { jewel: "gloves", potion: "antidote" }));
 });
 
 test("money: losing in a row pays more, and a purse holds no more than its most", () => {

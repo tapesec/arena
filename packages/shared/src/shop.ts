@@ -50,11 +50,11 @@ export const SHOP = {
 // What a player holds: their money, and an object ("": none) in each slot.
 export type Purse = { money: number } & Record<ShopSlot, string>;
 
-// Each round anyone may buy whatever they can pay, had they it before or a teammate now: one object by slot, as long as the
-// slot is empty.
-export const canBuy = (purse: Purse, item: ShopItem): boolean => !purse[item.slot] && purse.money >= item.price;
+// Each round anyone may buy whatever they can pay, had they it before or a teammate now: one object by slot, over the
+// one it held if any.
+export const canBuy = (purse: Purse, item: ShopItem): boolean => purse[item.slot] !== item.id && purse.money >= item.price;
 
-// Buys it, for good: nothing is given back nor replaced (decided on 2027-01-02). Changes nothing (false) if they cannot.
+// Buys it, for good: nothing is given back, and what was in the slot is lost (decided on 2027-01-02). Changes nothing (false) if they cannot.
 export function buyItem(purse: Purse, item: ShopItem): boolean {
   if (!canBuy(purse, item)) return false;
   purse.money -= item.price;
@@ -117,7 +117,7 @@ export function shopNotes(reading: ShopReading): Record<ShopItemId, number> {
 
 // The object to buy next: the best note among those of the empty slots that can be bought (null: nothing left).
 export function advisedItem(purse: Purse, notes: Record<ShopItemId, number>): ShopItem | null {
-  const open = SHOP_ITEMS.filter((item) => canBuy(purse, item));
+  const open = SHOP_ITEMS.filter((item) => !purse[item.slot] && canBuy(purse, item));
   return open.reduce<ShopItem | null>((best, item) => (!best || notes[item.id] > notes[best.id] ? item : best), null);
 }
 
