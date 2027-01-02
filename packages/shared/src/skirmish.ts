@@ -235,7 +235,7 @@ export const SKIRMISH = {
 export const shopSeconds = (round: number): number => (round <= 1 ? 0 : round === 2 ? SKIRMISH.firstShop : SKIRMISH.shop);
 
 // --- Difficulty of the bots (decided 2026-12-20, the same on both sides since 2027-01-02) ---
-// Each player has a skill from 0 (the clumsiest opponents) to 1 (the bots at their best). By default ("auto") it
+// Each player has a skill from 0 (the clumsiest bots) to 1 (the bots at their best). By default ("auto") it
 // follows their results: a lost match lowers it, a won one raises it, by small steps, kept by the browser. In the
 // lobby the host may instead pick a fixed level. All the bots of a match, allies and opponents, play at the same skill:
 // the level picked, or the mean of the adaptive skills of its players.
@@ -303,6 +303,8 @@ export function skirmishXp(won: boolean): number {
 export interface XpEvent {
   gained: number;
   won: boolean;
+  // The bots followed the skill of the players: the result moves it.
+  auto: boolean;
 }
 
 // A pen, seen from its start zone: the gate stands at the edge of the zone towards the centre of the arena, the pen is

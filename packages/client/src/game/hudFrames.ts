@@ -188,6 +188,7 @@ export function buildMatchFrame(state: MatchStateView, myTeam: number, playerOf?
     camp: myTeam,
     winner: state.winner,
     ...(state.watchers?.has(selfId) && { watching: true }),
+    botsAuto: state.botsAuto ?? true,
     ...(entrant && { entering: { classId: entrant.classId } }),
     humans: [state.humans0 ?? 0, state.humans1 ?? 0],
     ...(state.round ? { round: buildRoundFrame(state, myTeam, playerOf) } : {}),

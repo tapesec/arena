@@ -518,7 +518,9 @@ test("bots: one level for both camps, the mean skill of the players", () => {
 test("bots: the level picked by the host goes for both camps, that of a guest counts for nothing", () => {
   const hosted = playing({ skill: 0.9, fixed: 0.1 }, { skill: 0.7 });
   for (const level of [0, 1].flatMap((team) => levels(hosted.room, team))) assert.deepEqual(level, skirmishBotLevel(0.1));
+  assert.equal(hosted.state.botsAuto, false);
   const guest = playing({ skill: 0.25 }, { skill: 0.75, fixed: 1 });
+  assert.equal(guest.state.botsAuto, true);
   for (const level of [0, 1].flatMap((team) => levels(guest.room, team))) assert.deepEqual(level, skirmishBotLevel(0.5));
 });
 
@@ -528,5 +530,13 @@ test("bots: a player gone, all change level together at the next round", () => {
   assert.equal(room.bots.length, 5);
   for (const bot of room.bots) assert.deepEqual(bot.level, skirmishBotLevel(0.5));
   room.beginRound();
+  for (const bot of room.bots) assert.deepEqual(bot.level, skirmishBotLevel(0.25));
+});
+
+test("bots: a player who never finished loading no longer counts once the fight starts", () => {
+  const { room, clients } = playing({ skill: 0.25 }, { skill: 0.75 });
+  room.loadProgress.set(clients[0].sessionId, 100);
+  room.startFight();
+  assert.equal(room.bots.length, 5);
   for (const bot of room.bots) assert.deepEqual(bot.level, skirmishBotLevel(0.25));
 });

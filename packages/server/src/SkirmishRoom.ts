@@ -989,6 +989,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.broadcast("launch");
       const leader = this.clients.find((c) => this.leads(c));
       this.partyLevel = (leader && this.skills.get(leader.sessionId)?.fixed) ?? null;
+      this.state.botsAuto = this.partyLevel === null;
       this.party.lobbyId = null;
       // From now on some may only watch: the state no longer says how to come in.
       this.state.party = "-";
@@ -1031,7 +1032,6 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 
   private startMatch() {
     this.matchStartedAt = this.elapsedMs;
-    this.updateBotSkill();
     this.pathfinder = new Pathfinder();
     this.state.players.forEach((player, id) => {
       const classDef = skirmishClass(isSkirmishClass(player.classId, player.team) ? player.classId : SKIRMISH_CLASSES[0], player.team, readBar(player.bar));
@@ -1064,7 +1064,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   }
 
   // At the start of each round: players may have come or gone. (A bot that takes over during a round plays at the level
-  // of the others.)
+  // of the others; with no player left, the bots keep theirs.)
   private updateBotSkill() {
     const players = this.clients.filter((c) => this.state.players.get(c.sessionId)?.isBot === false).map((c) => this.skills.get(c.sessionId));
     if (players.length === 0) return;
@@ -1216,6 +1216,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.combat.confine = null;
     if (this.state.round === 1) {
       this.replaceUnloadedPlayers();
+      this.updateBotSkill();
       this.state.loading.clear();
     }
   }
@@ -1449,7 +1450,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       const player = state.players.get(client.sessionId);
       if (!player || player.isBot) continue;
       const won = player.team === winner;
-      const event: XpEvent = { gained: skirmishXp(won), won };
+      const event: XpEvent = { gained: skirmishXp(won), won, auto: this.state.botsAuto };
       client.send("xp", event);
       this.reportPlayer(client.sessionId, "fin");
     }

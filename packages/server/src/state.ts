@@ -265,6 +265,8 @@ export const ArenaState = schema(
     // Best player of the round that has just ended, both teams together ("" while it is played, or if nobody did anything).
     roundBest: t.string().default(""),
     intro: t.boolean().default(false),
+    // The bots follow the skill of the players (false: the host picked their level): only then does the result move it.
+    botsAuto: t.boolean().default(true),
     // The shop is open.
     shop: t.boolean().default(false),
     purses: t.map(PurseState).view(),

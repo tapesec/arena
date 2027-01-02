@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SKIRMISH_SKILL, clampSkill, sentSkill, nextSkill } from "./skirmish";
 
-test("the adaptive skill of the 3v3 opponents follows the results, within 0 and 1", () => {
+test("the adaptive skill of the 3v3 players follows the results, within 0 and 1", () => {
   assert.equal(clampSkill(undefined), SKIRMISH_SKILL.start);
   assert.equal(clampSkill(Number.NaN), SKIRMISH_SKILL.start);
   assert.equal(clampSkill(4), 1);
-  // Enough defeats from the start: down to the clumsiest opponents, never below.
+  // Enough defeats from the start: down to the clumsiest bots, never below.
   let skill: number = SKIRMISH_SKILL.start;
   for (let i = 0; i < 5; i++) skill = nextSkill(skill, false);
   assert.equal(skill, 0);

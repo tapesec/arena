@@ -124,7 +124,7 @@ Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis).
   change à chaque partie (2026-12-25) : la Lame est donc en face trois fois sur quatre, et une fois sur quatre il n'y a pas de Prêtre.
 - Un nouveau venu rejoint le camp qui a le moins de joueurs. Une équipe peut avoir plusieurs fois la même classe, et ne voit pas les
   classes choisies en face. Un joueur qui part pendant le chargement est remplacé par un bot de la même classe.
-- Choix de la **difficulté des bots adverses** (voir Bots).
+- Choix de la **difficulté des bots**, par l'hôte (voir Bots).
 
 ## Salons (construits le 2026-12-28)
 
@@ -420,7 +420,8 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
 - **Le même niveau pour tous les bots, alliés et adverses** (2027-01-02, décision du concepteur : des alliés au mieux contre
   des adversaires faciles, c'était trop avantageux). En auto, la moyenne des niveaux des joueurs présents, les deux camps
   confondus ; si l'hôte choisit un niveau, celui-là pour tous. Recalculé au début de chaque manche, selon qui est arrivé ou
-  parti. Sans aucun joueur : les bots au mieux. Code : `updateBotSkill` (`SkirmishRoom.ts`).
+  parti. Entre bots seulement : au mieux. Le niveau auto d'un joueur ne bouge qu'après une partie en auto, selon le réglage de
+  l'hôte et non le sien. Code : `updateBotSkill` (`SkirmishRoom.ts`).
 - **Auto** (par défaut) : on commence à 0,3 ; une défaite enlève 0,1, une victoire ajoute 0,05, soit un niveau et un
   demi-niveau de l'affichage sur 10, et le niveau reste sur ces pas (0,15 et 0,1 jusqu'au 2026-12-21 : un dixième d'écart
   était un trop grand saut pour un seul match, voir le calibrage). Le navigateur garde
