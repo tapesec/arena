@@ -25,7 +25,7 @@
 > **Attaque automatique refaite** (2027-01-02, branche `steady-attack`) : appuyer = attaquer, jamais arrêter ; elle se retient seule sur une cible
 > sous contrôle ; sur téléphone, glisser depuis son bouton choisit l'ennemi (les deux boutons de cible sont partis). Règles : `gdd.md`, « Attaque
 > automatique ». Une compétence lancée sur un ennemi l'allume. Mise en ligne demandée par le concepteur le même jour. Reste :
-> ses retours sur le glissé au pouce ; les ombrelles de la Lame de l'Aube (un tir automatique lui donne un Éclat, laissé ainsi) ; branche `bots-hold-fire` : la même retenue pour les bots, à mettre en ligne avec l'accord du concepteur.
+> ses retours sur le glissé au pouce ; les ombrelles de la Lame de l'Aube (un tir automatique lui donne un Éclat, laissé ainsi) ; branche `bots-hold-fire` : la même retenue pour les bots, mise en ligne le même jour à sa demande. Leurs compétences cassent encore les contrôles d'un allié : à voir avec lui.
 >
 > **Tunnel de conversion** (2027-01-02), branche `conversion-funnel`, mise en ligne le même jour à la demande du concepteur :
 > de l'accueil à la partie relancée, en haut du tableau CloudWatch et dans `npm run retention` (`deploy/README.md`, Observabilité).
