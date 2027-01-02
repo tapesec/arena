@@ -432,6 +432,23 @@ describe("the Mirage, more", () => {
     assert.ok(lost(foe) > before);
   });
 
+  it("a control just landed is not freed by a bolt of a player's attack already in the air; a bot's still does", () => {
+    for (const bot of [false, true]) {
+      mirage.state.isBot = bot;
+      foe.effects = [];
+      foe.state.z = Z + 14;
+      world.combat.setTarget("z", "f");
+      mirage.swingTimer = 0;
+      mirage.state.attacking = true;
+      world.run(0.1);
+      world.combat["applyControl"](mirage, foe, "root", 3, "frostNova");
+      assert.ok(foe.has("root"));
+      mirage.state.attacking = false;
+      world.run(1);
+      assert.equal(foe.has("root"), !bot);
+    }
+  });
+
   it("an ability cast on an enemy turns the attack of a player on, not one refused, without a target, nor a bot's", () => {
     world.combat.setTarget("z", "f");
     foe.state.z = Z + 200;

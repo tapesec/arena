@@ -2640,6 +2640,8 @@ export class CombatSystem {
     addEffect(target, cc, this.wornDuration(target, repeated(cc), duration, target.getEffect(cc)?.remaining, source.id), source.id, { magic: options.magic, value: options.sentBack ? 1 : 0 });
     // (Not the crash of his own minecart, nor a teammate on a banana peel.)
     if (this.areEnemies(source, target)) source.stats.controls++;
+    // The bolts of the players' auto attack already on their way would free it: lost (see attackHeld for the next ones).
+    if (cc !== "stun") this.pending = this.pending.filter((p) => !(p.shot && p.way?.abilityId === "auto" && p.targetId === target.id && this.players.get(p.casterId)?.state.isBot === false));
     // Un Gardien mez ou stun perd son Rempart.
     const rampart = cc !== "root" ? target.getEffect("rampart") : undefined;
     if (rampart) removeEffect(target, rampart);
@@ -3198,6 +3200,8 @@ export class CombatSystem {
     if (ability.id === "golem" && golem && caster.targetId) {
       if (golem.targetId === caster.targetId) return;
       this.setTarget(golem.id, caster.targetId);
+      // (Like any ability cast on an enemy, see useAbility.)
+      if (!caster.state.isBot) caster.state.attacking = true;
       const sent: AbilityUsedEvent = { casterId: caster.id, abilityId: "golemSent", targetId: caster.targetId };
       return this.out.broadcast("ability", sent);
     }
