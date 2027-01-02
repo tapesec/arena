@@ -2128,7 +2128,7 @@ export const REACTIVE_WINDOW = 5;
 // Movements the server imposes on a character: thrown back, hauled in by a chain, leaping.
 // "escort": walked somewhere by the server, on the ground (3v3: out of its pen before the gates come down).
 // "cart": riding the Builder's minecart.
-export type ForcedMoveKind = "knockback" | "pull" | "leap" | "toss" | "rescue" | "escort" | "cart";
+export type ForcedMoveKind = "knockback" | "pull" | "leap" | "toss" | "rescue" | "escort" | "cart" | "slip";
 
 // Seconds between the use of a spell that flies (AbilityDef.bolt) and its arrival, thrown from this distance (m).
 export function boltTime(bolt: { release: number; speed?: number }, distance: number): number {

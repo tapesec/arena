@@ -87,16 +87,22 @@ const OUTLINE_WIDTH = 0.014;
 // Thin ribs side by side: a full line would blacken them (share of the width of the others, under the pointer too).
 const UMBRELLA_OUTLINE = 0.3;
 const outlineShares = new WeakMap<AbstractMesh, number>();
-// The scale of what folds away (the sails), as worn: lit under the pointer while it is folded, its line would come back huge.
+// The scale of each mesh as worn, taken the first time it is outlined. Some shrink to nothing for a while (the sails folded, the
+// halo of Ambrose once he is dead, a shield while its bearer drinks): under the pointer just then, their line was worked out
+// again for that size, and came back as a black ball three meters wide (2027-01-02).
 const outlineScales = new WeakMap<AbstractMesh, number>();
 export function outline(meshes: AbstractMesh[], color: Color3 = OUTLINE_COLOR, width = OUTLINE_WIDTH) {
   const scale = new Vector3();
   for (const mesh of meshes) {
     if (NO_SHADOW_PIECES.test(mesh.name)) continue;
-    mesh.computeWorldMatrix(true).decompose(scale);
+    let worn = outlineScales.get(mesh);
+    if (worn === undefined) {
+      mesh.computeWorldMatrix(true).decompose(scale);
+      outlineScales.set(mesh, (worn = Math.abs(scale.x)));
+    }
     mesh.renderOutline = true;
     mesh.outlineColor = color;
-    mesh.outlineWidth = (width * (outlineShares.get(mesh) ?? 1)) / Math.max(1e-4, outlineScales.get(mesh) ?? Math.abs(scale.x));
+    mesh.outlineWidth = (width * (outlineShares.get(mesh) ?? 1)) / Math.max(1e-4, worn);
   }
 }
 

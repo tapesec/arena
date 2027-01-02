@@ -131,6 +131,12 @@ import {
   MIRROR_RADIUS,
   normalizeAngle,
   type Body,
+  AFFLICTIONS,
+  SALTS_FREE,
+  SHOP,
+  crowdReaches,
+  crowdSeat,
+  type CrowdThrow,
 } from "@arena/shared";
 import { initVitals, isGolem, isIdol, isImage, isMirror, isPlanted, type ActiveEffect, type ForcedMove, type PlayerRuntime, type RepeatedControl } from "./PlayerRuntime";
 import { addEffect, removeEffect } from "./combat/effectStore";
@@ -186,6 +192,13 @@ export interface Tornado extends Position {
   effect: Extract<AbilityEffect, { type: "tornado" }>;
 }
 
+// A banana peel thrown by the crowd: for whom, whoever walks on it slips.
+export interface Peel extends Position {
+  id: number;
+  throwerId: string;
+  team: number;
+}
+
 // The one she threw: whom it has struck on its way out, or on its way back, and who gave her a Glint.
 interface ThrownUmbrella {
   casterId: string;
@@ -221,6 +234,8 @@ export interface CombatOutput {
   // The traps laid, or the tornadoes, changed.
   traps?(traps: readonly Trap[]): void;
   tornadoes?(tornadoes: readonly Tornado[]): void;
+  // The banana peels on the sand changed.
+  peels?(peels: readonly Peel[]): void;
   // The Builder sets up his ballista there; the Necromancer raises someone dead: units.
   ballista?(caster: PlayerRuntime, at: Position, effect: Extract<AbilityEffect, { type: "ballista" }>): void;
   specter?(caster: PlayerRuntime, dead: PlayerRuntime, effect: Extract<AbilityEffect, { type: "specter" }>): void;
@@ -466,6 +481,9 @@ export class CombatSystem {
   private trapSeq = 0;
   private tornadoes: Tornado[] = [];
   private tornadoSeq = 0;
+
+  private peels: Peel[] = [];
+  private peelSeq = 0;
 
   private smokes: Smoke[] = [];
   private smokeSeq = 0;
@@ -750,6 +768,7 @@ export class CombatSystem {
     }
     this.updateNets(dt);
     this.updateTraps();
+    this.updatePeels();
     this.updateTornadoes(dt);
     for (const p of alive) if (p.alive) this.updateSwarm(p);
     this.stopProjectiles();
@@ -947,7 +966,7 @@ export class CombatSystem {
     if (!this.sees(player.state, idol.state)) return;
     player.swingTimer = interval * dexterityFactor(player);
     this.noteAction(player);
-    if (range) this.shoot(player, idol);
+    if (range) this.shoot(player, idol, damage);
     else this.dealDamage(player, idol, damage, "auto", { melee: true });
   }
 
@@ -1064,14 +1083,16 @@ export class CombatSystem {
     attacker.swingTimer = interval;
     this.noteAction(attacker);
     attacker.lastStrikeAt = this.time;
-    if (range) return this.shoot(attacker, target);
-    this.dealDamage(attacker, target, attacker.classDef.autoAttack.damage, "auto", { melee: true });
+    const double = this.strikesDouble(attacker);
+    const damage = attacker.classDef.autoAttack.damage * (double ? 2 : 1);
+    if (range) return this.shoot(attacker, target, damage, double);
+    this.dealDamage(attacker, target, damage, "auto", { melee: true, double });
   }
 
   // Ranged basic attack: the gesture starts now (shown to everyone), the bolt hits at the end of its flight. Neither
   // dodged nor blocked (not a melee hit); lost if the caster or the target died meanwhile.
-  private shoot(attacker: PlayerRuntime, target: PlayerRuntime) {
-    const shot: AbilityUsedEvent = { casterId: attacker.id, abilityId: "auto", targetId: target.id };
+  private shoot(attacker: PlayerRuntime, target: PlayerRuntime, damage: number, double = false) {
+    const shot: AbilityUsedEvent = { casterId: attacker.id, abilityId: "auto", targetId: target.id, ...(double && { double }) };
     this.out.broadcast("ability", shot);
     const blinded = attacker.has("blinded");
     this.pending.push({
@@ -1089,8 +1110,8 @@ export class CombatSystem {
           hit.lastEngagedAt = this.time;
           return this.emit({ kind: "missed", sourceId: caster.id, targetId: hit.id, abilityId: "auto" });
         }
-        if (this.parried(caster, hit, "auto", caster.classDef.autoAttack.damage)) return;
-        this.dealDamage(caster, hit, caster.classDef.autoAttack.damage, "auto");
+        if (this.parried(caster, hit, "auto", damage)) return;
+        this.dealDamage(caster, hit, damage, "auto", { double });
       },
     });
   }
@@ -2381,7 +2402,8 @@ export class CombatSystem {
     // melee : coup de mêlée (critique, évitement, Brise armure) ; avoidanceDone : évitement et interception déjà
     // tranchés (attaque spéciale, Charge) ; dot : tic d'un effet sur la durée.
     // linked: what the Bale Link passes on, as it is: neither increased nor passed on again.
-    { melee = false, avoidanceDone = false, dot = false, linked = false, volley }: { melee?: boolean; avoidanceDone?: boolean; dot?: boolean; linked?: boolean; volley?: Volley } = {},
+    // double: what the gloves did, told with the damage.
+    { melee = false, avoidanceDone = false, dot = false, linked = false, double = false, volley }: { melee?: boolean; avoidanceDone?: boolean; dot?: boolean; linked?: boolean; double?: boolean; volley?: Volley } = {},
   ) {
     if (!target.alive) return;
     // Lame en nuée : ni coup, ni trait, ni tic ne porte.
@@ -2430,7 +2452,7 @@ export class CombatSystem {
       if (broken) removeEffect(target, shield);
       // detail: the shield holds ("shield", "bubble") or has just been used up ("shieldBroken", "bubbleBroken").
       const name = shield.kind === "bubble" ? "bubble" : "shield";
-      this.emit({ kind: "absorbed", sourceId: source.id, targetId: target.id, abilityId, amount: absorbed, detail: broken ? `${name}Broken` : name, ...(dot && { dot: true }) });
+      this.emit({ kind: "absorbed", sourceId: source.id, targetId: target.id, abilityId, amount: absorbed, detail: broken ? `${name}Broken` : name, ...(double && amount <= 0 && { double }), ...(dot && { dot: true }) });
       if (amount <= 0) return;
     }
 
@@ -2447,7 +2469,7 @@ export class CombatSystem {
     target.stats.damageTaken += hpBefore - state.hp;
     if (killed && enemy) credited.stats.kills++;
     if (enemy) this.addToContracts(source, target, hpBefore - state.hp, abilityId);
-    this.emit({ kind: "damage", sourceId: source.id, targetId: target.id, abilityId, amount, crit, killed, ...(dot && { dot: true }), ...(melee && { melee }) });
+    this.emit({ kind: "damage", sourceId: source.id, targetId: target.id, abilityId, amount, crit, killed, ...(double && { double }), ...(dot && { dot: true }), ...(melee && { melee }) });
 
     for (const id of binders) {
       const binder = this.players.get(id);
@@ -2491,6 +2513,9 @@ export class CombatSystem {
   private increasedDamage(source: PlayerRuntime, target: PlayerRuntime, amount: number, melee: boolean): number {
     // Buff de puissance : plus de dégâts, en mêlée comme avec les sorts (tics compris).
     amount *= powerFactor(source);
+    // The jewels of the shop; what someone summoned strikes with theirs.
+    if (((source.owner && this.players.get(source.owner)) || source).jewel === "talisman") amount *= 1 + SHOP.talisman;
+    if (target.jewel === "armor") amount *= 1 - SHOP.armor;
     // Brise armure : la cible subit plus de dégâts de mêlée (attaques automatiques et techniques).
     if (melee && target.has("armorBroken")) amount *= 1 + ARMOR_BREAK_BONUS;
 
@@ -2605,8 +2630,8 @@ export class CombatSystem {
       return;
     }
     addEffect(target, cc, this.wornDuration(target, repeated(cc), duration, target.getEffect(cc)?.remaining, source.id), source.id, { magic: options.magic, value: options.sentBack ? 1 : 0 });
-    // (Not the crash of his own minecart.)
-    if (source !== target) source.stats.controls++;
+    // (Not the crash of his own minecart, nor a teammate on a banana peel.)
+    if (this.areEnemies(source, target)) source.stats.controls++;
     // Un Gardien mez ou stun perd son Rempart.
     const rampart = cc !== "root" ? target.getEffect("rampart") : undefined;
     if (rampart) removeEffect(target, rampart);
@@ -2640,6 +2665,7 @@ export class CombatSystem {
     state.comboTarget = "";
     // The target is kept: the client still shows it and only sends it when it changes.
     player.swingTimer = 0;
+    player.gloveHits = 0;
     player.cooldowns.clear();
     player.globalReadyAt = 0;
     player.queuedAfterGlobal = "";
@@ -3356,7 +3382,7 @@ export class CombatSystem {
     if (blocked) {
       const source = this.players.get(move.sourceId);
       if (move.wallStun > 0 && source) this.applyControl(source, player, "stun", move.wallStun, move.abilityId);
-      if (move.kind !== "leap") return;
+      if (move.kind !== "leap" && move.kind !== "slip") return;
     }
     move.onEnd?.();
   }
@@ -3783,6 +3809,121 @@ export class CombatSystem {
     }
   }
 
+  // --- The shop (see shared/shop.ts) ---
+
+  // Gloves: one basic attack in a few strikes double.
+  private strikesDouble(attacker: PlayerRuntime): boolean {
+    if (attacker.jewel !== "gloves") return false;
+    attacker.gloveHits = (attacker.gloveHits + 1) % SHOP.gloves;
+    return attacker.gloveHits === 0;
+  }
+
+  // True if the potion was drunk; otherwise the player is told why it stays in their pocket.
+  drink(id: string, item: string): boolean {
+    const player = this.players.get(id);
+    if (!player?.alive) return false;
+    const refuse = (code: GameErrorCode) => {
+      this.sendError(player, code);
+      return false;
+    };
+    if (item === "salts") {
+      const held = player.effects.filter((e) => SALTS_FREE.includes(e.kind));
+      if (!held.length) return refuse("notHeld");
+      for (const effect of held) removeEffect(player, effect);
+      player.flight = null;
+    } else {
+      // (Only the salts are taken under a control.)
+      if (player.incapacitated) return refuse("incapacitated");
+      if (item === "antidote") {
+        const ills = player.effects.filter((e) => AFFLICTIONS.includes(e.kind));
+        if (!ills.length) return refuse("nothingToCure");
+        for (const effect of ills) removeEffect(player, effect);
+      } else if (item === "lifePotion") {
+        if (player.state.hp >= player.state.maxHp) return refuse("fullLife");
+        this.restoreHp(player, player, player.state.maxHp * SHOP.life, item);
+      } else return false;
+    }
+    const used: AbilityUsedEvent = { casterId: id, abilityId: item, targetId: id };
+    this.out.broadcast("ability", used);
+    return true;
+  }
+
+  // Someone in the first row of this player's camp throws it there; they may be dead. True if it was thrown.
+  throwFromCrowd(id: string, item: "stone" | "banana", at: Position): boolean {
+    const player = this.players.get(id);
+    if (!player) return false;
+    const { team } = player.state;
+    if (!crowdReaches(team, at) || ARENA.blocked(at, 0)) {
+      this.sendError(player, "crowdReach");
+      return false;
+    }
+    const to = { x: at.x, z: at.z };
+    const { flight } = SHOP[item];
+    const thrown: CrowdThrow = { item, team, playerId: id, from: crowdSeat(team, to), to, flight };
+    this.out.broadcast("crowdThrow", thrown);
+    if (item === "stone") this.stones = [...this.stones.filter((s) => s.lands > this.time), { team, to, lands: this.time + flight }];
+    this.pending.push({
+      at: this.time + flight,
+      casterId: id,
+      targetId: null,
+      run: (thrower) => {
+        if (item === "banana") return this.keepPeels([...this.peels, { id: ++this.peelSeq, throwerId: id, team, ...to }]);
+        for (const enemy of this.players.values()) {
+          if (!enemy.alive || !this.areEnemies(thrower, enemy) || untouchable(thrower, enemy)) continue;
+          if (distance(enemy.state, to) <= SHOP.stone.radius) this.applyControl(thrower, enemy, "stun", SHOP.stone.stun, "stone");
+        }
+      },
+    });
+    return true;
+  }
+
+  // A stone of this team is on its way to this place.
+  private stones: { team: number; to: Position; lands: number }[] = [];
+  stoneComing(team: number, at: Position): boolean {
+    return this.stones.some((s) => s.team === team && s.lands > this.time && distance(s.to, at) <= SHOP.stone.radius);
+  }
+
+  get peelsLaid(): readonly Peel[] {
+    return this.peels;
+  }
+
+  private keepPeels(peels: Peel[]) {
+    this.peels = peels;
+    this.out.peels?.(peels);
+  }
+
+  // Whoever walks on one, of either camp, slides on the way they were going, then falls.
+  private updatePeels() {
+    for (const peel of this.peels) {
+      const thrower = this.players.get(peel.throwerId);
+      const from = (p: PlayerRuntime) => this.tickStart.get(p.id) ?? p.state;
+      const walks = (p: PlayerRuntime) => p.alive && !p.forced && !p.has("batSwarm") && (!p.owner || isGolem(p)) && distance(from(p), p.state) > 1e-3;
+      const caught = [...this.players.values()].find((p) => walks(p) && distanceToStretch(peel, from(p), p.state) <= SHOP.banana.radius);
+      if (!caught) continue;
+      this.keepPeels(this.peels.filter((p) => p !== peel));
+      const start = from(caught);
+      const gap = distance(start, caught.state);
+      const { slide, slideTime, down } = SHOP.banana;
+      const slip: AbilityUsedEvent = { casterId: peel.throwerId, abilityId: "bananaSlip", targetId: caught.id };
+      this.out.broadcast("ability", slip);
+      caught.lastEngagedAt = this.time;
+      this.startForced(caught, {
+        kind: "slip",
+        height: 0,
+        direction: { x: (caught.state.x - start.x) / gap, z: (caught.state.z - start.z) / gap },
+        duration: slideTime,
+        // (Slower and slower.)
+        progress: (elapsed) => slide * (1 - (1 - elapsed / slideTime) ** 2),
+        sourceId: peel.throwerId,
+        abilityId: "banana",
+        wallStun: 0,
+        onEnd: () => {
+          if (caught.alive) this.applyControl(thrower ?? caught, caught, "stun", down, "banana");
+        },
+      });
+    }
+  }
+
   // It finds a shield on its victim: off with it, back to its master. True: it is done.
   private ravenSteals(victim: PlayerRuntime, raven: ActiveEffect): boolean {
     const thief = this.players.get(raven.sourceId);
@@ -3866,6 +4007,7 @@ export class CombatSystem {
     }
     this.pending = [];
     this.thrown = [];
+    this.keepPeels([]);
   }
 
   // The bar of the cast goes back, a little less at each hit of the same cast (see castPushback).

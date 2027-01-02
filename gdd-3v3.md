@@ -107,7 +107,7 @@ Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis).
   d'annonce écrite du dernier survivant (la voix salue seulement celui qui gagne la manche seul debout).
 - **Élimination** : le portrait du vaincu se fend et s'éteint, avec qui l'a tué et avec quoi.
 - **Mort** : un bandeau dit qui, avec quoi, les trois derniers coups reçus et leur part des dégâts, et les PV soignés dans la manche.
-- **Entre deux manches** : gagnée ou perdue, le score, le meilleur joueur des deux équipes ; rien d'autre.
+- **Entre deux manches** : gagnée ou perdue, le score, le meilleur joueur des deux équipes et, depuis le 2027-01-02, l'argent gagné.
 - **Fin de partie** : manches gagnées et perdues, puis pour les six joueurs éliminations, dégâts infligés et subis, soins reçus.
   Tout est sur les côtés, le centre de l'arène reste libre. L'XP gagnée n'y est pas encore.
 - **Infobulle d'une compétence** au doigt : dans la salle d'attente et avant le combat seulement, jamais pendant.
@@ -203,18 +203,17 @@ La salle `arena3v3`, à compte à rebours, n'est plus proposée par le jeu : ell
 
 - **Des manches en match à mort**, sans objectif à prendre. Une manche se gagne en éliminant toute l'équipe adverse ;
   tout le monde revient ensemble à la manche suivante.
-- **Victoire à 2 manches d'avance** (demande du 2026-12-19, à la place des « 2 manches gagnantes » décidées le
+- **Victoire à 4 manches gagnantes depuis le 2027-01-02** (voir « Boutique entre les manches »). Avant : 2 manches d'avance (demande du 2026-12-19, à la place des « 2 manches gagnantes » décidées le
   2026-12-16) : 2-0, 3-1, 4-2… Une manche où les derniers meurent ensemble ne compte pour personne : elle est en
   somme rejouée.
 - **2 minutes de combat libre au plus par manche** ; passé ce délai, la **zone se resserre** sur le centre en 30 s, pour qu'une manche ne dépasse pas 2 min 30 et une partie en trois manches 8 min. Ce
   resserrement empêche de fuir ou de se cacher : hors de la zone, on perd 10 % de sa vie par seconde, ce qui finit par dépasser les soins.
 - **Remise à neuf entre les manches** (vie, recharges), 4 s de pause après la dernière élimination ; chacun revient
   dans son enclos, grilles baissées.
-- **Déroulé** : chargement, puis l'ouverture (première manche seulement, 17 s avec le décompte, décidée le 2026-12-29) : Tyler souhaite la
-  bienvenue aux créatures d'Evenmark pendant que la caméra s'approche de toute l'arène (10 s) ; la foule rugit et les grilles se lèvent, celle de son
-  enclos puis celle d'en face (4,4 s) ; retour à la vue de jeu, décompte 3, 2, 1, trompette. Qui arrive en cours d'accueil ne l'entend pas. Durées :
-  `SKIRMISH.gateDelay` (fin de l'accueil) et `intro`. Aux manches suivantes, seulement le titre de la manche et le décompte. Les joueurs sont retenus dans leur
-  enclos jusqu'à la trompette.
+- **Déroulé (depuis le 2027-01-02)** : chargement, puis l'ouverture, 10 s à la première manche seulement : Tyler souhaite la bienvenue aux créatures d'Evenmark pendant que la
+  caméra s'approche de toute l'arène (7 s), puis elle revient sur l'enclos, la foule rugit et les grilles se lèvent pendant le décompte 3, 2, 1, puis trompette. Pas de boutique à la première
+  manche. Qui arrive en cours d'accueil ne l'entend pas. Durées : `SKIRMISH.intro`, `firstShop`, `shop`, `shopEnter` et `countdown`. Aux manches suivantes, la boutique puis le décompte. Les
+  joueurs sont retenus dans leur enclos jusqu'à la trompette.
 - **Sons des manches** : quand le combat part, une annonce propre à son camp (fanfare pour l'Aube, thème plus sombre pour le Crépuscule), puis de temps en temps un cor
   de guerre (le premier entre 18 et 30 s, puis toutes les 25 à 50 s), jusqu'à la fin de la manche. Sous tout cela, une **musique de combat** joue sans coupure de
   l'ouverture à la fin du match (demandé le 2026-12-29, à la place des tambours) ; elle baisse quand un commentateur parle. Sons et musique viennent d'ElevenLabs.
@@ -615,7 +614,7 @@ pendue au bout du manche.
 | | Trait maléfique, Filet, Relève, Lien maléfique | 49 % |
 
   À lire avec les barres de départ, dans les mêmes conditions : Zahra 28 %, Knave 49 %, Jabal 19 %, Tolla 55 %. « Haut les mains ! », Coup de crosse et Piège à loup ensemble (86 %) dépassent ce qui a été écarté ailleurs. **Le Ricochet change tout pour Zahra** (120 dégâts toutes les 2 s, sans incantation) : à régler avec le concepteur.
-- **Plus tard** *(ouvert, à discuter avec le concepteur)* : une boutique d'achat dans l'arène, entre les manches, avec peut-être des potions qui guérissent les afflictions. Pas de compétence du Prêtre pour cela en attendant.
+- **Boutique entre les manches** : voir « Boutique entre les manches ». Pas de compétence du Prêtre contre les afflictions en attendant.
 
 ## Choisir ses compétences (2026-12-29)
 
@@ -896,6 +895,69 @@ de lumière et Onde de choc sacrée sont sur la barre du 3v3** (section 1) ; les
   - *Pas de lumière* : refusé sous root ; un mur arrête la téléportation ; le halo soigne aussi le Prêtre.
 
 ---
+
+## Boutique entre les manches (2027-01-02, construite)
+
+Avant chaque manche, on achète des objets avec l'argent gagné pendant le match, à la manière de Counter-Strike. Cet argent ne sort pas du match.
+
+**Décidé par le concepteur**
+
+- **Match en 4 manches gagnantes** (4 à 7 manches), à la place des 2 manches d'avance, pour laisser à l'argent le temps de compter.
+- **Caillou de la foule** : visé au sol, sans cible ; un spectateur du premier rang, **du camp du joueur**, le lance à **15 m** au plus (60 % du sable couvert ; 25 m en couvraient 94 %) ; rayon de 1 m ; 300 ms de vol, sans geste d'annonce (pour garder le côté réactif), stun 3 s.
+- **Peau de banane** : visée, lancée dans l'arène ; qui marche dessus tombe, allié compris.
+- **Potion de vie** : 50 % de la vie. **Antidote** : retire les afflictions. Une potion qui retire les contrôles (nom à trouver).
+- **Mourir fait perdre tous ses objets** ; qui survit à la manche garde ceux qu'il n'a pas consommés, passifs compris.
+- **Un mort peut encore lancer** le caillou ou la banane qu'il a achetés, jusqu'à la fin de la manche. Les bots morts aussi (2027-01-02) ; leur banane protège alors n'importe quel allié poursuivi.
+- **Pas de boutique à la première manche** (à l'essai, 2027-01-02) : la faire surgir après l'arrivée dans l'arène était brutal. On se bat d'abord ; les 300 pièces de départ s'ajoutent au gain de la
+  manche (500 à 700 pièces à la manche 2). Entre deux manches, l'arène passe au noir, puis le marchand monte, salue, et les objets arrivent (1 s, hors décompte). 15 s la première fois, 10 ensuite.
+- **Tous les objets sont montrés tout de suite**, ceux qui coûtent trop cher grisés. Pas de version réduite pour les nouveaux joueurs : leur prise en
+  main sera pensée plus tard, avec la boucle de rétention.
+- **De l'argent même en perdant** la manche ; les éliminations en rapportent.
+
+- **Chacun achète ce qu'il veut tant qu'il a l'argent** (2027-01-02), bots compris : plus de limite d'un caillou par équipe.
+- **Cailloux à la suite sur la même personne** : la règle commune des étourdissements s'applique (3 s, puis 1,5 s, puis 0,75 s, puis immunité). Un bot ne fait pas lancer le sien là où celui d'un allié est déjà en vol.
+- **Aides en combat** (2027-01-02) : la potion bat en vert quand elle sert (vie à 50 % ou moins, affliction, contrôle) et reste éteinte tant qu'elle serait refusée ; le caillou bat en or quand un ennemi à portée incante ou est immobilisé (`potionUse`, `crowdUse`). Pas de limite dans le temps pour l'instant. Rien pour la banane.
+- **À chaque lancer** : « Le public est du côté de Lull » sous le score, et un commentateur le dit au premier caillou du match et à la première banane du match (`CROWD_LINES`), une fois chacun ; si une mort a pris la parole, au lancer suivant du même objet (concepteur, 2027-01-02). Les trois phrases de glissade enregistrées ne servent plus.
+- **Trois emplacements** : une action du public (caillou ou banane), une potion (vie, antidote ou sels de réveil), un bijou passif. Ils remplacent la relique et l'arme prévues plus haut.
+- **Banane** : visible de tous, glissade de 3 m puis 1,5 s au sol. **Potion de vie** : rachetable à chaque manche, comme tous les consommables et les actions du public (une par match jusqu'au 2027-01-02). **Sels de réveil** : utilisables sous contrôle, sans immunité ensuite.
+- **Bijoux** : talisman (+10 % de tous les dégâts), gants (une attaque de base sur trois frappe double : poing en flamme dorée, éclat et anneau dorés à l'impact, chiffre doré « ×2 »), armure (-10 % de tous les dégâts reçus).
+- **Argent** : 300 au départ ; manche gagnée 200, perdue 300, puis 350 et 400 pour des défaites d'affilée ; 50 à toute l'équipe par ennemi éliminé ; 800 au plus.
+- **Prix** (baissés de 35 % par le concepteur le 2027-01-02) : antidote 100, banane 130, sels 130, gants 160, talisman 200, armure 200, potion de vie 260, caillou 290.
+- **Manches suivantes** : résultat 4 s (avec l'argent gagné), boutique 10 s dans l'enclos (15 s à la manche 2), décompte 3 s ; tous les joueurs humains prêts, on passe au décompte.
+- **Achats** (concepteur, 2027-01-02) : un bouton « Acheter » sous chaque objet, absent s'il est trop cher ou si l'emplacement est déjà pris ; un achat est définitif, ni rendu ni remplacé, et fait un bruit de pièces d'or ; ceux des alliés en direct ; un objet conseillé mis en valeur, rien d'acheté d'office. Ceux des adversaires se voient
+  près de leurs portraits quand les grilles se lèvent.
+
+**Décidé (2027-01-02)** : un marchand différent par camp.
+
+**Interface choisie (2027-01-02)** : l'éclipse, avec ses icônes à lueur sombre (`a-*.webp`). Huit médaillons au pied de l'arène, en
+trois groupes. Demandé en plus par le concepteur : le marchand du camp au-dessus du bouton « Je suis prêt », un peu animé en 2D (au
+Crépuscule, un Nightrunner contrebandier qui joue avec un tas de pièces ; à l'Aube, un Carat en riche joaillier, troisième œil au front et grosses
+bagues, jamais en drapé de moine), un compte à rebours de 10 secondes, et sur téléphone aucun texte qui suppose un survol. Le premier groupe s'appelle « Acheter le public ».
+Bulle du marchand qui réagit aux achats, placée près de son visage sur ordinateur et décollée du bord de l'écran sur téléphone ; anneau qui se vide et passe au rouge sur les 3 dernières
+secondes ; effet court écrit sous chaque objet. Maquettes : canevas « Boutique de l'arène » (https://claude.ai/artifact/W8YtzTXppMXaXCB2ap5ECf) ; images et
+scripts : `~/devProject/tripo-out/boutique/`.
+
+**Voix (concepteur, 2027-01-02)** : à la boutique de la manche 2 seulement, chaque marchand dit « Take a boost before the next round! », en anglais comme les annonceurs, la bulle dans la langue du joueur. Voix ElevenLabs :
+« Christian » (Aube), « Grimsby » (Crépuscule) ; coupée si la boutique se ferme. Aux manches suivantes il se tait, mais sa bulle accueille avec d'autres mots à chaque manche (3 à 6, puis « Dernière manche » à 3 partout ; `shop.say.hello*`, textes validés). Prises : `~/devProject/tripo-out/boutique/voix-marchands/` ; fichiers `voices/merchants/`.
+
+**Construit (2027-01-02, branche `arena-shop`)** : tout ce qui précède. Règles communes dans `shared/src/shop.ts`, bourses et argent dans `SkirmishRoom.ts`,
+effets dans `CombatSystem.ts`, écran dans `client/src/hud/skirmish/Shop.tsx`. Touches : 1 à 8 et Entrée dans la boutique ; A (potion) et E (public) en combat, modifiables dans les réglages.
+
+**Choix faits en codant, à confirmer par le concepteur**
+
+- Un objet gardé d'une manche passée occupe son emplacement : un survivant ne peut pas changer de bijou tant qu'il ne meurt pas.
+- Tout ennemi mort rapporte 50, même tué par la zone. Une manche nulle paie 300 et ne change pas la série de défaites.
+- Une potion inutile (vie pleine, rien à soigner, aucun contrôle) est refusée, pas consommée. Sous contrôle, seuls les sels se boivent.
+- Le caillou n'étourdit que les ennemis. On ne glisse qu'en marchant sur la peau, pas en restant dessus.
+- Visé trop loin, le public lance aussi loin qu'il peut dans cette direction.
+- Si tous sont prêts avant la fin de l'accueil de Tyler, sa voix est coupée quand les grilles se lèvent.
+- Les 15 m couvrent un peu plus de la moitié du sable (54 %), pas 60 %.
+
+**Bots** : ils notent chaque objet selon leur classe et l'équipe adverse (`shopNotes`, aussi utilisé pour l'objet conseillé au joueur) et l'achètent s'il en vaut la peine, sinon
+ils gardent l'argent. En combat, leurs objets entrent dans leurs notes comme le reste.
+
+**Mesuré entre bots (2027-01-02, aux anciens prix, avant le rachat libre à chaque manche et les bots plus prompts à lancer le caillou : à refaire avant de régler les prix)** : 5 manches par match en moyenne, 30 s de combat par manche au meilleur niveau, 50 s au plus bas. Les potions servent le plus, le caillou le moins (450 pièces, et il faut
+une cible immobile). L'Aube gagne 60 % des matchs avec la boutique et 62 % sans (180 matchs chacun, meilleur niveau) : l'écart existait avant elle.
 
 # 3. Proposé, non tranché
 

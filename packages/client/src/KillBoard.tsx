@@ -4,13 +4,10 @@ import { ALERTS } from "./game/commonSounds";
 import { killMove } from "./hud/killMove";
 import { KillSeal } from "./hud/skirmish/KillSeal";
 import { characterName, t } from "./i18n";
-import { useHudStore, type KillFrame } from "./store";
+import { KILL_SHOWN_MS, useHudStore, type KillFrame } from "./store";
 
 // Annonces d'élimination : au centre, le sceau de la victime (KillSeal), avec le son du choc (une lame, réglée dans
 // l'onglet « Sons communs » de l'éditeur) au moment où il se fend.
-
-// Durée de l'annonce au centre.
-const ANNOUNCE_MS = 2300;
 
 // Instant où le sceau se fend, calé sur l'animation CSS : le son du choc part à ce moment.
 const IMPACT_MS = 200;
@@ -19,11 +16,11 @@ const BELL_LATE_MS = 1000;
 
 const inFight = (phase: string | undefined) => phase === "fighting" || phase === "ended";
 
-// Élimination affichée au centre : la plus récente, tant qu'elle a moins de ANNOUNCE_MS (déduite de son heure d'arrivée).
+// Élimination affichée au centre : la plus récente, tant qu'elle a moins de KILL_SHOWN_MS (déduite de son heure d'arrivée).
 function useAnnounced(): KillFrame | null {
   const latest = useHudStore((s) => s.kills[0]);
   const [, refresh] = useState(0);
-  const left = latest ? latest.at + ANNOUNCE_MS - performance.now() : 0;
+  const left = latest ? latest.at + KILL_SHOWN_MS - performance.now() : 0;
   useEffect(() => {
     if (left <= 0) return;
     const timer = setTimeout(() => refresh((n) => n + 1), left);

@@ -75,3 +75,9 @@ Top left, <NAME>: <one subject, its action, its light>. Top right, … Bottom le
 
 No faces, no text, no letters, no frame, no border ornaments.
 ```
+
+## Boutique de l'arène (2027-01-02)
+
+Icônes et marchands : `~/devProject/tripo-out/boutique/`. Chaque marchand est une peinture fixe, avec la même peinture aux yeux fermés et un objet à part (pièce, gemme). `sources/atlas.py`
+les range sur une planche par camp et l'écrit, avec les huit icônes, dans `packages/client/public/pictures/shop/`. Le mouvement (souffle, tête, clignement, pièce lancée) est refait par le jeu,
+dans `hud/skirmish/merchant.ts` : 100 Ko par marchand au lieu de 2 Mo de WebP animé.

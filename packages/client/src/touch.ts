@@ -58,3 +58,18 @@ export function enterMobileFullscreen() {
     // Plein écran refusé : le jeu reste jouable dans la page.
   }
 }
+
+// Calls back when no finger is left on the screen, or the page is left (notification, call, other app). Gives what stops it.
+export function whenNoFinger(then: () => void): () => void {
+  const lifted = (event: TouchEvent) => event.touches.length === 0 && then();
+  window.addEventListener("touchend", lifted);
+  window.addEventListener("touchcancel", lifted);
+  window.addEventListener("blur", then);
+  document.addEventListener("visibilitychange", then);
+  return () => {
+    window.removeEventListener("touchend", lifted);
+    window.removeEventListener("touchcancel", lifted);
+    window.removeEventListener("blur", then);
+    document.removeEventListener("visibilitychange", then);
+  };
+}

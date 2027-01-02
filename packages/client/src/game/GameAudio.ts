@@ -1,5 +1,5 @@
-import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { AUTO_SHOT_RELEASE, getAbility, revivesInArea, type CombatEvent, type MatchPhase } from "@arena/shared";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { AUTO_SHOT_RELEASE, getAbility, revivesInArea, type CombatEvent, type CrowdThrow, type MatchPhase } from "@arena/shared";
 import { audio, type SoundName } from "../audio/AudioManager";
 import type { CameraController } from "./CameraController";
 import type { PlayerVisual } from "./PlayerVisual";
@@ -144,6 +144,19 @@ export class GameAudio {
     }
   }
 
+  // A potion goes down in three gulps, once the flask is at the lips (see drinkGesture.ts). Salts are only sniffed.
+  onDrink(item: string, at: Vector3) {
+    const sniffed: Cue[] = [{ sound: "bille", volume: 0.7, rate: 0.9 }, { sound: "Wind_effects_5", delay: 0.1, volume: 0.6, rate: 1.4 }];
+    this.playCues(item === "salts" ? sniffed : [{ sound: "gorgee", delay: 0.16, volume: 1.1 }], at);
+  }
+
+  // The crowd throws: heard where it lands.
+  onCrowdThrow({ item, to, flight }: CrowdThrow) {
+    const at = new Vector3(to.x, 0.5, to.z);
+    this.playCues([{ sound: "swingMelee", volume: 0.8 }], at);
+    if (item === "stone") this.playCues([{ sound: "pilierTombe", volume: 0.5, rate: 1.7 }], at, flight);
+  }
+
   // A caster throws the bolt of its basic attack: a short whisper of magic from its hand.
   onShot(caster: PlayerVisual) {
     const { classId, team } = caster.state;
@@ -164,6 +177,8 @@ export class GameAudio {
         // (What the umbrellas send back lands like a bolt.)
         // (The Marksman's own are heard even when they kill; the beads of the Mirage's mirrors are glass too.)
         const shot = event.abilityId === "glassBead" ? VOLLEY_HIT : bolt && source?.state.classId === "tireur" ? MARKSMAN_HIT[source.state.team] : undefined;
+        // (Made double by the gloves of the shop: a punch under the magic or the shot.)
+        if (event.double && !melee && !event.killed) this.playCues([HEAVY_HIT], position);
         if (shot) this.playCues(shot, position);
         else if ((bolt || event.abilityId === "parasol") && !event.killed) this.playCues(BOLT_HIT, position);
         // A killing melee blow has its own sound, in place of the usual hit (a tuned impact track included, silenced by
@@ -176,7 +191,7 @@ export class GameAudio {
         }
         if (melee && event.killed) this.playCues([{ track: this.pick("meleeKill") }], position, HIT_DELAY);
         else if (melee && (event.abilityId === "auto" || !hasSoundTrack(event.abilityId, "impact"))) {
-          const heavy = event.crit || event.abilityId === "backstab";
+          const heavy = event.crit || event.double || event.abilityId === "backstab";
           this.playCues([heavy ? HEAVY_HIT : HIT], position, HIT_DELAY);
         }
         if (event.killed) {

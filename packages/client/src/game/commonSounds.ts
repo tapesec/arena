@@ -109,7 +109,7 @@ export const ALERTS = {
 } satisfies Record<string, SoundName>;
 
 // Interface (App) et musiques selon la phase.
-export const UI_SOUNDS = { click: "click", classSelect: "classSelect", call: "callBell" } satisfies Record<string, SoundName>;
+export const UI_SOUNDS = { click: "click", classSelect: "classSelect", call: "callBell", coins: "pieces" } satisfies Record<string, SoundName>;
 // menu: home screen; lobby: from the choice of the class to the end of the loading; fight: under a round (see ArenaAudio).
 // Made by scripts/build-sounds.mjs; fight is still an extract.
 export const MUSIC = { menu: "menuTheme", lobby: "lobbyTheme", fight: "fightTheme" };

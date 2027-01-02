@@ -179,9 +179,25 @@ export class Spectators {
   // Top of the head of the one in this place, as drawn now (it jumps, it stands up), or null without such a place.
   headOf(place: number): { x: number; y: number; z: number } | null {
     const index = this.places[place];
-    if (index === undefined) return null;
+    return index === undefined ? null : this.topOf(index);
+  }
+
+  private topOf(index: number) {
     const at = (k: number) => (this.positions[index * 12 + 6 + k] + this.positions[index * 12 + 9 + k]) / 2;
     return { x: at(0), y: at(1), z: at(2) };
+  }
+
+  // Whoever sits nearest to this point gets up and throws: the top of their head, as drawn (null: nobody is seen there).
+  throwFrom(x: number, z: number): { x: number; y: number; z: number } | null {
+    let nearest = -1;
+    let gap = 3;
+    this.crowd.forEach(({ seat }, index) => {
+      const away = Math.hypot(seat.x - x, seat.z - z) + seat.row * 0.5;
+      if (away < gap) [nearest, gap] = [index, away];
+    });
+    if (nearest < 0) return null;
+    this.start(this.crowd[nearest], 1.6);
+    return this.topOf(nearest);
   }
 
   private start(spectator: Spectator, time: number) {

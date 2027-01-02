@@ -1,11 +1,11 @@
 // The two announcers of the arena, Cora and Tyler: they welcome the crowd, call the deaths (heard by everyone) and say the
 // word of an ability used at the right moment (heard by whoever succeeded). What they say and when: commentary.ts.
-import { SKIRMISH, type CombatEvent, type KillEvent } from "@arena/shared";
+import { type CombatEvent, type KillEvent } from "@arena/shared";
 import { assetUrl } from "../assets";
 import { audio } from "../audio/AudioManager";
 import { CHARACTER_NAMES } from "../characters";
-import { VOICES, WELCOME, linesOf, voiceFile } from "./announcerLines";
-import { Commentary, type Word } from "./commentary";
+import { MERCHANT_VOICES, VOICES, WELCOME, linesOf, voiceFile } from "./announcerLines";
+import { Commentary, type CrowdAct, type Word } from "./commentary";
 import { afterLoadingScreen } from "./loadGate";
 
 const VOLUME = 1;
@@ -15,7 +15,7 @@ const WORD_VOLUME = 1.2;
 const ECHO = 0.9;
 // A line whose file takes longer than this to come (s) is not said.
 const LATE = 1;
-// The welcome is for whoever sees the opening from its start: its length must end with the gates (SKIRMISH.gateDelay).
+// The welcome is for whoever sees the opening from its start.
 const WELCOME_LATE = 1.5;
 // Files downloaded at the same time.
 const DOWNLOADS = 4;
@@ -44,8 +44,30 @@ function load(file: string): Promise<ArrayBuffer | null> {
   return loading;
 }
 
+// When the announcers will have said what they are saying: the merchant waits for it.
+let floor = -Infinity;
+
+// The merchant greets whoever comes to the shop, `delay` seconds from now. Gives what makes him stop.
+export function merchantSpeaks(camp: number, delay: number): () => void {
+  let gone = false;
+  let playing: { stop(): void } | null = null;
+  const asked = clock();
+  void load(MERCHANT_VOICES[camp === 1 ? 1 : 0]).then(async (data) => {
+    const buffer = data && !gone ? await audio.output.context.decodeAudioData(data.slice(0)).catch(() => null) : null;
+    const now = clock();
+    const start = asked + delay;
+    if (buffer && !gone && now - start <= LATE) playing = audio.playVoice(buffer, VOLUME, { delay: Math.max(0, start - now, floor - now) });
+  });
+  return () => {
+    gone = true;
+    playing?.stop();
+  };
+}
+
 export class Announcer {
-  private readonly commentary = new Commentary((file, word) => this.play(file, word ? WORD_VOLUME : VOLUME));
+  private readonly commentary = new Commentary((file, word) => this.play(file, word ? WORD_VOLUME : VOLUME), Math.random, () => this.silence());
+  // Goes up when what is being said is cut short: a line still loading is not said.
+  private cuts = 0;
   private playing: { stop(): void } | null = null;
   private prepared = "";
   private disposed = false;
@@ -70,7 +92,7 @@ export class Announcer {
     const key = `${dawn}/${dusk}`;
     if (key === this.prepared) return;
     this.prepared = key;
-    const files = linesOf(dawn, dusk).flatMap((line) => VOICES.map((voice) => voiceFile(voice, line)));
+    const files = [...MERCHANT_VOICES, ...linesOf(dawn, dusk).flatMap((line) => VOICES.map((voice) => voiceFile(voice, line)))];
     void afterLoadingScreen().then(() => {
       for (let i = 0; i < DOWNLOADS; i++) void this.download(files, key);
     });
@@ -84,12 +106,23 @@ export class Announcer {
   opening(elapsed: number) {
     if (this.welcomed) return;
     this.welcomed = true;
-    if (elapsed <= Math.min(WELCOME_LATE, SKIRMISH.gateDelay)) this.commentary.welcome(clock());
+    if (elapsed <= WELCOME_LATE) this.commentary.welcome(clock());
+  }
+
+  private silence() {
+    this.cuts++;
+    this.playing?.stop();
+    this.playing = null;
+    floor = -Infinity;
   }
 
   // Gives whether the word is said (the floor may be taken).
   wellTimed(word: Word): boolean {
     return this.commentary.word(word, clock());
+  }
+
+  crowd(act: CrowdAct) {
+    this.commentary.crowd(act, clock());
   }
 
   kill(event: KillEvent) {
@@ -105,6 +138,7 @@ export class Announcer {
     this.commentary.hush();
     this.playing?.stop();
     this.playing = null;
+    floor = -Infinity;
     this.hushed = true;
   }
 
@@ -114,12 +148,14 @@ export class Announcer {
 
   private async play(file: string, volume: number): Promise<number | null> {
     const asked = clock();
+    const { cuts } = this;
     const data = await load(file);
     if (!data) return null;
     // (A copy: decoding takes the bytes away.)
     const buffer = await audio.output.context.decodeAudioData(data.slice(0)).catch(() => null);
-    if (!buffer || this.disposed || this.hushed || clock() - asked > LATE) return null;
+    if (!buffer || this.disposed || this.hushed || cuts !== this.cuts || clock() - asked > LATE) return null;
     this.playing = audio.playVoice(buffer, volume);
+    if (this.playing) floor = clock() + buffer.duration - ECHO;
     return this.playing && clock() - asked + buffer.duration - ECHO;
   }
 
@@ -127,5 +163,6 @@ export class Announcer {
     this.disposed = true;
     this.playing?.stop();
     this.playing = null;
+    floor = -Infinity;
   }
 }

@@ -33,6 +33,7 @@ import { BLOOD, BLOOD_PALETTE, BLOOD_SPELLS, BloodFx } from "./bloodFx";
 import { DAWN_SPELLS, DawnFx, SUN, SUN_PALETTE, type DawnActor } from "./dawnFx";
 import { ARCANE_SPELLS, ArcaneFx } from "./arcaneFx";
 import { MARKSMAN_SPELLS, MarksmanFx } from "./marksmanFx";
+import { GLOVES, GLOVES_PALETTE, GloveFx } from "./gloveFx";
 import { GRAVE_SPELLS, GraveFx } from "./graveFx";
 import { SIEGE_SPELLS, SiegeFx } from "./siegeFx";
 import { BALE_SPELLS, BaleFx } from "./baleFx";
@@ -168,6 +169,7 @@ export class SpellEffects {
   readonly frostNova: FrostNovaFx;
   // The Guardian's melee: the trail of its weapon, its blows (driven by the game: they follow the characters).
   readonly melee: MeleeFx;
+  readonly gloves: GloveFx;
   // The Guardian's Guard: its ribbons, whirls and blocks (driven by the game: they follow the characters).
   readonly guard: GuardFx;
   // The Dusk Blade's bleeds, bite, bats and red moon (driven by the game: they follow the characters).
@@ -215,12 +217,13 @@ export class SpellEffects {
     this.grapples = new GrappleFx(scene);
     const guardPalettes = Object.fromEntries(GUARD_PALETTES.map((name, camp) => [name, CAMP_EDGES[camp]]));
     const spells = campPalettes({ ...BOLT_COLORS, ...FIREBALL_PALETTES }, CAMP_EDGES, BOLT_LOOKS);
-    this.bolts = new BoltFx(scene, { ...spells.colors, acier: STEEL, venin: VENOM, [BLOOD_PALETTE]: BLOOD, [SUN_PALETTE]: SUN, ...guardPalettes }, { ...spells.looks, [BLOOD_PALETTE]: { pale: 0.35 } });
+    this.bolts = new BoltFx(scene, { ...spells.colors, acier: STEEL, venin: VENOM, [BLOOD_PALETTE]: BLOOD, [SUN_PALETTE]: SUN, [GLOVES_PALETTE]: GLOVES, ...guardPalettes }, { ...spells.looks, [BLOOD_PALETTE]: { pale: 0.35 }, [GLOVES_PALETTE]: { pale: 0.5 } });
     this.fxMarks = new FxMarks(scene);
     this.holy = new HolyFx(scene, this.bolts, this.fxMarks);
     this.fireball = new FireballFx(scene, this.bolts, this.fxMarks, heightAt);
     this.frostNova = new FrostNovaFx(scene, this.bolts, this.fxMarks, heightAt);
     this.melee = new MeleeFx(scene, this.bolts, this.fxMarks);
+    this.gloves = new GloveFx(scene, this.bolts, this.fxMarks, heightAt);
     this.guard = new GuardFx(
       scene,
       this.bolts,
@@ -412,6 +415,7 @@ export class SpellEffects {
     this.fireball.lights(out);
     this.frostNova.lights(out);
     this.melee.lights(out);
+    this.gloves.lights(out);
     this.guard.lights(out);
     this.blood.lights(out);
     this.dawn.lights(out);
@@ -648,6 +652,7 @@ export class SpellEffects {
     this.fireball.clear();
     this.frostNova.clear();
     this.melee.clear();
+    this.gloves.clear();
     this.guard.clear();
     this.blood.clear();
     this.dawn.clear();
@@ -671,6 +676,7 @@ export class SpellEffects {
     this.fireball.dispose();
     this.frostNova.dispose();
     this.melee.dispose();
+    this.gloves.clear();
     this.guard.dispose();
     this.blood.dispose();
     this.dawn.dispose();

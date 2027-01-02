@@ -1,4 +1,16 @@
-import { readBar,
+import {
+  AFFLICTIONS,
+  SALTS_FREE,
+  SHOP,
+  SHOP_SLOTS,
+  crowdReaches,
+  SKIRMISH,
+  shopSeconds,
+  advisedItem,
+  readBar,
+  shopNotes,
+  skirmishClass,
+  type ClassId,
   EFFECTS,
   MELEE_RANGE,
   PERMANENT,
@@ -6,6 +18,7 @@ import { readBar,
   distance,
   canSee,
   isInMeleeRange,
+  isIncapacitated,
   positionRelativeTo,
   smokeBetween,
   ROUND_DRAW,
@@ -16,7 +29,7 @@ import { readBar,
   type WallLine,
 } from "@arena/shared";
 import { abilityName } from "../i18n";
-import type { CastFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, PartyFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
+import type { ItemUse, PurseFrame, CastFrame, EffectFrame, GroupMemberFrame, LoadingFrame, MatchFrame, PartyFrame, RoundFrame, SelfFrame, TargetFrame, TeammateFrame } from "../store";
 import type { IceWallView, MatchStateView } from "./matchState";
 import type { PlayerView, PlayerVisual } from "./PlayerVisual";
 
@@ -103,9 +116,64 @@ function memberFrame(self: PlayerVisual | undefined, p: PlayerVisual, target: Pl
     lostHp: lostLife(p.state),
     casting: castFrame(p.state)?.abilityName ?? null,
     effects: sortAfflictionsFirst(effectFrames(p.state, nameOf, true)),
+    bought: [],
     inRange: !self || p === self || (!p.unseen && distance(self.state, p.state) <= SPELL_RANGE && canSee(self.state, p.state, pillars)),
     isTarget: p === target,
   };
+}
+
+type Purses = MatchStateView["purses"];
+
+// The same, with what each has bought.
+export function withPurses(members: GroupMemberFrame[], purses: Purses): GroupMemberFrame[] {
+  return members.map((member) => {
+    const purse = purses?.get(member.id);
+    return purse ? { ...member, bought: SHOP_SLOTS.map((slot) => purse[slot]).filter(Boolean) } : member;
+  });
+}
+
+// Life (share of the greatest) under which the life potion is worth drinking: nothing of it is lost.
+const LIFE_WANTED = 1 - SHOP.life;
+
+// The potion: it would be refused, or this is the moment.
+export function potionUse(potion: string, self: Pick<PlayerVisual, "isAlive" | "state" | "hasEffect">): ItemUse {
+  if (!potion || !self.isAlive) return "";
+  // (Only the salts work on who can do nothing.)
+  if (potion !== "salts" && isIncapacitated(self.state.effects)) return "useless";
+  if (potion === "lifePotion") {
+    const life = self.state.hp / self.state.maxHp;
+    return life >= 1 ? "useless" : life <= LIFE_WANTED ? "now" : "";
+  }
+  const kinds = potion === "antidote" ? AFFLICTIONS : SALTS_FREE;
+  if (!kinds.some((kind) => self.hasEffect(kind))) return "useless";
+  // (Slowed only: the salts would work, but there is no need to hurry.)
+  return potion === "salts" && !kinds.some((kind) => kind !== "snare" && self.hasEffect(kind)) ? "" : "now";
+}
+
+// The stone: an enemy in reach stands still for long enough, casting or held where it is. (The peel has no moment of its own.)
+export function crowdUse(crowd: string, team: number, players: Iterable<Pick<PlayerVisual, "isAlive" | "state" | "hasEffect" | "unseen">>): ItemUse {
+  if (crowd !== "stone") return "";
+  for (const p of players) {
+    const { state } = p;
+    if (!p.isAlive || state.team === team || state.owner || p.unseen || p.hasEffect("immuneStun") || p.hasEffect("stun") || !crowdReaches(team, state)) continue;
+    if (p.hasEffect("root") || (state.castAbility && state.castDuration - state.castElapsed > SHOP.stone.flight + 0.1)) return "now";
+  }
+  return "";
+}
+
+// Our purse, and the shop while it is open.
+export function buildShop(state: MatchStateView, visual: PlayerVisual, selfId: string, players: Iterable<PlayerVisual>): { purse?: PurseFrame; shop?: MatchFrame["shop"] } {
+  const self = visual.state;
+  const held = state.purses?.get(selfId);
+  if (!held) return {};
+  const { money, crowd, potion, jewel, ready, earned } = held;
+  const everyone = [...players].filter((p) => !p.state.owner);
+  const fighting = state.phase === "fighting" && (state.roundWinner ?? ROUND_RUNNING) === ROUND_RUNNING;
+  const purse = { money, crowd, potion, jewel, ready, earned, potionUse: fighting ? potionUse(potion, visual) : ("" as const), crowdUse: fighting ? crowdUse(crowd, self.team, everyone) : ("" as const) };
+  if (!state.shop) return { purse };
+  const enemies = everyone.filter((p) => p.state.team !== self.team && p.state.classId).map((p) => skirmishClass(p.state.classId as ClassId, p.state.team, readBar(p.state.bar)).abilities);
+  const notes = shopNotes({ classId: self.classId as ClassId, enemies });
+  return { purse, shop: { left: Math.max(0, Math.min(shopSeconds(state.round ?? 2), Math.ceil(state.phaseTimeLeft - SKIRMISH.countdown))), advised: advisedItem(purse, notes)?.id ?? null } };
 }
 
 // playerOf: the player of that id (best player of a 3v3 round).
@@ -171,6 +239,7 @@ function buildRoundFrame(state: MatchStateView, myTeam: number, playerOf?: Playe
     best: best ? { name: best.isBot ? "" : best.name, classId: best.classId, ally: best.team === myTeam } : null,
     intro: !!state.intro,
     shrinking: (state.shrinkRadius ?? 0) > 0,
+    gatesOpen: !!state.gatesOpen,
   };
 }
 

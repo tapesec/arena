@@ -18,8 +18,10 @@ import type { GameActions } from "../store";
 import { abilityStatus } from "../abilityStatus";
 import { t } from "../i18n";
 import { playedClass, useHudStore } from "../store";
+import { whenNoFinger } from "../touch";
 import { AbilityTooltip } from "./AbilityTooltip";
 import { AbilitySlot, AttackIcon, useCooldownClock } from "./Hotbar";
+import { HeldObjects } from "./skirmish/Held";
 
 // Durée d'appui au-delà de laquelle une compétence montre son infobulle au lieu de partir.
 const LONG_PRESS_MS = 400;
@@ -79,7 +81,8 @@ function useAbilityPress(cast: (abilityId: string) => void, actions: GameActions
     return current;
   };
   const cancel = (pointerId?: number) => {
-    if (release(pointerId)?.aimed) actions?.aimEnd(false);
+    const current = release(pointerId);
+    if (current?.aimed) actions?.aimEnd(current.abilityId, false);
   };
   const cancelNow = useRef(cancel);
   cancelNow.current = cancel;
@@ -93,20 +96,7 @@ function useAbilityPress(cast: (abilityId: string) => void, actions: GameActions
   }, [explain]);
   // Safety net, should the browser never tell that the thumb was lifted (notification, call, other app): no finger left
   // on the screen, or the page left, ends the press.
-  useEffect(() => {
-    const lifted = (event: TouchEvent) => event.touches.length === 0 && cancelNow.current();
-    const left = () => cancelNow.current();
-    window.addEventListener("touchend", lifted);
-    window.addEventListener("touchcancel", lifted);
-    window.addEventListener("blur", left);
-    document.addEventListener("visibilitychange", left);
-    return () => {
-      window.removeEventListener("touchend", lifted);
-      window.removeEventListener("touchcancel", lifted);
-      window.removeEventListener("blur", left);
-      document.removeEventListener("visibilitychange", left);
-    };
-  }, []);
+  useEffect(() => whenNoFinger(() => cancelNow.current()), []);
   const handlers = (abilityId: string) => ({
     onPointerDown: (event: ReactPointerEvent) => {
       event.preventDefault();
@@ -136,14 +126,14 @@ function useAbilityPress(cast: (abilityId: string) => void, actions: GameActions
         clearTimeout(current.timer);
         setTooltip(null);
       }
-      actions?.aimDrag(dx, dy);
+      actions?.aimDrag(current.abilityId, dx, dy);
     },
     onPointerUp: (event: ReactPointerEvent) => {
       const current = release(event.pointerId);
       if (!current) return;
       // An aimed skill: cast where it was dragged (straight ahead after a tap), not after a long press showing its
       // tooltip.
-      if (current.aimed) actions?.aimEnd(current.dragging || !current.long);
+      if (current.aimed) actions?.aimEnd(current.abilityId, current.dragging || !current.long);
       else if (!current.long) cast(current.abilityId);
     },
     // The button went away under the thumb (or lost it): like a cancel. (Also comes after a lift, already handled.)
@@ -192,6 +182,7 @@ export function TouchActionPad() {
       >
         <AttackIcon classId={self.classId} className="touch-attack-icon" />
       </button>
+      <HeldObjects />
       {abilities.map((abilityId, index) => {
         const inner = index < INNER_ANGLES.length;
         const position = inner ? at(INNER_RADIUS, INNER_ANGLES[index]) : at(OUTER_RADIUS, OUTER_ANGLES[index - INNER_ANGLES.length]);

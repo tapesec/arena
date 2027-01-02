@@ -193,6 +193,8 @@ export interface CombatEvent {
   amount?: number;
   crit?: boolean;
   killed?: boolean;
+  // A basic attack that the gloves of the shop made strike double.
+  double?: boolean;
   // Tic d'un dégât sur la durée (Brûlure, poison) : pas un coup.
   dot?: boolean;
   // Dégâts de mêlée (attaque automatique, technique, Coup de pied, Charge) : la lueur du coup reçu indique leur côté.
@@ -308,6 +310,8 @@ export interface AbilityUsedEvent {
   casterId: string;
   abilityId: string;
   targetId: string;
+  // A basic attack from afar that will strike double (the gloves of the shop).
+  double?: boolean;
 }
 
 // Envoyé uniquement au joueur concerné quand une compétence entre en recharge.

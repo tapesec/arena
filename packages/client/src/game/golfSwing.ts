@@ -2,7 +2,7 @@ import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { refreshWorld } from "./bones";
-import { pointBone } from "./staffCarry";
+import { pointBone, reach } from "./staffCarry";
 
 // The Guardian's Battering Ram (decided on 2026-12-30): a golf swing. The shield goes onto its back, the weapon grows
 // as long as a club, both hands take it far back, and it sweeps low past the feet and up, throwing the target away.
@@ -153,21 +153,6 @@ export function createGolfSwing(scene: Scene, root: TransformNode, bones: Map<st
     world.invertToRef(inverse);
     const about = Vector3.TransformNormal(UP, inverse).normalize();
     bone.rotationQuaternion = Quaternion.RotationAxis(about, (world.determinant() < 0 ? -1 : 1) * angle).multiply(bone.rotationQuaternion!);
-  };
-
-  // An arm to a point of the world, the elbow towards pole.
-  const reach = ([upper, lower, hand]: TransformNode[], to: Vector3, pole: Vector3) => {
-    const shoulder = refreshWorld(upper).getTranslation();
-    const elbow = refreshWorld(lower).getTranslation();
-    const [a, b] = [Vector3.Distance(shoulder, elbow), Vector3.Distance(elbow, refreshWorld(hand).getTranslation())];
-    const way = to.subtract(shoulder);
-    const length = Math.max(Math.abs(a - b) + 1e-3, Math.min(way.length(), (a + b) * 0.985));
-    way.normalize();
-    const along = (a * a - b * b + length * length) / (2 * length);
-    const out = pole.subtract(way.scale(Vector3.Dot(pole, way))).normalize();
-    const bend = shoulder.add(way.scale(along)).addInPlace(out.scaleInPlace(Math.sqrt(Math.max(0, a * a - along * along))));
-    pointBone(upper, lower.position, bend.subtract(shoulder));
-    pointBone(lower, hand.position, shoulder.add(way.scale(length)).subtractInPlace(refreshWorld(lower).getTranslation()));
   };
 
   const keyAt = (t: number): Key => {

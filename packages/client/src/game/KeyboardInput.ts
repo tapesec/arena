@@ -22,6 +22,8 @@ export type KeyAction =
   | "targetSelf"
   | "toggleAttack"
   | "resetCamera"
+  | "potion"
+  | "crowd"
   | `group${number}`
   | `slot${number}`;
 
@@ -36,6 +38,13 @@ const ACTION_BINDINGS: Record<string, KeyAction> = {
   ...Object.fromEntries([5, 6, 7, 8, 9].map((n) => [`Digit${n}`, `slot${n}` as KeyAction])),
   Digit0: "slot10",
 };
+
+// Keys of the shop: 1 to 8 for its objects (0 to 7), Enter (-1) to be done; null: not one of them.
+export function shopKey(code: string): number | null {
+  if (code === "Enter" || code === "NumpadEnter") return -1;
+  const digit = /^(?:Digit|Numpad)([1-8])$/.exec(code);
+  return digit ? Number(digit[1]) - 1 : null;
+}
 
 // Suit l'état des touches de déplacement et prévient uniquement quand il change,
 // pour ne pas envoyer un message réseau à chaque frame. Les autres touches
@@ -62,8 +71,10 @@ export class KeyboardInput {
     // Typing in a field (the password asked of who watches): the keys are letters. (Not the volume, a slider.)
     if ((event.target as Partial<Element> | null)?.closest?.("input:not([type=range]), textarea")) return;
     // Partie finie, ou salle d'attente : le clavier sert aux boutons de l'écran (Tab, Entrée), plus au personnage.
-    const phase = useHudStore.getState().match?.phase;
-    if (phase === "ended" || phase === "classSelect") return;
+    const match = useHudStore.getState().match;
+    if (match?.phase === "ended" || match?.phase === "classSelect") return;
+    // (These are the shop's while it is open: see hud/skirmish/Shop.tsx.)
+    if (match?.shop && shopKey(event.code) !== null) return;
     const bound = boundAction(event.code);
     const action = bound ?? ACTION_BINDINGS[event.code];
     if (action) {

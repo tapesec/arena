@@ -11,6 +11,9 @@ export const voiceFile = (voice: Voice, line: string) => `voices/${voice}/${line
 // Before the gates of the first round rise, by the one announcer who does it.
 export const WELCOME = voiceFile("tyler", "Welcome");
 
+// What the merchant of each camp (Dawn, Dusk) says when the shop opens: "Take a boost before the next round!" (shop.say.hello).
+export const MERCHANT_VOICES = ["voices/merchants/dawn.m4a", "voices/merchants/dusk.m4a"] as const;
+
 // The opening of the home (see HomeFilm): the drawing and its narrator, the sounds of the fights, then the name of the game.
 export const HOME_VOICES = { intro: "voices/home/intro.m4a", fights: "voices/home/fights.m4a", title: "voices/home/title.m4a" } as const;
 
@@ -19,6 +22,13 @@ export const VICTORY_LINES = ["Dawn-wins-the-match", "Dusk-wins-the-match"] as c
 
 // The words for an ability used at the right moment (see timely.* in i18n).
 export const WORDS = { cast: "Spell-Breaker", charge: "Charge-Breaker", dodge: "Untouchable" } as const;
+
+// What the crowd does for whoever paid it (see shared/shop.ts): it throws a stone, or a banana peel. Each said once
+// in a match, the first time.
+export const CROWD_LINES = {
+  stone: ["Looks-like-the-crowd-wants-in", "The-crowd-has-picked-a-side", "Straight-from-the-cheap-seats", "The-fans-are-throwing-rocks-now"],
+  banana: ["Is-that-a-banana-peel", "Somebody-in-the-stands-brought-fruit", "Careful-the-crowd-is-making-a-mess"],
+} as const;
 
 // Each character has their own way of ending someone, in two lines (K: who struck, X: who fell).
 export const KILL_LINES: Readonly<Record<string, readonly [string, string]>> = {
@@ -54,7 +64,7 @@ export const featLine = (feat: KillFeat, name: string) => fill(FEAT_LINES[feat],
 
 // Every line that a match between these characters may need.
 export function linesOf(dawn: readonly string[], dusk: readonly string[]): string[] {
-  const lines = new Set<string>([...Object.values(WORDS), ...VICTORY_LINES]);
+  const lines = new Set<string>([...Object.values(WORDS), ...Object.values(CROWD_LINES).flat(), ...VICTORY_LINES]);
   for (const [team, others] of [[dawn, dusk], [dusk, dawn]]) {
     for (const name of team) {
       for (const victim of others) for (const take of [0, 1] as const) lines.add(killLine(name, victim, take) ?? "");
@@ -65,10 +75,10 @@ export function linesOf(dawn: readonly string[], dusk: readonly string[]): strin
   return [...lines];
 }
 
-// Every file of both voices (for the publication, see productionAssets.ts).
+// Every file of both voices, and of the merchants (for the publication, see productionAssets.ts).
 export function allVoiceFiles(): string[] {
   const names = Object.values(CHARACTER_NAMES);
   const of = (camp: 0 | 1) => names.map((pair) => pair![camp]).filter((name) => name !== undefined);
   const lines = linesOf(of(0), of(1));
-  return [WELCOME, ...VOICES.flatMap((voice) => lines.map((line) => voiceFile(voice, line)))];
+  return [WELCOME, ...MERCHANT_VOICES, ...VOICES.flatMap((voice) => lines.map((line) => voiceFile(voice, line)))];
 }

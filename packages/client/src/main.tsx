@@ -14,6 +14,7 @@ import "@fontsource/barlow-semi-condensed/latin-400.css";
 import "@fontsource/barlow-semi-condensed/latin-600.css";
 import "./styles.css";
 import "./hud/skirmish/eclipse.css";
+import "./hud/skirmish/shop.css";
 import "./hud/lobby/lobby.css";
 import { setupTouchDevice } from "./touch";
 import { startErrorReporting } from "./errorReporting";

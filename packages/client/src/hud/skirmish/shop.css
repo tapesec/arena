@@ -1,0 +1,238 @@
+/* Shop between the rounds, in the Éclipse style (mockup validated on 2027-01-02). Sizes are those of its two mockups, in
+   --s: 1280 x 720 on a computer, 844 x 390 on a phone. */
+.eclipse { --s: calc(var(--u) * 1.25); }
+html.touch .eclipse { --s: calc(var(--u) * 2); }
+.ec-coin { flex: none; width: 1em; height: 1em; filter: drop-shadow(0 1px 2px #000); }
+
+.shop { position: absolute; inset: 0; font-size: calc(var(--s) * 17); }
+.shop button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-shadow: inherit; cursor: pointer; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.shop button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.shop-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, rgba(5, 4, 9, 0.96) 30%, rgba(5, 4, 9, 0.6) 50%, transparent 78%),
+    radial-gradient(calc(var(--s) * 420) calc(var(--s) * 190) at 50% 0, rgba(5, 4, 9, 0.87), transparent),
+    radial-gradient(calc(var(--s) * 560) calc(var(--s) * 420) at 100% 30%, rgba(5, 4, 9, 0.7), transparent);
+}
+
+/* Score and countdown. */
+@property --turn {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 360deg;
+}
+.shop-clock { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + var(--s) * 18); transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: calc(var(--s) * 28); font-size: calc(var(--s) * 46); font-weight: 600; line-height: 1; --turn: 360deg; transition: --turn 1s linear; }
+.shop-clock > .ec-mine { text-align: right; font-weight: 600; }
+.shop-clock > .ec-theirs { font-weight: 600; }
+.shop-ring { display: grid; place-items: center; width: calc(var(--s) * 120); height: calc(var(--s) * 120); border-radius: 50%; background: conic-gradient(var(--lit) var(--turn), #34323a 0); box-shadow: 0 0 calc(var(--s) * 24) rgba(var(--glow), 0.8); }
+/* (A registered property is not inherited: the ring takes it from its parent by name.) */
+.shop-clock .shop-ring { --turn: inherit; }
+.shop-ring > div { display: grid; place-content: center; justify-items: center; width: calc(var(--s) * 104); height: calc(var(--s) * 104); border-radius: 50%; background: #050506; font-size: calc(var(--s) * 16); font-weight: 400; line-height: 1.05; }
+.shop-ring b { font-size: calc(var(--s) * 50); font-weight: 600; font-variant-numeric: tabular-nums; }
+.shop-late .shop-ring { box-shadow: 0 0 calc(var(--s) * 34) calc(var(--s) * 6) rgba(255, 106, 80, 0.8); animation: shop-beat 1s ease-in-out infinite; }
+.shop-late .shop-ring b { color: #ff8c78; }
+@keyframes shop-beat { 50% { transform: scale(1.09); } }
+
+/* What the object looked at does, and the purse. */
+.shop-info { position: absolute; left: 50%; top: calc(100% - var(--s) * 414); transform: translateX(-50%); width: calc(var(--s) * 560); text-align: center; }
+.shop-info > * { display: block; }
+.shop-info b { font: 400 calc(var(--s) * 34) / 1.15 "Marcellus", serif; color: var(--lit); }
+.shop-info span { font-size: calc(var(--s) * 20); }
+.shop-info .shop-status { min-height: 1.25em; font-size: calc(var(--s) * 17); color: #ffe27a; }
+.shop-purse { position: absolute; left: calc(env(safe-area-inset-left) + var(--s) * 34); top: calc(100% - var(--s) * 356); display: flex; align-items: center; gap: calc(var(--s) * 8); font-size: calc(var(--s) * 46); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+
+/* The merchant, over the button. */
+.shop-counter { position: absolute; right: calc(env(safe-area-inset-right) + var(--s) * 34); bottom: calc(env(safe-area-inset-bottom) + var(--s) * 362); width: calc(var(--s) * 412); }
+.shop-merchant { width: calc(var(--s) * 452); height: calc(var(--s) * 254); background-size: 100% auto; background-repeat: no-repeat; filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.65)); }
+.shop-merchant canvas { display: block; width: 100%; height: 100%; }
+.shop .shop-ready {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  width: calc(var(--s) * 246);
+  height: calc(var(--s) * 58);
+  border-radius: calc(var(--s) * 30);
+  background: var(--lit);
+  color: #15112a;
+  text-shadow: none;
+  box-shadow: 0 calc(var(--s) * -4) calc(var(--s) * 14) rgba(0, 0, 0, 0.6);
+  font: 400 calc(var(--s) * 21) / 1.1 "Marcellus", serif;
+}
+.shop .shop-ready.shop-waiting { background: #15112a; color: var(--lit); box-shadow: inset 0 0 0 calc(var(--s) * 2) var(--lit); }
+/* By his face, above the hand that plays. */
+.shop-bubble {
+  position: absolute;
+  right: calc(var(--s) * 206);
+  bottom: calc(100% - var(--s) * 32);
+  width: max-content;
+  max-width: calc(var(--s) * 210);
+  box-sizing: border-box;
+  padding: calc(var(--s) * 11) calc(var(--s) * 15);
+  border-radius: calc(var(--s) * 14);
+  background: #fff1d2;
+  color: #22182c;
+  text-shadow: none;
+  font-size: calc(var(--s) * 17);
+  line-height: 1.2;
+  transform-origin: 100% 100%;
+  animation: shop-says 0.18s ease-out both;
+}
+.eclipse[data-camp="1"] .shop-bubble { background: #e9e4fb; }
+.shop-bubble::after { content: ""; position: absolute; right: calc(var(--s) * -11); bottom: calc(var(--s) * 9); border: calc(var(--s) * 8) solid transparent; border-left-color: #fff1d2; border-right-width: 0; border-left-width: calc(var(--s) * 13); }
+.eclipse[data-camp="1"] .shop-bubble::after { border-left-color: #e9e4fb; }
+@keyframes shop-says { from { transform: scale(0.8); opacity: 0; } }
+
+/* Everything on sale. */
+.shop-row { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + var(--s) * 26); display: flex; justify-content: center; gap: calc(var(--s) * 30); }
+.shop-group { display: grid; grid-template-rows: auto 1fr; justify-items: center; gap: calc(var(--s) * 10); }
+.shop-group > span { font: 400 calc(var(--s) * 20) / 1 "Marcellus", serif; color: var(--lit); }
+.shop-group > div { display: flex; gap: calc(var(--s) * 12); padding: calc(var(--s) * 16) calc(var(--s) * 16) calc(var(--s) * 12); border-radius: calc(var(--s) * 26); background: rgba(14, 12, 20, 0.82); box-shadow: inset 0 0 0 1px rgba(var(--glow), 0.35); }
+.shop .shop-item { position: relative; display: flex; flex-direction: column; pointer-events: auto; width: calc(var(--s) * 106); text-align: center; line-height: 1.15; }
+.shop-medal { position: relative; display: block; width: calc(var(--s) * 90); height: calc(var(--s) * 90); margin: 0 auto; border-radius: 50%; --rim: rgba(var(--glow), 0.66); box-shadow: 0 0 0 calc(var(--s) * 2) #0a0a0c, 0 0 0 calc(var(--s) * 4) var(--rim), 0 calc(var(--s) * 4) calc(var(--s) * 16) rgba(0, 0, 0, 0.7); transition: box-shadow 0.15s; }
+.shop-medal img { width: 100%; height: 100%; border-radius: 50%; }
+.shop-medal kbd { position: absolute; left: 50%; bottom: calc(var(--s) * -11); transform: translateX(-50%); width: calc(var(--s) * 24); height: calc(var(--s) * 24); border-radius: 50%; background: #0b0b0d; color: var(--lit); box-shadow: 0 0 0 1px rgba(var(--glow), 0.6); font: 600 calc(var(--s) * 15) / calc(var(--s) * 24) "Barlow", sans-serif; text-shadow: none; }
+.shop-medal em { position: absolute; left: 50%; top: calc(var(--s) * -14); transform: translateX(-50%); padding: calc(var(--s) * 2) calc(var(--s) * 9); border-radius: 99px; background: var(--lit); color: #15112a; font: 600 calc(var(--s) * 13) / 1.25 "Barlow", sans-serif; text-shadow: none; white-space: nowrap; }
+.shop-name { display: block; margin-top: calc(var(--s) * 15); font-size: calc(var(--s) * 16); white-space: nowrap; }
+.shop-price { display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * 5); font-size: calc(var(--s) * 20); font-weight: 600; }
+.shop-short { display: block; min-height: 2.3em; margin-bottom: calc(var(--s) * 8); font-size: calc(var(--s) * 14); color: #cfcac0; }
+.shop .shop-buy, .shop-bought { display: block; box-sizing: border-box; height: calc(var(--s) * 32); margin-top: auto; border-radius: calc(var(--s) * 16); font: 600 calc(var(--s) * 16) / calc(var(--s) * 32) "Barlow", sans-serif; text-shadow: none; }
+.shop .shop-buy { position: relative; background: linear-gradient(#ffe07a, #f2a92c); color: #2a1804; box-shadow: 0 calc(var(--s) * 2) calc(var(--s) * 8) rgba(0, 0, 0, 0.6); }
+.shop .shop-buy:hover { filter: brightness(1.12); }
+.shop .shop-buy:active { transform: translateY(1px); filter: brightness(0.9); }
+/* (Easier to hit with a thumb than it looks.) */
+html.touch .shop .shop-buy::before { content: ""; position: absolute; inset: calc(var(--s) * -8) 0 calc(var(--s) * -6); }
+.shop-bought { color: #ffe27a; }
+.shop-bought::before { content: "✓ "; }
+.shop-full .shop-medal,
+.shop-full .shop-price,
+.shop-full .shop-name,
+.shop-full .shop-short { opacity: 0.5; }
+.shop-seen .shop-medal { --rim: #fff; }
+.shop-poor img { filter: grayscale(1) brightness(0.42); }
+.shop-poor .ec-coin { filter: grayscale(1); }
+.shop-poor .shop-price { color: #ff9d92; }
+.shop-poor .shop-name,
+.shop-poor .shop-short { color: #aaa49c; }
+.shop-mine .shop-medal { box-shadow: 0 0 0 calc(var(--s) * 2) #0a0a0c, 0 0 0 calc(var(--s) * 6) #ffcf4a, 0 0 calc(var(--s) * 30) calc(var(--s) * 6) rgba(255, 205, 80, 0.65); }
+.shop-mine .shop-price { color: #ffe27a; }
+
+/* Names over the heads, joystick and sound of the phone: back after the shop. */
+html.shopping .nameplate,
+html.shopping .joystick-zone,
+html.shopping.touch .sound-control { visibility: hidden; }
+
+/* --- Phone --- */
+html.touch .shop { font-size: calc(var(--s) * 15); }
+html.touch .shop-shade {
+  background:
+    linear-gradient(0deg, rgba(5, 4, 9, 0.96) 44%, rgba(5, 4, 9, 0.6) 66%, rgba(5, 4, 9, 0.2) 90%),
+    radial-gradient(calc(var(--s) * 300) calc(var(--s) * 120) at 50% 0, rgba(5, 4, 9, 0.87), transparent);
+}
+html.touch .shop-clock { top: calc(env(safe-area-inset-top) + var(--s) * 8); column-gap: calc(var(--s) * 20); font-size: calc(var(--s) * 30); }
+html.touch .shop-ring { width: calc(var(--s) * 84); height: calc(var(--s) * 84); }
+html.touch .shop-ring > div { width: calc(var(--s) * 72); height: calc(var(--s) * 72); font-size: calc(var(--s) * 13); }
+html.touch .shop-ring b { font-size: calc(var(--s) * 34); }
+html.touch .shop-info { top: calc(100% - var(--s) * 300); width: calc(var(--s) * 380); }
+html.touch .shop-info b { font-size: calc(var(--s) * 23); }
+html.touch .shop-info span { font-size: calc(var(--s) * 15); }
+html.touch .shop-info .shop-status { font-size: calc(var(--s) * 14); }
+html.touch .shop-purse { left: max(env(safe-area-inset-left) + var(--s) * 8, var(--s) * 20); top: calc(100% - var(--s) * 248); font-size: calc(var(--s) * 32); }
+html.touch .shop-counter { right: max(env(safe-area-inset-right) + var(--s) * 4, var(--s) * 16); bottom: calc(var(--s) * 260); width: calc(var(--s) * 218); }
+html.touch .shop-merchant { width: calc(var(--s) * 242); height: calc(var(--s) * 136); }
+html.touch .shop .shop-ready { width: calc(var(--s) * 140); height: calc(var(--s) * 44); font-size: calc(var(--s) * 17); }
+/* Beside his hand, clear of the edge of the screen. */
+html.touch .shop-bubble { right: calc(var(--s) * 190); bottom: auto; top: calc(var(--s) * 20); width: calc(var(--s) * 116); padding: calc(var(--s) * 7) calc(var(--s) * 10); font-size: calc(var(--s) * 14); }
+html.touch .shop-bubble::after { bottom: auto; top: calc(var(--s) * 14); }
+html.touch .shop-row { bottom: calc(env(safe-area-inset-bottom) + var(--s) * 8); gap: calc(var(--s) * 10); }
+html.touch .shop-group { gap: calc(var(--s) * 5); }
+html.touch .shop-group > span { font-size: calc(var(--s) * 16); }
+html.touch .shop-group > div { gap: calc(var(--s) * 4); padding: calc(var(--s) * 11) calc(var(--s) * 8) calc(var(--s) * 6); border-radius: calc(var(--s) * 20); }
+html.touch .shop .shop-item { width: calc(var(--s) * 88); }
+html.touch .shop-medal { width: calc(var(--s) * 56); height: calc(var(--s) * 56); }
+html.touch .shop .shop-buy, html.touch .shop-bought { height: calc(var(--s) * 25); font-size: calc(var(--s) * 14); line-height: calc(var(--s) * 25); }
+html.touch .shop-medal em { top: calc(var(--s) * -10); font-size: calc(var(--s) * 12); }
+html.touch .shop-name { margin-top: calc(var(--s) * 7); font-size: calc(var(--s) * 13); }
+html.touch .shop-price { font-size: calc(var(--s) * 16); }
+html.touch .shop-short { min-height: 2.3em; margin-bottom: calc(var(--s) * 3); font-size: calc(var(--s) * 12.5); }
+
+/* --- In the fight: what each has bought, on their portrait --- */
+.ec-bought { position: absolute; left: 50%; bottom: calc(var(--u) * -12); z-index: 2; display: flex; transform: translateX(-50%); }
+.ec-bought img { width: calc(var(--u) * 32); height: calc(var(--u) * 32); margin: 0 calc(var(--u) * -2); border-radius: 50%; box-shadow: 0 0 0 calc(var(--u) * 2) #0a0a0c, 0 0 0 calc(var(--u) * 3) rgba(var(--glow), 0.8); }
+html.shopping .ec-bought img { width: calc(var(--u) * 40); height: calc(var(--u) * 40); margin: 0 calc(var(--u) * -3); }
+html.touch .ec-bought img { width: calc(var(--u) * 36); height: calc(var(--u) * 36); }
+html.touch.shopping .ec-bought img { width: calc(var(--u) * 44); height: calc(var(--u) * 44); }
+.ec-dead + .ec-bought { display: none; }
+
+/* One's potion and crowd, after the abilities. */
+.ec-bar { display: flex; align-items: center; gap: calc(var(--u) * 30); }
+.ec-held { display: flex; gap: calc(var(--u) * 17); }
+.eclipse .held { position: relative; width: calc(var(--u) * 64); height: calc(var(--u) * 64); padding: 0; pointer-events: auto; cursor: pointer; }
+.eclipse .held img { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.eclipse .held-empty { background: rgba(8, 8, 11, 0.45); box-shadow: 0 0 0 calc(var(--u) * 2) rgba(var(--glow), 0.22); pointer-events: none; }
+html.touch .touch-pad .ec-held { display: contents; }
+/* (From the centre of the auto attack, like the abilities of the pad.) */
+html.touch .eclipse .held { position: absolute; width: calc(var(--pad) * 48); height: calc(var(--pad) * 48); transform: translate(-50%, -50%); touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+html.touch .touch-pad .held-empty { display: none; }
+html.touch .touch-pad .held-potion { left: calc(var(--pad) * -214); top: calc(var(--pad) * -24); }
+html.touch .touch-pad .held-crowd { left: calc(var(--pad) * -198); top: calc(var(--pad) * -82); }
+.ec-held-dead { position: absolute; z-index: 6; right: calc(env(safe-area-inset-right) + var(--u) * 60); bottom: calc(env(safe-area-inset-bottom) + var(--u) * 150); }
+.eclipse .ec-held-dead .held { width: calc(var(--u) * 92); height: calc(var(--u) * 92); }
+html.touch .eclipse .ec-held-dead .held { position: relative; width: calc(var(--pad) * 60); height: calc(var(--pad) * 60); transform: none; }
+
+/* Money of the round, under its best player. */
+.ec-earned { display: flex; align-items: center; gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 16); font-size: calc(var(--u) * 24); color: #d9d4ca; animation: ec-rise 0.3s 0.65s ease-out both; }
+.ec-earned b { font-weight: 600; color: #ffe27a; }
+/* (Beside them on a phone: the band of the fallen is just below.) */
+html.touch .ec-result:has(.ec-best) { grid-template-columns: auto auto; column-gap: calc(var(--u) * 50); }
+html.touch .ec-result:has(.ec-best) .ec-result-top { grid-column: 1 / -1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-late .shop-ring,
+  .shop-bubble { animation: none; }
+}
+
+/* The right moment for an object: it beats, in the colour of what it does. Dull while it would be refused. */
+.eclipse .held img { transition: filter 0.2s; }
+.eclipse .held-useless img { filter: grayscale(0.75) brightness(0.5); }
+.eclipse .held-now { --call: 255, 207, 74; animation: held-call 0.8s ease-in-out infinite alternate; border-radius: 50%; }
+.eclipse .held-now.held-potion { --call: 120, 255, 170; }
+@keyframes held-call {
+  from { box-shadow: 0 0 0 calc(var(--u) * 3) rgb(var(--call)), 0 0 calc(var(--u) * 10) rgba(var(--call), 0.6); }
+  to { box-shadow: 0 0 0 calc(var(--u) * 5) rgb(var(--call)), 0 0 calc(var(--u) * 34) calc(var(--u) * 8) rgba(var(--call), 0.9); }
+}
+
+/* Whose side the crowd is on, under the score. */
+.ec-crowd-side { position: absolute; left: 50%; top: calc(100% + var(--u) * 14); display: flex; align-items: center; gap: calc(var(--u) * 12); transform: translateX(-50%); padding: calc(var(--u) * 5) calc(var(--u) * 24) calc(var(--u) * 5) calc(var(--u) * 6); border-radius: 99px; background: rgba(8, 8, 11, 0.78); font: 400 calc(var(--u) * 25) / 1.1 "Marcellus", serif; white-space: nowrap; animation: ec-in 0.2s ease-out both, ec-crowd-out 0.4s 2.4s ease-in forwards; }
+.ec-crowd-side img { width: calc(var(--u) * 46); height: calc(var(--u) * 46); border-radius: 50%; }
+.ec-crowd-side b { font-weight: 400; }
+.ec-crowd-side.ec-by-ally b { color: var(--ally); }
+.ec-crowd-side.ec-by-foe b { color: var(--foe-text); }
+@keyframes ec-crowd-out { to { opacity: 0; } }
+/* (To the left of the target, at the top on a phone.) */
+html.touch .ec-crowd-side { left: calc(50% + var(--u) * 165); transform: translateX(-100%); font-size: calc(var(--u) * 30); }
+html.touch .ec-crowd-side img { width: calc(var(--u) * 54); height: calc(var(--u) * 54); }
+@media (prefers-reduced-motion: reduce) { .eclipse .held-now { animation: none; box-shadow: 0 0 0 calc(var(--u) * 5) rgb(var(--call)); } }
+
+/* --- From one round to the next --- */
+.ec-veil { position: absolute; inset: 0; background: #050409; pointer-events: none; }
+.ec-veil-over { opacity: 0; animation: ec-veil 0.45s ease-in forwards; }
+.ec-veil-back { animation: ec-veil 0.8s ease-out reverse both; }
+@keyframes ec-veil { from { opacity: 0; } to { opacity: 1; } }
+
+/* The merchant comes in (SKIRMISH.shopEnter): the light goes down, he rises, says hello, then what he sells. */
+.shop-shade { animation: ec-in 0.5s ease-out both; }
+.shop-counter { animation: shop-rise 0.55s 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.08) both; }
+.shop-clock, .shop-purse, .shop-info { animation: ec-in 0.35s 0.7s ease-out both; }
+.shop-bubble { animation-delay: 0.7s; }
+.shop-told .shop-bubble { animation-delay: 0s; }
+.shop-group { animation: shop-deal 0.35s 0.65s ease-out both; }
+.shop-group:nth-child(2) { animation-delay: 0.75s; }
+.shop-group:nth-child(3) { animation-delay: 0.85s; }
+@keyframes shop-rise { from { transform: translateY(calc(var(--s) * 150)); opacity: 0; } }
+@keyframes shop-deal { from { transform: translateY(calc(var(--s) * 40)); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .shop-counter, .shop-group { animation-name: ec-in; } }
+
+/* Who only watches sees no shop: the number of the round, for a moment. */
+.eclipse .round-call-title { animation: round-call-in 0.28s ease-out, ec-crowd-out 0.5s 2.5s ease-in forwards; }
+@media (prefers-reduced-motion: reduce) { .eclipse .round-call-title { animation: ec-crowd-out 0.5s 2.5s ease-in forwards; } }

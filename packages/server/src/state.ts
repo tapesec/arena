@@ -220,6 +220,27 @@ export type EntrantState = SchemaType<typeof EntrantState>;
 export const WatcherState = schema({ name: t.string().default(""), place: t.uint8().default(0) }, "WatcherState");
 export type WatcherState = SchemaType<typeof WatcherState>;
 
+// What a player bought in the shop and has left to spend, by session like the players (see shared/shop.ts). Each team sees its
+// own; that of the other one when the gates rise.
+export const PurseState = schema(
+  {
+    money: t.uint16().default(0),
+    crowd: t.string().default(""),
+    potion: t.string().default(""),
+    jewel: t.string().default(""),
+    // Done with the shop: once every player is, the countdown starts.
+    ready: t.boolean().default(false),
+    // Earned since the round began, shown with its result.
+    earned: t.uint16().default(0),
+  },
+  "PurseState",
+);
+export type PurseState = SchemaType<typeof PurseState>;
+
+// A banana peel on the sand.
+export const PeelState = schema({ x: t.float32().default(0), z: t.float32().default(0), team: t.uint8().default(0) }, "PeelState");
+export type PeelState = SchemaType<typeof PeelState>;
+
 export const ArenaState = schema(
   {
     // Phase de la partie (voir MatchPhase) et secondes restantes avant la suivante.
@@ -244,6 +265,10 @@ export const ArenaState = schema(
     // Best player of the round that has just ended, both teams together ("" while it is played, or if nobody did anything).
     roundBest: t.string().default(""),
     intro: t.boolean().default(false),
+    // The shop is open.
+    shop: t.boolean().default(false),
+    purses: t.map(PurseState).view(),
+    peels: t.map(PeelState),
     gatesOpen: t.boolean().default(false),
     humans0: t.uint8().default(0),
     humans1: t.uint8().default(0),

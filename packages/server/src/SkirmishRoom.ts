@@ -12,7 +12,7 @@ import {
   NO_INPUT,
   ROUND_DRAW,
   ROUND_RUNNING,
-  SKIRMISH,
+  SKIRMISH, shopSeconds,
   SKIRMISH_SKILL,
   clampSkill,
   SKIRMISH_CLASSES,
@@ -48,6 +48,15 @@ import {
   type PlayerStats,
   type XpEvent,
   type CombatEvent,
+  type KillEvent,
+  type ShopSlot,
+  type Position,
+  SHOP,
+  SHOP_SLOTS,
+  earn,
+  buyItem,
+  roundIncome,
+  shopItem,
 } from "@arena/shared";
 import { isRanged } from "./bots/BotBrain";
 import { SKIRMISH_BOT_LEVELS, createSkirmishBrain, skirmishBotLevel, type SkirmishBot } from "./bots/skirmishBots";
@@ -56,14 +65,14 @@ import { Pathfinder } from "./bots/Pathfinder";
 import { announcements } from "./announcements";
 import { CombatSystem } from "./CombatSystem";
 import { Summons } from "./combat/Summons";
-import { syncDynamites, syncTornadoes, syncTraps, syncShelters, syncSmokes, syncWalls } from "./combat/walls";
+import { syncDynamites, syncPeels, syncTornadoes, syncTraps, syncShelters, syncSmokes, syncWalls } from "./combat/walls";
 import { reportError } from "./errorReporting";
 import { claimName, nameKey, randomName } from "./names";
 import { addressOf } from "./address";
 import { CLOSED_AFTER_MS, PARTY_PLACES, cleanToken, findParty, newPassword, openParty, type Member, type Party } from "./party";
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { envNumber } from "./settings";
-import { ArenaState, EntrantState, LoadingState, PartyMemberState, PlayerState, WatcherState } from "./state";
+import { ArenaState, EntrantState, LoadingState, PartyMemberState, PlayerState, PurseState, WatcherState } from "./state";
 import { ACTIVE_PLAYER_ACTIONS, browserFamily, entryOf, telemetry, trackRoom, untrackRoom, visitOf, visitorOf } from "./telemetry";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
@@ -99,7 +108,8 @@ let nextBenched = Math.floor(Math.random() * 1000);
 
 // The 3v3 format (see shared/skirmish.ts): one room, one match. It opens with two teams of bots; each player who
 // arrives takes the place of a bot, picks a camp (team 0: Dawn, team 1: Dusk) and a class, and the match starts when
-// every player there is ready, or at the end of the lobby. Then rounds to the death, until a team is two rounds ahead.
+// every player there is ready, or at the end of the lobby. Then rounds to the death, until a team has won four, with the
+// shop before each (see shared/shop.ts).
 // No fog of war: it is an arena, everyone sees everyone.
 export class SkirmishRoom extends Room<{ state: ArenaState }> {
   // The classes that a team of bots goes without in this match.
@@ -112,6 +122,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private combat = new CombatSystem({
     broadcast: (type, message) => {
       if (type === "combat") this.measure(message as CombatEvent);
+      if (type === "kill") this.payKill(message as KillEvent);
       this.broadcast(type, message);
     },
     sendTo: (playerId, type, message) => this.clients.getById(playerId)?.send(type, message),
@@ -121,6 +132,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     dynamites: (dynamites) => syncDynamites(this.state, dynamites),
     traps: (traps) => syncTraps(this.state, traps),
     tornadoes: (tornadoes) => syncTornadoes(this.state, tornadoes),
+    peels: (peels) => syncPeels(this.state, peels),
     ballista: (caster, at, effect) => this.summons.setUpBallista(caster, at, effect),
     specter: (caster, dead, effect) => this.summons.raiseSpecter(caster, dead, effect),
     golem: (caster, target) => this.summons.raiseGolem(caster, target),
@@ -163,6 +175,9 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private rounds: number[] = [];
   private statsBefore = new Map<string, PlayerStats>();
   private humansAtStart = 0;
+  // Rounds lost in a row by each team, and when each bot goes to the shop (seconds of preparation).
+  private losses = [0, 0];
+  private botShopAt = new Map<string, number>();
   // Seconds of fight in the round being played, of pause left after its last elimination, and since its preparation
   // started.
   private roundElapsed = 0;
@@ -223,6 +238,28 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       if (typeof abilityId !== "string" || !this.acting) return;
       this.combat.useAbility(client.sessionId, abilityId, false, readAim(message));
       this.countAction(client.sessionId);
+    },
+    // Shop: buys an object, for good.
+    buy: (client: Client, message: unknown) => {
+      const item = shopItem((message as { item?: unknown } | null)?.item);
+      const purse = this.state.purses.get(client.sessionId);
+      if (!item || !purse || !this.state.shop) return;
+      if (!buyItem(purse, item)) return;
+      // (Still shopping after all.)
+      purse.ready = false;
+      this.countAction(client.sessionId);
+    },
+    shopReady: (client: Client, message: unknown) => {
+      const purse = this.state.purses.get(client.sessionId);
+      if (purse && this.state.shop) purse.ready = (message as { ready?: unknown } | null)?.ready !== false;
+    },
+    // During the fight: the potion, or the crowd (at: where it throws; its player may be dead).
+    useItem: (client: Client, message: unknown) => {
+      const { slot, at } = (message ?? {}) as { slot?: unknown; at?: unknown };
+      if (slot !== "potion" && slot !== "crowd") return;
+      const { x, z } = (at ?? {}) as { x?: unknown; z?: unknown };
+      const spot = typeof x === "number" && typeof z === "number" && Number.isFinite(x) && Number.isFinite(z) ? { x, z } : undefined;
+      if (this.spend(client.sessionId, slot, spot)) this.countAction(client.sessionId);
     },
     // No longer sent. A tab still open on an older version sends them, and Colyseus disconnects a client whose message
     // has no handler.
@@ -672,6 +709,10 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.state.players.delete(botId);
       this.state.loading.delete(botId);
       this.state.entrants.delete(id);
+      // (With what the bot had bought.)
+      const purse = this.state.purses.get(botId);
+      this.state.purses.delete(botId);
+      if (purse) this.state.purses.set(id, Object.assign(new PurseState(), purse.toJSON()));
       const player = new PlayerState();
       const classDef = skirmishClass(isSkirmishClass(classId, team) ? classId : SKIRMISH_CLASSES[0], team, readBar(bar));
       Object.assign(player, { name: claimName(name, [...this.state.players.values()]), colorIndex, team, classId: classDef.id, bar });
@@ -986,6 +1027,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       initVitals(player, classDef);
       const runtime = new PlayerRuntime(id, player, classDef);
       this.combat.add(runtime);
+      this.state.purses.set(id, Object.assign(new PurseState(), { money: SHOP.money.start }));
       if (player.isBot) this.bots.push(this.botBrain(runtime));
     });
     this.beginRound();
@@ -997,6 +1039,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private botBrain(runtime: PlayerRuntime): SkirmishBot {
     const brain = createSkirmishBrain(runtime, this.combat, this.pathfinder!);
     brain.setLevel(this.botLevel(runtime.state.team));
+    brain.purse = this.state.purses.get(runtime.id) ?? null;
+    brain.useItem = (slot, at) => this.spend(runtime.id, slot, at);
     return brain;
   }
 
@@ -1033,7 +1077,14 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     const first = state.round === 1;
     state.intro = first;
     state.gatesOpen = false;
-    state.phaseTimeLeft = (first ? SKIRMISH.intro : SKIRMISH.roundTitle) + SKIRMISH.countdown;
+    state.shop = !first;
+    state.phaseTimeLeft = (first ? SKIRMISH.intro : SKIRMISH.shopEnter + shopSeconds(state.round)) + SKIRMISH.countdown;
+    state.purses.forEach((purse) => {
+      purse.ready = false;
+      purse.earned = 0;
+    });
+    // (Not all at once, and early enough for their teammates to see it.)
+    this.botShopAt = new Map(this.bots.map((b) => [b.player.id, SKIRMISH.shopEnter + 1 + Math.random() * 4]));
     this.prepared = 0;
     this.roundElapsed = 0;
     this.roundPause = 0;
@@ -1056,18 +1107,88 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private updatePreparation(dt: number) {
     const state = this.state;
     this.prepared += dt;
-    // First round: the gates start to rise once the announcer has welcomed everyone; then, with the round.
-    if (!state.gatesOpen && this.prepared >= (state.round === 1 ? SKIRMISH.gateDelay : 0)) state.gatesOpen = true;
-    if (state.intro && state.phaseTimeLeft <= SKIRMISH.countdown) state.intro = false;
+    if (state.shop) this.botsShop();
+    if (!state.gatesOpen && (state.phaseTimeLeft <= SKIRMISH.countdown || (state.shop && this.everyoneShopped()))) {
+      // The gates rise during the countdown.
+      state.phaseTimeLeft = Math.min(state.phaseTimeLeft, SKIRMISH.countdown);
+      state.intro = false;
+      state.shop = false;
+      state.gatesOpen = true;
+      this.wearJewels();
+    }
     this.updateBots(dt);
     this.combat.tick(dt);
     if (this.countdown(dt)) this.startFight();
+  }
+
+  // --- Shop ---
+
+  private botsShop() {
+    for (const bot of this.bots) {
+      const { id, state } = bot.player;
+      if (this.prepared < (this.botShopAt.get(id) ?? 0)) continue;
+      this.botShopAt.set(id, Infinity);
+      bot.shop([...this.state.players.values()].filter((p) => p.team !== state.team && !p.owner));
+    }
+  }
+
+  // Every player is done (with none, the bots take their time).
+  private everyoneShopped(): boolean {
+    const humans = [...this.state.players.entries()].filter(([, p]) => !p.isBot);
+    if (!humans.length || !humans.every(([id]) => this.state.purses.get(id)?.ready)) return false;
+    // (The bots that had not bought yet do so now.)
+    for (const [id, at] of this.botShopAt) if (Number.isFinite(at)) this.botShopAt.set(id, 0);
+    this.botsShop();
+    return true;
+  }
+
+  private wearJewels() {
+    for (const runtime of this.combat.players.values()) runtime.jewel = this.state.purses.get(runtime.id)?.jewel ?? "";
+  }
+
+  // True if the object of this slot was used: it is gone.
+  private spend(id: string, slot: ShopSlot, at?: Position): boolean {
+    const purse = this.state.purses.get(id);
+    if (!this.acting || !purse?.[slot]) return false;
+    const item = purse[slot];
+    if (slot === "potion" && !this.combat.drink(id, item)) return false;
+    if (slot === "crowd" && (!at || !this.combat.throwFromCrowd(id, item as "stone" | "banana", at))) return false;
+    if (slot === "jewel") return false;
+    purse[slot] = "";
+    return true;
+  }
+
+  private pay(team: number, gain: number) {
+    this.state.purses.forEach((purse, id) => {
+      if (this.state.players.get(id)?.team !== team) return;
+      const before = purse.money;
+      purse.money = earn(before, gain);
+      purse.earned += purse.money - before;
+    });
+  }
+
+  private payKill({ victimTeam }: KillEvent) {
+    this.pay(1 - victimTeam, SHOP.money.kill);
+  }
+
+  // The round is over: money for both teams, more after several losses in a row, and the fallen lose what they had bought.
+  private settleRound(winner: number) {
+    for (const team of TEAMS) {
+      // (A draw pays as a first loss, and breaks no series.)
+      if (winner !== ROUND_DRAW) this.losses[team] = winner === team ? 0 : this.losses[team] + 1;
+      this.pay(team, roundIncome(winner === ROUND_DRAW ? 1 : this.losses[team]));
+    }
+    this.state.purses.forEach((purse, id) => {
+      if (this.combat.players.get(id)?.alive) return;
+      for (const slot of SHOP_SLOTS) purse[slot] = "";
+    });
   }
 
   private startFight() {
     this.state.phase = "fighting";
     this.state.phaseTimeLeft = 0;
     this.state.intro = false;
+    this.state.shop = false;
     this.state.gatesOpen = true;
     this.combat.confine = null;
     if (this.state.round === 1) {
@@ -1257,6 +1378,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.rounds.push(winner);
     if (winner === 0) state.wins0++;
     if (winner === 1) state.wins1++;
+    this.settleRound(winner);
     this.combat.stopActions();
     for (const runtime of this.combat.players.values()) {
       runtime.state.attacking = false;
@@ -1335,6 +1457,14 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
         const shown = !lobby || p.team === self?.team;
         if (shown && !view.has(p)) view.add(p);
         else if (!shown && view.has(p)) view.remove(p);
+      });
+      // What the other team bought shows when the gates rise.
+      const team = self?.team ?? this.state.entrants.get(client.sessionId)?.team;
+      const secret = this.phase === "preparation" && !this.state.gatesOpen;
+      this.state.purses.forEach((purse, id) => {
+        const shown = !secret || this.state.players.get(id)?.team === team;
+        if (shown && !view.has(purse)) view.add(purse);
+        else if (!shown && view.has(purse)) view.remove(purse);
       });
     }
   }

@@ -15,6 +15,7 @@ import { BODY_CENTER } from "./codeVisuals";
 import type { FxMark, FxMarks } from "./fxMarks";
 import { BLOOD, BLOOD_PALETTE } from "./bloodFx";
 import { SUN, SUN_PALETTE } from "./dawnFx";
+import { GLOVES, GLOVES_PALETTE } from "./gloveFx";
 import type { SpellLight } from "./spellLights";
 import type { Rehearsal } from "./rehearsal";
 
@@ -47,12 +48,13 @@ export const CAMP_EDGES = [Color3.FromHexString("#ffc845"), Color3.FromHexString
 const PALETTE = "acier";
 // The poison of the Blade, in place of the steel, and its palette in BoltFx.
 export const VENOM = new Color3(0.5, 0.95, 0.2);
-type Tone = "steel" | "venom" | "blood" | "sun";
+type Tone = "steel" | "venom" | "blood" | "sun" | "gloves";
 const TONES: Record<Tone, { color: Color3; palette: string }> = {
   steel: { color: STEEL, palette: PALETTE },
   venom: { color: VENOM, palette: "venin" },
   blood: { color: BLOOD, palette: BLOOD_PALETTE },
   sun: { color: SUN, palette: SUN_PALETTE },
+  gloves: { color: GLOVES, palette: GLOVES_PALETTE },
 };
 
 // What it needs of a character (PlayerVisual).
@@ -290,6 +292,8 @@ interface Pending {
   hurt: boolean;
   closest: number;
   point: Vector3 | null;
+  // Made double by the gloves of the shop: GloveFx draws how it lands.
+  double: boolean;
   // The swing really began (the event comes as the gesture starts: the weapon is still at rest, or drawn back).
   armed: boolean;
   start: number;
@@ -319,6 +323,8 @@ interface Flash {
 const UP = new Vector3(0, 1, 0);
 
 export class MeleeFx {
+  // A basic attack made double by the gloves lands there (see gloveFx.ts).
+  onDouble: ((striker: MeleeActor, target: MeleeActor, at: Vector3) => void) | null = null;
   private swingers = new Map<string, Swinger>();
   private weapons = new WeakMap<CharacterInstance, Weapons>();
   private pending: Pending[] = [];
@@ -414,6 +420,7 @@ export class MeleeFx {
     if (same) {
       if (kind !== "auto") same.kind = kind;
       same.hurt ||= hurt;
+      same.double ||= !!event.double;
       return;
     }
     const key = `${source.sessionId}:${target.sessionId}`;
@@ -422,7 +429,7 @@ export class MeleeFx {
     // Already landed (a fast contact) a moment ago: the same blow.
     if (last !== undefined && now - last < SAME_BLOW && kind !== "kick" && kind !== "bite") return;
     this.lastBlows.set(key, now);
-    this.expect(kind, source, target, hurt);
+    this.expect(kind, source, target, hurt, !!event.double);
   }
 
   // Shield Bash (in contact, its stun goes off now: the shield's blow follows) and the end of a Charge.
@@ -743,10 +750,15 @@ export class MeleeFx {
 
   // --- The blows ---
 
-  private expect(kind: HitKind, striker: MeleeActor, target: MeleeActor, hurt: boolean) {
+  private expect(kind: HitKind, striker: MeleeActor, target: MeleeActor, hurt: boolean, double = false) {
     const own = this.swingers.get(striker.sessionId);
     if (own && kind !== "kick") own.strikesUntil = Math.max(own.strikesUntil, this.time + AUTO_SWING);
-    this.pending.push({ kind, striker, target, age: 0, hurt, closest: Infinity, point: null, armed: false, start: NaN });
+    this.pending.push({ kind, striker, target, age: 0, hurt, closest: Infinity, point: null, double, armed: false, start: NaN });
+    // (Its trail is golden too.)
+    if (own && double) {
+      own.heavyUntil = Math.max(own.heavyUntil, this.time + 0.6);
+      own.tone = "gloves";
+    }
     // (Its own blows, after the gesture's: with their trail.)
     if (own?.blow && kind === "auto" && this.time > own.blow.to) own.blow = null;
     if (kind !== "auto" && kind !== "bash" && kind !== "charge" && kind !== "kick") {
@@ -802,7 +814,7 @@ export class MeleeFx {
     }
     if (pending.kind === "charge") {
       this.pending.splice(index, 1);
-      this.land("charge", striker, target, pending.hurt, null);
+      this.land("charge", striker, target, pending.hurt, null, false);
       return;
     }
     const wait = LOOKS[pending.kind].wait ?? (pending.kind === "bash" ? HIT_WAIT.bash : HIT_WAIT.blade);
@@ -819,11 +831,11 @@ export class MeleeFx {
     }
     if (!reached && !passed && pending.age < wait) return;
     this.pending.splice(index, 1);
-    this.land(pending.kind, striker, target, pending.hurt, reached ? point : pending.closest < PASSED ? pending.point : null);
+    this.land(pending.kind, striker, target, pending.hurt, reached ? point : pending.closest < PASSED ? pending.point : null, pending.double);
   }
 
   // The blow lands at `at` (null: in front of the target, on the striker's side).
-  private land(kind: HitKind, striker: MeleeActor, target: MeleeActor, hurt: boolean, at: Vector3 | null) {
+  private land(kind: HitKind, striker: MeleeActor, target: MeleeActor, hurt: boolean, at: Vector3 | null, double: boolean) {
     const look = LOOKS[kind];
     const feet = target.root.getAbsolutePosition();
     const incoming = feet.subtract(striker.root.getAbsolutePosition());
@@ -836,6 +848,9 @@ export class MeleeFx {
     // Not inside the body: at least in front of its axis.
     const toCenter = center.subtract(new Vector3(feet.x, center.y, feet.z));
     if (Vector3.Dot(toCenter, incoming) > -0.2) center.subtractInPlace(incoming.scale(0.2 + Math.max(0, Vector3.Dot(toCenter, incoming))));
+    // (Taken whole by a shield too.)
+    if (double) this.onDouble?.(striker, target, center);
+    if (double && kind === "auto") return;
     const scale = hurt ? look.burst : look.burst * SOFT_HIT;
     const { color, palette } = TONES[look.tone ?? "steel"];
     this.bolts.burst(palette, center, incoming, scale);

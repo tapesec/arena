@@ -2,7 +2,7 @@ import type { TornadoShown } from "./duneFx";
 import type { TrapShown } from "./trapFx";
 import type { SmokeShown } from "./smokeFx";
 import type { ShelterShown } from "./umbrellasAway";
-import type { MatchPhase, PartyAnnounce, PartyPlace } from "@arena/shared";
+import type { MatchPhase, PartyAnnounce, PartyPlace, Purse } from "@arena/shared";
 
 // Ce que le client lit de l'état de la partie synchronisé par le serveur (voir server/src/state.ts). Avant le premier
 // état reçu, les champs sont encore absents (phase comprise) : ce type décrit l'état une fois reçu, d'où les tests
@@ -15,7 +15,7 @@ export interface MatchStateView {
   time: number;
   // Rayon de la zone de jeu qui se resserre (0 : aucun).
   shrinkRadius?: number;
-  // 3v3 format (see server/src/state.ts): round, rounds won, result of the round, camera on the gates, gates up,
+  // 3v3 format (see server/src/state.ts): round, rounds won, result of the round, camera over the arena, gates up,
   // players of each team in the lobby.
   round?: number;
   wins0?: number;
@@ -25,6 +25,11 @@ export interface MatchStateView {
   roundBest?: string;
   intro?: boolean;
   gatesOpen?: boolean;
+  // The shop is open; what each player holds (the other team's: told when the gates rise).
+  shop?: boolean;
+  purses?: Map<string, PurseView>;
+  // Banana peels on the sand.
+  peels?: Map<string, { x: number; z: number; team: number }>;
   humans0?: number;
   humans1?: number;
   // Écran de chargement : progression de chaque joueur de la partie.
@@ -55,6 +60,11 @@ export interface MatchStateView {
   entrants?: Map<string, { name: string; team: number; classId: string }>;
   // Those who only watch, by session: name, and seat in the stands.
   watchers?: Map<string, { name: string; place: number }>;
+}
+
+export interface PurseView extends Purse {
+  ready: boolean;
+  earned: number;
 }
 
 export interface IceWallView {

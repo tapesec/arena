@@ -1,12 +1,15 @@
-import { CLASSES, EFFECTS, getAbility, type ClassId, type EffectKind, SUMMONS, isSummon } from "@arena/shared";
+import { CLASSES, EFFECTS, getAbility, shopItem, type ClassId, type EffectKind, SUMMONS, isSummon } from "@arena/shared";
 import { ABILITIES_EN, CLASSES_EN, EFFECTS_EN } from "./content.en";
 import { CHARACTER_NAMES } from "../characters";
+import { t } from "./index";
 import { currentLanguage } from "./language";
 
 // Noms du contenu du jeu (compétences, effets, classes) dans la langue courante. Le français vient de @arena/shared ;
 // l'identifiant sert de repli si un texte manque.
 
 export function abilityName(id: string): string {
+  // (What was bought in the shop acts like an ability: a potion drunk, a stone received.)
+  if (shopItem(id)) return t(`item.${shopItem(id)!.id}`);
   if (currentLanguage() === "en") return ABILITIES_EN[id]?.name ?? id;
   return getAbility(id)?.name ?? id;
 }

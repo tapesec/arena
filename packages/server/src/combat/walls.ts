@@ -1,5 +1,5 @@
-import type { Dynamite, IceWall, Shelter, Smoke, Tornado, Trap } from "../CombatSystem";
-import { DynamiteState, IceWallState, ShelterState, SmokeState, TornadoState, TrapState, type ArenaState } from "../state";
+import type { Dynamite, IceWall, Peel, Shelter, Smoke, Tornado, Trap } from "../CombatSystem";
+import { DynamiteState, IceWallState, PeelState, ShelterState, SmokeState, TornadoState, TrapState, type ArenaState } from "../state";
 
 // The ice walls standing and the rifts open, copied into the room state (the clients draw them, and hold one's own character behind
 // them): added when raised, removed when gone; a net walks on.
@@ -94,5 +94,14 @@ export function syncTornadoes(state: ArenaState, tornadoes: readonly Tornado[]) 
     const view = new TornadoState();
     Object.assign(view, { x, z, team, radius: effect.radius, duration: effect.duration });
     state.tornadoes.set(String(id), view);
+  }
+}
+
+// The same for the banana peels.
+export function syncPeels(state: ArenaState, peels: readonly Peel[]) {
+  const keep = new Set(peels.map((p) => String(p.id)));
+  for (const key of [...state.peels.keys()]) if (!keep.has(key)) state.peels.delete(key);
+  for (const { id, x, z, team } of peels) {
+    if (!state.peels.has(String(id))) state.peels.set(String(id), Object.assign(new PeelState(), { x, z, team }));
   }
 }

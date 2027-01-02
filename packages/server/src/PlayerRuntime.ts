@@ -108,6 +108,9 @@ export class PlayerRuntime {
     return (this.cooldowns.get(abilityId) ?? 0) <= now;
   }
 
+  // The jewel bought in the shop ("": none; see shared/shop.ts), and the basic attacks since the gloves last struck double.
+  jewel = "";
+  gloveHits = 0;
   effects: ActiveEffect[] = [];
   // Controls taken lately, by kind: how many, and until when (game time) they count (see CombatSystem.applyControl).
   controls: Partial<Record<RepeatedControl, { count: number; until: number }>> = {};

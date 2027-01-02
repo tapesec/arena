@@ -5,7 +5,7 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
-import { ARENA, GLINTS_MAX, ballistaOf, minecartOf, tornadoOf, trapOf, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, dynamiteOf, facingTowards, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, healGlintsOf, iceWallLine, pillarOf, riftLine, riftOf, idolOf, iceWallOf, netOf, placeMirrorOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, tunnelOf, wallBlocks, wallHolds, type GroundAim, type Position } from "@arena/shared";
+import { ARENA, GLINTS_MAX, ballistaOf, minecartOf, tornadoOf, trapOf, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, dynamiteOf, facingTowards, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, healGlintsOf, iceWallLine, pillarOf, riftLine, riftOf, idolOf, iceWallOf, netOf, placeMirrorOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, tunnelOf, wallBlocks, wallHolds, AFFLICTIONS, SALTS_FREE, SHOP, SHOP_SLOTS, advisedItem, crowdReaches, buyItem, readBar, shopNotes, skirmishClass, type ClassId, type GroundAim, type Position, type Purse, type ShopSlot } from "@arena/shared";
 import { CHARGE_STOP_DISTANCE, middleOf, type CombatSystem, type IceWall } from "../CombatSystem";
 import { isBallista, isGolem, isImage, isMirror, type PlayerRuntime } from "../PlayerRuntime";
 import { idolSpot } from "../combat/Summons";
@@ -308,7 +308,112 @@ export function createSkirmishBrain(player: PlayerRuntime, combat: CombatSystem,
   return new SkirmishGardien(player, combat, pathfinder);
 }
 
+// Shop: an object under this note (see shopNotes) is not worth its price, the money is kept for a later round. Life under which
+// the life potion comes to mind (share), and how long after a control took hold the salts are found (s, times its errors).
+const SHOP_WORTH = 36;
+const LIFE_POTION_AT = 0.45;
+const SALTS_DELAY = 0.35;
+// Banana: thrown between itself and who runs at it, from this far (m). Seen in time by a bot at its best this often.
+const PEEL_AGAINST = { min: 4, max: 9 };
+const PEEL_SEEN = 0.85;
+
 export abstract class SkirmishBot extends BotBrain {
+  // What it holds from the shop, and how it uses it (at: where the crowd throws): given by the room.
+  purse: Purse | null = null;
+  useItem: (slot: ShopSlot, at?: Position) => boolean = () => false;
+
+  // The shop is open: buys what its notes say, the jewel, the potion and the crowd, as long as it is worth it.
+  shop(enemies: readonly { classId: string; team: number; bar: string }[]) {
+    if (!this.purse) return;
+    const notes = shopNotes({
+      classId: this.self.state.classId as ClassId,
+      enemies: enemies.map((e) => skirmishClass(e.classId as ClassId, e.team, readBar(e.bar)).abilities),
+    });
+    // (A clumsy one judges them less well.)
+    for (const id of Object.keys(notes) as (keyof typeof notes)[]) notes[id] += (Math.random() * 2 - 1) * (4 + this.judgement);
+    for (let left = SHOP_SLOTS.length; left > 0; left--) {
+      const item = advisedItem(this.purse, notes);
+      if (!item || notes[item.id] < SHOP_WORTH) return;
+      buyItem(this.purse, item);
+    }
+  }
+
+  private use(slot: ShopSlot, name: string, score: number, at?: Position) {
+    return { name, score, urgent: true, act: () => this.useItem(slot, at) };
+  }
+
+  // What its potion is worth now, among everything else it could do.
+  private fromPocket() {
+    const { purse, self } = this;
+    if (!purse) return [];
+    const foes = this.foes();
+    const choices = [];
+    const life = this.hpRatio(self);
+    if (purse.potion === "lifePotion" && life < LIFE_POTION_AT && !self.incapacitated) {
+      // (Drunk in an instant: about to fall, it passes before the attack at its highest, 85.)
+      // (Worth more while someone is at it; not wasted half under a wound that halves it.)
+      const pressed = foes.some((e) => e.targetId === self.id) ? 12 : 0;
+      choices.push(this.use("potion", "boit sa potion de vie", 70 + 60 * (LIFE_POTION_AT - life) + pressed - (self.has("gangrene") || self.has("openWound") || self.has("venom") ? 15 : 0)));
+    }
+    if (purse.potion === "antidote") {
+      const ills = self.effects.filter((e) => AFFLICTIONS.includes(e.kind) && e.remaining > 2);
+      const weight = ills.reduce((sum, e) => sum + (e.kind === "bleeding" ? 10 * Math.max(1, e.value) : 22), 0);
+      if (weight >= 20) choices.push(this.use("potion", "boit son antidote", Math.min(80, 30 + weight + 20 * (1 - life))));
+    }
+    if (purse.potion === "salts") {
+      const held = self.effects.find((e) => SALTS_FREE.includes(e.kind) && e.kind !== "snare" && e.remaining > 1);
+      if (held && held.duration - held.remaining >= SALTS_DELAY * this.level.errors) {
+        // (Held altogether, it can do nothing else: before any attack it would only wish for.)
+        choices.push(this.use("potion", "respire ses sels", (self.incapacitated ? 80 : 40) + 10 * Math.min(4, held.remaining) + 20 * (1 - life)));
+      }
+    }
+    return choices;
+  }
+
+  // And what it bought of the crowd.
+  private fromCrowd() {
+    const { purse, self } = this;
+    if (!purse?.crowd) return [];
+    const foes = this.foes();
+    const choices = [];
+    const { team } = self.state;
+    if (purse.crowd === "stone") {
+      // At who stands still: casting, or held; more when they are about to fall. (It takes no time from the thrower: on the
+      // target of the team it passes before the attack at its highest, 85, or a melee fighter never had it thrown.)
+      for (const enemy of foes) {
+        const still = enemy.state.castAbility && enemy.state.castDuration - enemy.state.castElapsed > SHOP.stone.flight + 0.1;
+        if (!still && !enemy.has("root")) continue;
+        if (enemy.incapacitated || enemy.has("immuneStun") || !crowdReaches(team, enemy.state)) continue;
+        // (A teammate has just had one thrown: the second would hold half as long, over the first.)
+        if (this.combat.stoneComing(team, enemy.state)) continue;
+        if (!this.seizes("stone", enemy, enemy.castStartedAt)) continue;
+        choices.push(this.use("crowd", "fait lancer le caillou", 76 + 20 * (1 - this.hpRatio(enemy)) + (this.reading?.focus === enemy.id ? 12 : 0), { x: enemy.state.x, z: enemy.state.z }));
+      }
+    }
+    if (purse.crowd === "banana") {
+      // On the way of who runs at it, or at an ally in danger (at any ally, once it is dead: it has nothing else to do).
+      for (const enemy of foes) {
+        const prey = this.player_(enemy.targetId);
+        if (!prey || prey.state.team !== team || !isMelee(enemy) || enemy.immobilized || (self.alive && prey !== self && prey.id !== this.reading?.danger)) continue;
+        const gap = distance(enemy.state, prey.state);
+        if (gap < PEEL_AGAINST.min || gap > PEEL_AGAINST.max) continue;
+        const at = { x: (enemy.state.x + prey.state.x) / 2, z: (enemy.state.z + prey.state.z) / 2 };
+        if (crowdReaches(team, at)) choices.push(this.use("crowd", "fait lancer la banane", 50 + 16 * (1 - this.hpRatio(prey)), at));
+      }
+    }
+    return choices;
+  }
+
+  // The peels it has seen: it steps round them.
+  private seenPeels = new Map<number, boolean>();
+  protected override peels(): Position[] {
+    return this.combat.peelsLaid.filter(({ id }) => {
+      let seen = this.seenPeels.get(id);
+      if (seen === undefined) this.seenPeels.set(id, (seen = !HUMAN_ERRORS.enabled || Math.random() < PEEL_SEEN * (1 - 0.8 * this.level.misjudge)));
+      return seen;
+    });
+  }
+
   // Set by the room before each decision.
   reading: TeamReading | null = null;
   // Radius of the shrinking zone (0: none yet).
@@ -390,7 +495,12 @@ export abstract class SkirmishBot extends BotBrain {
 
   // (What holds for every class comes on top of its own notes.)
   protected override choose(choices: Parameters<BotBrain["choose"]>[0], urgentOnly = false) {
-    super.choose([...choices, this.outOfSand()], urgentOnly);
+    super.choose([...choices, this.outOfSand(), ...this.fromPocket(), ...this.fromCrowd()], urgentOnly);
+  }
+
+  // The crowd it paid still throws for it, like for a dead player.
+  protected override thinkDead() {
+    super.choose(this.fromCrowd());
   }
 
   // A tornado on a fighter from afar: it steps out of it. (At close quarters, the blows are worth more.)
