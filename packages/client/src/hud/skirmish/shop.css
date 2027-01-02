@@ -118,7 +118,7 @@ html.touch .shop .shop-buy::before { content: ""; position: absolute; inset: cal
 /* Names over the heads, joystick and sound of the phone: back after the shop. */
 html.shopping .nameplate,
 html.shopping .joystick-zone,
-html.shopping.touch .sound-control { visibility: hidden; }
+html.shopping .ec-sound { visibility: hidden; }
 
 /* --- Phone --- */
 html.touch .shop { font-size: calc(var(--s) * 15); }

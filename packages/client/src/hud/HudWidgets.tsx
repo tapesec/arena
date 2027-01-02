@@ -76,10 +76,11 @@ export function SoundButton() {
   );
 }
 
-// In the corner of the screen, with the ping. (The home and the lobby have the button among their own.)
-export function SoundControl() {
+// In the corner of the screen, with the ping. (The home and the lobby have the button among their own; on a phone, a match
+// has it under the portraits of the team: place "ec-sound".)
+export function SoundControl({ place = "sound-control" }: { place?: "sound-control" | "ec-sound" }) {
   return (
-    <div className="sound-control">
+    <div className={place}>
       <PingDisplay />
       <SoundButton />
     </div>
