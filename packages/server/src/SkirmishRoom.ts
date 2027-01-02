@@ -193,7 +193,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private party: Party | null = null;
   private tokens = new Map<string, string>();
   private addresses = new Map<string, string>();
-  // Robots among the clients (see robots.ts): their events are written apart.
+  // Robots among the clients (see robots.ts): their events are written apart. Kept after they leave: on the end screen,
+  // their character stays.
   private robots = new Set<string>();
   // Since when someone ready waits for the host to start (ms).
   private waitingSince: number | null = null;
@@ -801,7 +802,6 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.moving.delete(id);
     this.arrivedAt.delete(id);
     this.addresses.delete(id);
-    this.robots.delete(id);
     this.skills.delete(id);
     this.bars.delete(id);
     // Already played by a bot: the character stays.
