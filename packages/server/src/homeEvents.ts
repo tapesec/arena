@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { homeEventAllowed, sanitizeHomeEvent, telemetry } from "./telemetry";
+import { isRobot, visitorEvent } from "./robots";
+import { homeEventAllowed, sanitizeHomeEvent } from "./telemetry";
 
 // Corps d'une requête : un événement en JSON, envoyé par navigator.sendBeacon (texte brut, sans pré-vérification CORS).
 const MAX_BODY = 2048;
@@ -31,7 +32,7 @@ export function homeEventsHandler(req: IncomingMessage, res: ServerResponse, nex
     const fields = sanitizeHomeEvent(message, req.headers["user-agent"], Math.floor(Date.now() / 86_400_000));
     if (fields && homeEventAllowed()) {
       const { event, ...rest } = fields;
-      telemetry(String(event), rest);
+      visitorEvent(isRobot(req.headers["x-forwarded-for"], req.socket.remoteAddress, req.headers["user-agent"]), String(event), rest);
     }
     res.statusCode = 204;
     res.end();

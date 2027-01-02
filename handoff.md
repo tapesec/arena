@@ -33,6 +33,10 @@
 > `?src=dev` dans chacun de ses navigateurs, téléphone compris, pour ne pas être compté (branche `dev-exclusion`, 2027-01-02 :
 > l'ouverture suffit, et les tableaux par jour, classes, fins de partie et navigateurs écartent aussi ces visites).
 >
+> **Robots des liens YouTube écartés des mesures** (2027-01-02), branche `robot-visits`, à mettre en ligne avec l'accord du concepteur :
+> reconnus à leur réseau (`robots.ts`, `deploy/README.md`, Observabilité). Reste : vérifier au prochain Short que le tableau « Robots
+> écartés des mesures » se remplit et que le tunnel ne bouge pas.
+>
 > **À la reprise** : faire essayer par le concepteur le Pilier en deux temps et le Tunnel (dont un vrai téléphone, et leurs sons). Partir d'une nouvelle branche depuis `main`.
 
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)

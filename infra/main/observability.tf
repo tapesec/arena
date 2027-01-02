@@ -162,6 +162,11 @@ locals {
       title = "Navigateurs (entrées dans un salon, sans ?src=dev)"
       query = "filter event = \"join\" and coalesce(src, \"\") != \"dev\" | stats count(*) as entrees by browser, mobile | sort entrees desc"
     },
+    {
+      # Link checkers that pass for players (packages/server/src/robots.ts): written apart, counted nowhere else.
+      title = "Robots écartés des mesures, par source (was : ce qu'ils ont fait)"
+      query = "filter event = \"robot\" | stats count(*) as fois by src, was | sort src asc, fois desc"
+    },
     # Accueil (packages/server/src/homeEvents.ts) : session = une ouverture de la page ; auto « play » : lien direct ; first =
     # aucun visiteur connu dans ce navigateur. Depuis le 2026-12-24, « play » mène au 3v3 (avant : au 8v8), le bouton du
     # tutoriel et son départ d'office (« training ») n'existent plus, et first voulait dire « tutoriel jamais fait ».
