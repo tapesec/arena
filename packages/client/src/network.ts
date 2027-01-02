@@ -1,6 +1,6 @@
 import { Client, type Room } from "@colyseus/sdk";
 import type { MatchSeat } from "./store";
-import { PARTY_ROOM, type EnterRefusal, type OpenRoom, type WatchRefusal } from "@arena/shared";
+import { PARTY_ROOM, type EnterRefusal, type OpenRoom, type SentSkill, type WatchRefusal } from "@arena/shared";
 import { partyToken } from "./party";
 import { currentVisit, currentVisitor } from "./visitor";
 
@@ -37,7 +37,7 @@ async function askRoom<Answer = { code?: string; error?: EnterRefusal }>(path: "
 export const enterRoom = (id: string, password: string) => askRoom("enter", { id, password });
 
 // "Play": the best room open to all, or a new one (create: always a new one). onRoom: told its code.
-export async function playRoom(create: boolean, name: string, skill: number, from: Entry, onRoom: (code: string) => void): Promise<Room> {
+export async function playRoom(create: boolean, name: string, skill: SentSkill, from: Entry, onRoom: (code: string) => void): Promise<Room> {
   for (let tries = 3; ; tries--) {
     const { code } = await askRoom("play", { create });
     if (!code) throw new Error("rooms/play");
@@ -80,10 +80,10 @@ export async function watchRoom(room: { id?: string; code?: string }, name: stri
 }
 
 // A room (see server/src/party.ts): its lobby, opened if it is not.
-export async function joinParty(code: string, name: string, skill: number, from: Entry): Promise<Room> {
+export async function joinParty(code: string, name: string, skill: SentSkill, from: Entry): Promise<Room> {
   const visitor = currentVisitor();
   const session = currentVisit();
-  const options = { code, token: partyToken(), name, skill, from, ...(visitor && { visitor }), ...(session && { session }) };
+  const options = { code, token: partyToken(), name, ...skill, from, ...(visitor && { visitor }), ...(session && { session }) };
   try {
     return await client.joinOrCreate(PARTY_ROOM, options);
   } catch (error) {
@@ -95,7 +95,7 @@ export async function joinParty(code: string, name: string, skill: number, from:
 
 // From the lobby of a private room into its match being played: the seat its server holds (message "matchSeat"). The match
 // may have ended meanwhile: back to the lobby.
-export async function takeMatchSeat(seat: MatchSeat, code: string, name: string, skill: number): Promise<Room> {
+export async function takeMatchSeat(seat: MatchSeat, code: string, name: string, skill: SentSkill): Promise<Room> {
   try {
     return await client.consumeSeatReservation(seat);
   } catch {

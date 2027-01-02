@@ -1,4 +1,4 @@
-// Calibration of the 3v3 bot levels (see gdd-3v3.md, "Difficulté des bots adverses"): plays whole 3v3 matches between
+// Calibration of the 3v3 bot levels (see gdd-3v3.md, "Difficulté des bots"): plays whole 3v3 matches between
 // bots, without network, team 0 at one skill and team 1 at another (the bots at their best by default), and prints the
 // matches and rounds won by each team. Series shorter than 20 matches are mostly noise.
 //

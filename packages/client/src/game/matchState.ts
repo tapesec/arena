@@ -23,6 +23,7 @@ export interface MatchStateView {
   roundWinner?: number;
   // Id of its best player ("" while it is played).
   roundBest?: string;
+  botsAuto?: boolean;
   intro?: boolean;
   gatesOpen?: boolean;
   // The shop is open; what each player holds (the other team's: told when the gates rise).

@@ -124,7 +124,7 @@ Refaite le 2026-12-27 d'après des maquettes validées (retirées depuis).
   change à chaque partie (2026-12-25) : la Lame est donc en face trois fois sur quatre, et une fois sur quatre il n'y a pas de Prêtre.
 - Un nouveau venu rejoint le camp qui a le moins de joueurs. Une équipe peut avoir plusieurs fois la même classe, et ne voit pas les
   classes choisies en face. Un joueur qui part pendant le chargement est remplacé par un bot de la même classe.
-- Choix de la **difficulté des bots adverses** (voir Bots).
+- Choix de la **difficulté des bots**, par l'hôte (voir Bots).
 
 ## Salons (construits le 2026-12-28)
 
@@ -413,13 +413,15 @@ classes) : section 2, « Le bon moment ». Règle dans la fiche de la compétenc
   de bots, un élémentaire vit 2 à 13 s au lieu de 20.
 - **La mêlée attend la fin du temps de recharge global** ; les bots gardent un petit retard après lui (pas de file).
 
-### Difficulté des bots adverses
+### Difficulté des bots
 
 Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niveau de 0 à 1.
 
-- Les bots d'une équipe jouent au niveau moyen des joueurs qu'ils affrontent ; un joueur seul a donc des alliés au
-  mieux. Avec des joueurs des deux côtés, un bot est l'allié des uns et l'adversaire des autres : il prend le niveau
-  de ceux qu'il affronte. Le niveau d'un bot est fixé à sa création.
+- **Le même niveau pour tous les bots, alliés et adverses** (2027-01-02, décision du concepteur : des alliés au mieux contre
+  des adversaires faciles, c'était trop avantageux). En auto, la moyenne des niveaux des joueurs présents, les deux camps
+  confondus ; si l'hôte choisit un niveau, celui-là pour tous. Recalculé au début de chaque manche, selon qui est arrivé ou
+  parti. Entre bots seulement : au mieux. Le niveau auto d'un joueur ne bouge qu'après une partie en auto, selon le réglage de
+  l'hôte et non le sien. Code : `updateBotSkill` (`SkirmishRoom.ts`).
 - **Auto** (par défaut) : on commence à 0,3 ; une défaite enlève 0,1, une victoire ajoute 0,05, soit un niveau et un
   demi-niveau de l'affichage sur 10, et le niveau reste sur ces pas (0,15 et 0,1 jusqu'au 2026-12-21 : un dixième d'écart
   était un trop grand saut pour un seul match, voir le calibrage). Le navigateur garde
@@ -461,6 +463,24 @@ Décidée le 2026-12-20 (remplace la règle des 500 XP) : chaque joueur a un niv
 ---
 
 # 2. Décidé, pas encore construit
+
+## Habitués des Failles (2027-01-02)
+
+Pour que le jeu ne paraisse pas vide tant qu'il y a peu de joueurs : des bots à personnalité, présents dans des parties permanentes.
+
+- **Décidé par le concepteur** : 3 ou 4 parties en permanence, en attente ou en combat, toutes publiques ; niveau des bots comme
+  partout (« Difficulté des bots ») ; des blagues de temps en temps, écrites pour chaque langue, jamais traduites.
+- **Proposé** : quatre parties (deux en attente, deux en combat), chaque partie ouverte par un joueur en remplaçant une, sans jamais fermer
+  celle où il y a quelqu'un ; douze habitués, six par camp (pseudo, caractère, classe favorite), 2 à 4 par salon, qui arrivent
+  toutes les 10 à 40 s et repartent après 2 à 4 matchs. Un joueur qui entre devient l'hôte ; un habitué lui cède toujours sa place. « Jouer »
+  préfère un salon où il y a un joueur.
+- **Toujours reconnaissables** (proposé) : un petit engrenage près du pseudo (liste, salon, chat, combat), « Habitué des Failles, joué par le jeu » au
+  survol ou au toucher. Jamais comptés comme joueurs, ni dans les mesures, ni annoncés sur Discord.
+- **Chat** (proposé) : sans IA. Répliques écrites à l'avance, sur les événements du salon et sur quelques intentions reconnues par mots-clés
+  (bonjour, « es-tu un bot ? », auquel ils répondent oui, on lance, bien joué, au revoir) ; sinon, silence. Une réplique toutes les 15 s
+  au plus par salon, une blague toutes les 3 à 5 min, jamais juste après une défaite. Le concepteur relit les textes.
+- **À mesurer avant la mise en ligne** : la charge de deux combats permanents. Trop lourds : en pause quand personne n'est sur le site.
+  Aujourd'hui, un match sans joueur s'arrête.
 
 ## Barre, catalogue et artefacts (2026-12-16)
 

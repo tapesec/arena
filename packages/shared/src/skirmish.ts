@@ -234,11 +234,11 @@ export const SKIRMISH = {
 // How long the shop of this round stays open (seconds; 0: there is none), its clock started.
 export const shopSeconds = (round: number): number => (round <= 1 ? 0 : round === 2 ? SKIRMISH.firstShop : SKIRMISH.shop);
 
-// --- Difficulty of the opposing bots (decided 2026-12-20) ---
-// Each player has a skill from 0 (the clumsiest opponents) to 1 (the bots at their best). By default ("auto") it
+// --- Difficulty of the bots (decided 2026-12-20, the same on both sides since 2027-01-02) ---
+// Each player has a skill from 0 (the clumsiest bots) to 1 (the bots at their best). By default ("auto") it
 // follows their results: a lost match lowers it, a won one raises it, by small steps, kept by the browser. In the
-// lobby a player may instead pick a fixed level. The bots of a team play at the skill of the players they face (the
-// mean, when there are several); the bots beside a player always play at their best.
+// lobby the host may instead pick a fixed level. All the bots of a match, allies and opponents, play at the same skill:
+// the level picked, or the mean of the adaptive skills of its players.
 export type SkirmishDifficulty = "auto" | "easy" | "normal" | "hard";
 export const SKIRMISH_DIFFICULTIES: readonly SkirmishDifficulty[] = ["auto", "easy", "normal", "hard"];
 
@@ -269,9 +269,14 @@ export function nextSkill(skill: number, won: boolean): number {
   return Math.round(next / SKILL_STEP) * SKILL_STEP;
 }
 
-// The skill the bots facing a player play at: the fixed level picked in the lobby, or their adaptive skill.
-export function effectiveSkill(difficulty: SkirmishDifficulty, adaptive: number): number {
-  return difficulty === "auto" ? clampSkill(adaptive) : SKIRMISH_SKILL.fixed[difficulty];
+// What a browser tells the server: its adaptive skill, and the fixed level picked in the lobby (null: auto).
+export interface SentSkill {
+  skill: number;
+  fixed: number | null;
+}
+
+export function sentSkill(difficulty: SkirmishDifficulty, adaptive: number): SentSkill {
+  return { skill: clampSkill(adaptive), fixed: difficulty === "auto" ? null : SKIRMISH_SKILL.fixed[difficulty] };
 }
 
 export function isSkirmishDifficulty(value: unknown): value is SkirmishDifficulty {
@@ -298,6 +303,8 @@ export function skirmishXp(won: boolean): number {
 export interface XpEvent {
   gained: number;
   won: boolean;
+  // The bots followed the skill of the players: the result moves it.
+  auto: boolean;
 }
 
 // A pen, seen from its start zone: the gate stands at the edge of the zone towards the centre of the arena, the pen is

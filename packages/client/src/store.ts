@@ -3,7 +3,7 @@ import { create } from "zustand";
 import type { Word } from "./game/commentary";
 import type { Wounds } from "./game/wounds";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { type Purse, type ShopItemId,  CHAT_KEPT, type ChatMessage, type ChatPhrase, barKey, clampSkill, cleanBars, cleanName, defaultPlayerName, getAbility, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, starterAbilities, type SkirmishBars, validBar, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
+import { type Purse, type ShopItemId,  CHAT_KEPT, type ChatMessage, type ChatPhrase, barKey, type SentSkill, clampSkill, cleanBars, cleanName, defaultPlayerName, getAbility, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, starterAbilities, type SkirmishBars, validBar, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
 import type { Entry } from "./network";
 import { partyInAddress, showPartyInAddress } from "./party";
 import { readItem, writeItem } from "./storage";
@@ -185,6 +185,8 @@ export interface MatchFrame {
   entering?: { classId: string };
   // One only watches, from the stands (team, camp: Dawn, on the left).
   watching?: boolean;
+  // The bots follow the skill of the players (false: the host picked their level).
+  botsAuto: boolean;
   // 3v3 format: players of each team in the lobby, and the rounds.
   humans?: [number, number];
   round?: RoundFrame;
@@ -265,8 +267,8 @@ export interface GameActions {
   // Private room: ask a player of the other camp to trade places (null: never mind), and answer such a request.
   askSwap: (memberId: string | null) => void;
   answerSwap: (memberId: string, accept: boolean) => void;
-  // 3v3 lobby: the skill the opposing bots will play at (see SKIRMISH_SKILL).
-  setSkill: (skill: number) => void;
+  // 3v3 lobby: what sets the level of the bots (see SKIRMISH_SKILL).
+  setSkill: (skill: SentSkill) => void;
   // 3v3 lobby: the bars this player composed.
   setBars: (bars: SkirmishBars) => void;
   forceStart: () => void;
@@ -354,7 +356,7 @@ interface HudState {
   xp: number;
   xpGain: XpEvent | null;
   gainXp: (event: XpEvent) => void;
-  // Difficulty of the opposing bots in the 3v3 format (see SKIRMISH_SKILL), kept by the browser: the level picked in
+  // Difficulty of the bots in the 3v3 format (see SKIRMISH_SKILL), kept by the browser: the level picked in
   // the lobby ("auto" by default) and the adaptive skill, which follows the results of the matches played on auto.
   skirmishDifficulty: SkirmishDifficulty;
   skirmishSkill: number;
@@ -483,7 +485,7 @@ const XP_STORAGE_KEY = "arena.xp";
 const BARS_STORAGE_KEY = "arena.skirmishBars";
 const DIFFICULTY_STORAGE_KEY = "arena.skirmishDifficulty";
 const SKILL_STORAGE_KEY = "arena.skirmishSkill";
-// Set while a 3v3 match is under way, cleared by its end (the "xp" message): still set when the player is back, they
+// Set while a 3v3 match on auto is under way, cleared by its end (the "xp" message): still set when the player is back, they
 // left before the end (button, closed tab, lost connection), which counts as a defeat (and brings no experience).
 const PENDING_STORAGE_KEY = "arena.skirmishPending";
 // Where the current 3v3 match stands for that mark: "open" (not begun or marked yet), "marked", or "settled" (its end
@@ -508,12 +510,11 @@ function storedSkill(): number {
   return clampSkill(stored === null || stored === "" ? undefined : Number(stored));
 }
 
-// The adaptive skill, after the defeat of a match left before its end (on auto only).
-function settledSkill(difficulty: SkirmishDifficulty): number {
+// The adaptive skill, after the defeat of a match left before its end (marked on auto only).
+function settledSkill(): number {
   const skill = storedSkill();
   if (readItem(PENDING_STORAGE_KEY) !== "1") return skill;
   writeItem(PENDING_STORAGE_KEY, "");
-  if (difficulty !== "auto") return skill;
   const lowered = nextSkill(skill, false);
   writeItem(SKILL_STORAGE_KEY, String(lowered));
   return lowered;
@@ -539,16 +540,16 @@ export const useHudStore = create<HudState>((set, get) => ({
     set((s) => {
       const xp = s.xp + Math.max(0, Math.floor(event.gained));
       writeItem(XP_STORAGE_KEY, String(xp));
-      // On auto, the opponents follow the results: easier after a defeat, harder after a victory.
+      // On auto (as the host set it), the bots follow the results: weaker after a defeat, stronger after a victory.
       // From the stored skill (another tab may have changed it since).
-      const skirmishSkill = s.skirmishDifficulty === "auto" ? nextSkill(storedSkill(), event.won) : storedSkill();
+      const skirmishSkill = event.auto ? nextSkill(storedSkill(), event.won) : storedSkill();
       writeItem(SKILL_STORAGE_KEY, String(skirmishSkill));
       writeItem(PENDING_STORAGE_KEY, "");
       skirmishMatch = "settled";
       return { xp, xpGain: event, skirmishSkill };
     }),
   skirmishDifficulty: initialDifficulty(),
-  skirmishSkill: settledSkill(initialDifficulty()),
+  skirmishSkill: settledSkill(),
   setSkirmishDifficulty: (skirmishDifficulty) => {
     writeItem(DIFFICULTY_STORAGE_KEY, skirmishDifficulty);
     set({ skirmishDifficulty });
@@ -626,7 +627,7 @@ export const useHudStore = create<HudState>((set, get) => ({
   leaveGame: () =>
     set((s) => {
       if (s.party || s.watching?.code) showPartyInAddress(null);
-      return { ...freshGame, party: null, matchSeat: null, watching: null, inGame: false, skirmishSkill: settledSkill(s.skirmishDifficulty) };
+      return { ...freshGame, party: null, matchSeat: null, watching: null, inGame: false, skirmishSkill: settledSkill() };
     }),
   // Remplacé par un bot : plus de partie (la musique revient à celle des menus).
   setStatus: (status, error) => set(status === "replaced" || isPartyLeft(status) ? { status, error: null, match: null } : { status, error: error ?? null }),
@@ -635,7 +636,7 @@ export const useHudStore = create<HudState>((set, get) => ({
       // A 3v3 match has begun (past the lobby): left before its end, it will count as a defeat.
       // (Not while one only watches it, waiting to come in.)
       if (skirmishMatch === "open" && !match.entering && !match.watching && (match.phase === "loading" || match.phase === "preparation" || match.phase === "fighting")) {
-        writeItem(PENDING_STORAGE_KEY, "1");
+        if (match.botsAuto) writeItem(PENDING_STORAGE_KEY, "1");
         skirmishMatch = "marked";
       }
       return { match, teammates };

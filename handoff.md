@@ -37,6 +37,10 @@
 > reconnus à leur réseau (`robots.ts`, `deploy/README.md`, Observabilité). Reste : vérifier au prochain Short que le tableau « Robots
 > écartés des mesures » se remplit et que le tunnel ne bouge pas.
 >
+> **Même niveau pour tous les bots** (2027-01-02), branche `same-bot-level`, mise en ligne demandée par le concepteur le même jour, à essayer : alliés et adverses jouent au même niveau,
+> en auto comme en niveau choisi (`gdd-3v3.md`, « Difficulté des bots »). Les niveaux auto déjà gardés par les navigateurs ont été gagnés avec
+> des alliés au mieux : ils vont baisser en quelques défaites. **Ensuite : les habitués des Failles** (`gdd-3v3.md`, section 2).
+>
 > **À la reprise** : faire essayer par le concepteur le Pilier en deux temps et le Tunnel (dont un vrai téléphone, et leurs sons). Partir d'une nouvelle branche depuis `main`.
 
 ## Prochain chantier : bon moment, choix des compétences, nouvelles classes (plan du 2026-12-29)

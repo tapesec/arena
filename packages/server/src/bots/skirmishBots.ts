@@ -38,7 +38,7 @@ export const SKIRMISH_BOT_LEVELS = {
   normal: { errors: 1, pace: 1, reflexes: 1, misjudge: 0, focus: 1, care: 1 },
 } satisfies Record<string, SkirmishBotLevel>;
 
-// The level of the bots facing players of this skill (0 to 1, see SKIRMISH_SKILL): at 1 the bots at their best; lower,
+// The level of the bots for this skill (0 to 1, see SKIRMISH_SKILL): at 1 the bots at their best; lower,
 // slower to react and to think, more hesitant (urgencies included), more often on the wrong target, later to save their
 // own. Made much steeper on 2026-12-20 (the designer needed 16 rounds to beat skill 0.1): the curve falls fast from the
 // top, so that the middle levels are already clumsy and the low ones easy (at skill 0.1, about 6 times the errors of the
