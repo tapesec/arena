@@ -17,13 +17,15 @@ import "./hud/skirmish/eclipse.css";
 import "./hud/lobby/lobby.css";
 import { setupTouchDevice } from "./touch";
 import { startErrorReporting } from "./errorReporting";
-import { expireVisitor } from "./visitor";
+import { expireVisitor, markDevBrowser } from "./visitor";
 import { reloadOnStaleChunks } from "./staleChunks";
 
 setupTouchDevice();
 reloadOnStaleChunks();
 // Audience measurement: an ID older than 13 months is erased as soon as the page opens.
 expireVisitor();
+// Developer link ("?src=dev"): this browser is no longer counted, from this page on.
+markDevBrowser();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

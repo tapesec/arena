@@ -25,7 +25,8 @@
 > **Tunnel de conversion** (2027-01-02), branche `conversion-funnel`, mise en ligne le même jour à la demande du concepteur :
 > de l'accueil à la partie relancée, en haut du tableau CloudWatch et dans `npm run retention` (`deploy/README.md`, Observabilité).
 > Reste : vérifier l'affichage en barres dans la console, jamais vu, et les premières visites. Le concepteur doit ouvrir une fois
-> `?src=dev` (puis « Jouer ») dans chacun de ses navigateurs, téléphone compris, pour ne pas être compté.
+> `?src=dev` dans chacun de ses navigateurs, téléphone compris, pour ne pas être compté (branche `dev-exclusion`, 2027-01-02 :
+> l'ouverture suffit, et les tableaux par jour, classes, fins de partie et navigateurs écartent aussi ces visites).
 >
 > **À la reprise** : faire essayer par le concepteur le Pilier en deux temps et le Tunnel (dont un vrai téléphone, et leurs sons). Partir d'une nouvelle branche depuis `main`.
 

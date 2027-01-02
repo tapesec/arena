@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { currentVisitor, dayOf, expireVisitor, measureRefused, refuseMeasure, sourceOf, VISITOR_LIFETIME_DAYS, type VisitorStore } from "./visitor";
+import { currentVisitor, dayOf, expireVisitor, knownVisitor, markDevBrowser, measureRefused, refuseMeasure, sourceOf, VISITOR_LIFETIME_DAYS, type VisitorStore } from "./visitor";
 
 test("source: the src parameter first, else the referring site, else a direct visit", () => {
   assert.equal(sourceOf("?src=Reddit", "https://www.google.com/search?q=x", "winorwipe.com"), "reddit");
@@ -64,4 +64,28 @@ test("visitor: none without storage, none after opting out, and ?src=dev also ma
   assert.equal(currentVisitor(NOW, page(), "", store), null);
   refuseMeasure(false, store);
   assert.notEqual(currentVisitor(NOW, page(), "", store), null);
+});
+
+test("?src=dev: opening the page marks the browser, known or not, without a click on Play", () => {
+  const fresh = memory();
+  markDevBrowser(NOW, page("?src=dev"), fresh);
+  assert.equal(knownVisitor(NOW, fresh)!.src, "dev");
+  // Still marked on a later visit without the parameter.
+  assert.equal(currentVisitor(NOW, page(), "", fresh)!.src, "dev");
+
+  const store = memory();
+  const known = currentVisitor(NOW, page("?src=reddit"), "", store)!;
+  markDevBrowser(NOW, page("?src=Dev"), store);
+  assert.deepEqual(knownVisitor(NOW, store), { ...known, src: "dev" });
+});
+
+test("opening the page: no ID without the developer link, and opting out is kept", () => {
+  const store = memory();
+  markDevBrowser(NOW, page(), store);
+  markDevBrowser(NOW, page("?src=reddit"), store);
+  assert.equal(store.value, null);
+  refuseMeasure(true, store);
+  markDevBrowser(NOW, page("?src=dev"), store);
+  assert.ok(measureRefused(store));
+  refuseMeasure(false, store);
 });

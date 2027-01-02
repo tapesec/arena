@@ -134,20 +134,20 @@ locals {
 
   log_widgets = [
     {
-      title = "Joueurs et joueurs actifs, par jour"
-      query = "filter event = \"player_result\" | stats count(*) as joueurs, sum(active) as actifs, avg(actions) as actions_moyennes by bin(1d)"
+      title = "Joueurs et joueurs actifs, par jour (sans ?src=dev)"
+      query = "filter event = \"player_result\" and coalesce(src, \"\") != \"dev\" | stats count(*) as joueurs, sum(active) as actifs, avg(actions) as actions_moyennes by bin(1d)"
     },
     {
-      title = "Classes jouées par les joueurs actifs"
-      query = "filter event = \"player_result\" and active = 1 | stats count(*) as joueurs by class | sort joueurs desc"
+      title = "Classes jouées par les joueurs actifs (sans ?src=dev)"
+      query = "filter event = \"player_result\" and active = 1 and coalesce(src, \"\") != \"dev\" | stats count(*) as joueurs by class | sort joueurs desc"
     },
     {
       title = "Parties : fin (fin, abandon, arrêt du serveur), vainqueur (0 = bleus, 1 = rouges), durée, humains"
       query = "filter event = \"match_end\" | stats count(*) as parties, avg(seconds) as duree_moyenne_s, avg(humans_start) as humains_moyens, avg(active_humans) as actifs_moyens by reason, winner"
     },
     {
-      title = "Fin de partie des joueurs (fin, parti, chargement trop long, arrêt du serveur)"
-      query = "filter event = \"player_result\" | stats count(*) as joueurs, avg(seconds) as presence_moyenne_s by left"
+      title = "Fin de partie des joueurs (fin, parti, chargement trop long, arrêt du serveur), sans ?src=dev"
+      query = "filter event = \"player_result\" and coalesce(src, \"\") != \"dev\" | stats count(*) as joueurs, avg(seconds) as presence_moyenne_s by left"
     },
     {
       # Player return measurement (random visitor ID, see server/src/telemetry.ts); D1 and D7: npm run retention.
@@ -159,8 +159,8 @@ locals {
       query = "filter event = \"join\" and ispresent(visitor) and src != \"dev\" | stats count_distinct(visitor) as players by src | sort players desc"
     },
     {
-      title = "Navigateurs (entrées dans un salon)"
-      query = "filter event = \"join\" | stats count(*) as entrees by browser, mobile | sort entrees desc"
+      title = "Navigateurs (entrées dans un salon, sans ?src=dev)"
+      query = "filter event = \"join\" and coalesce(src, \"\") != \"dev\" | stats count(*) as entrees by browser, mobile | sort entrees desc"
     },
     # Accueil (packages/server/src/homeEvents.ts) : session = une ouverture de la page ; auto « play » : lien direct ; first =
     # aucun visiteur connu dans ce navigateur. Depuis le 2026-12-24, « play » mène au 3v3 (avant : au 8v8), le bouton du
