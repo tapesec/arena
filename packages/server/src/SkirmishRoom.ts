@@ -64,7 +64,7 @@ import { CLOSED_AFTER_MS, PARTY_PLACES, cleanToken, findParty, newPassword, open
 import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { envNumber } from "./settings";
 import { ArenaState, EntrantState, LoadingState, PartyMemberState, PlayerState, WatcherState } from "./state";
-import { ACTIVE_PLAYER_ACTIONS, browserFamily, telemetry, trackRoom, untrackRoom, visitorOf } from "./telemetry";
+import { ACTIVE_PLAYER_ACTIONS, browserFamily, entryOf, telemetry, trackRoom, untrackRoom, visitOf, visitorOf } from "./telemetry";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
 // Durations that tests and local runs can shorten (seconds).
@@ -374,7 +374,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.entering.add(id);
       this.updatePartyLobby();
       try {
-        const seat = await match.reserve({ code: this.party!.code, token: member.token, name: member.name, skill: this.skills.get(id), visitor: this.visitorFields(id) });
+        const seat = await match.reserve({ code: this.party!.code, token: member.token, name: member.name, skill: this.skills.get(id), visitor: this.visitorFields(id), ...visitOf(this.browsers.get(id)) });
         client.send("matchSeat", seat);
         // (Still here after the seat has expired: they may ask again.)
         this.clock.setTimeout(() => this.entering.delete(id), SEAT_SECONDS * 1000);
@@ -406,7 +406,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   onAuth(client: Client, options: unknown, context: AuthContext) {
     const today = Math.floor(Date.now() / 86_400_000);
     this.addresses.set(client.sessionId, addressOf(context.headers?.get?.("x-forwarded-for"), context.ip));
-    this.browsers.set(client.sessionId, { ...browserFamily(context.headers?.get?.("user-agent")), ...visitorOf(options, today) });
+    this.browsers.set(client.sessionId, { ...browserFamily(context.headers?.get?.("user-agent")), ...visitorOf(options, today), ...visitOf(options) });
     return true;
   }
 
@@ -545,7 +545,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     if (this.phase === "classSelect" && humans.length > 0 && humans.every((p) => p.ready)) this.startLoading();
   }
 
-  onJoin(client: Client, options?: { name?: unknown; skill?: unknown; code?: unknown; token?: unknown; watch?: unknown }) {
+  onJoin(client: Client, options?: { from?: unknown; name?: unknown; skill?: unknown; code?: unknown; token?: unknown; watch?: unknown }) {
     // (Only from a seat held by watchRoom: the room of a match is closed to everything else.)
     if (this.party && this.phase !== "classSelect" && options?.watch === true) return this.receiveWatcher(client, options);
     if (this.phase !== "classSelect") return this.receiveEntrant(client, options);
@@ -580,7 +580,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.state.phaseTimeLeft = Math.min(Math.max(this.state.phaseTimeLeft, SKIRMISH.lobbyJoin), Math.max(toDeadline, SKIRMISH.lobbyJoin));
     this.lobbyChanged();
     // (results: this server tells what becomes of each player, see reportPlayer; read by scripts/retention.ts.)
-    telemetry("join", { room: this.roomId, mode: "3v3", results: 1, private: !!this.party, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)) });
+    telemetry("join", { room: this.roomId, mode: "3v3", results: 1, from: entryOf(options), private: !!this.party, ...(this.browsers.get(client.sessionId) ?? browserFamily(undefined)) });
   }
 
   // The match is on. In a private room, a member takes the place of a bot when the next round begins, once their arena is
@@ -1116,6 +1116,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       private: !!this.party,
       class: player.classId,
       team: player.team,
+      // Round being played when they left (the last one, at the end of the match); 0: still loading.
+      round: this.state.round,
       actions,
       // 1 or 0, not true or false: compared as is by the metric filters and Logs Insights.
       active: actions >= ACTIVE_PLAYER_ACTIONS ? 1 : 0,

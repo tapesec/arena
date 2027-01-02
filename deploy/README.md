@@ -34,15 +34,22 @@ Journaux : `journalctl -u dnf-automatic -u arena-maintenance` (Session Manager).
 ## Observabilité
 
 Le serveur écrit ses événements de jeu (`packages/server/src/telemetry.ts`) dans `/var/log/arena/events.log`, une ligne
-JSON par événement : `join` (clic sur « Jouer »), `match_start`, `match_end`, `enter_match` (salon privé : à la place d'un bot en cours de partie), et `snapshot` chaque minute (joueurs connectés et en
+JSON par événement : `join` (entrée dans un salon, avec ce qui y mène : `from`), `match_start`, `match_end`, `enter_match` (salon privé : à la place d'un bot en cours de partie), et `snapshot` chaque minute (joueurs connectés et en
 partie), et `player_result` (ce que devient chaque joueur humain : partie finie, départ, départ pendant le chargement, chargement trop long, arrêt du serveur ; écrit par le 3v3 depuis janvier 2027). Ni IP, ni pseudo : la famille de navigateur et, pour mesurer le retour des joueurs, un
 identifiant tiré au hasard dans le navigateur (voir `visitorOf` dans `telemetry.ts`).
 
 L'agent CloudWatch (`deploy/observability/`) les envoie dans le groupe `/arena/events` (gardé 30 jours). Des filtres en
-tirent cinq métriques (espace `WinOrWipe` : `PlayersOnline`, `PlayersInMatch`, `PlayClicks`, `MatchesStarted`,
-`ActivePlayers`), affichées avec des tableaux Logs Insights sur le tableau de bord CloudWatch **win-or-wipe**
+tirent six métriques (espace `WinOrWipe` : `PlayersOnline`, `PlayersInMatch`, `HomePlayClicks` (clics sur « Jouer »),
+`PlayClicks` (nom ancien : les entrées dans un salon), `MatchesStarted`, `ActivePlayers`), affichées avec des tableaux Logs Insights sur le tableau de bord CloudWatch **win-or-wipe**
 (`infra/main/observability.tf`). Les visiteurs du site sont comptés par Cloudflare Web Analytics (activé à la main dans
 Cloudflare, script injecté automatiquement).
+
+**Tunnel de conversion**, en haut du tableau de bord et, en pourcentages, dans `npm run retention` : arrivée sur l'accueil, clic
+sur « Jouer », salon, partie lancée, manche 2, partie finie, relance. Il compte des **visites** (une ouverture de la page,
+champ `session`, tiré au hasard et gardé en mémoire seulement), que la page envoie aussi en rejoignant une partie. Une partie n'y
+apparaît qu'au départ du joueur ou à la fin du match. Ne sont pas comptés : les liens `?src=dev`, les robots, les joueurs qui refusent
+la mesure, ni les visites d'avant sa mise en ligne. La requête existe en deux exemplaires (`infra/main/observability.tf`,
+`packages/server/src/funnel.ts`), un test vérifie qu'ils sont identiques.
 
 ## Alertes
 

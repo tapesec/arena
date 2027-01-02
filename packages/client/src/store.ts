@@ -4,6 +4,7 @@ import type { Word } from "./game/commentary";
 import type { Wounds } from "./game/wounds";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
 import { CHAT_KEPT, type ChatMessage, type ChatPhrase, barKey, clampSkill, cleanBars, cleanName, defaultPlayerName, getAbility, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, starterAbilities, type SkirmishBars, validBar, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
+import type { Entry } from "./network";
 import { partyInAddress, showPartyInAddress } from "./party";
 import { readItem, writeItem } from "./storage";
 
@@ -291,12 +292,14 @@ interface HudState {
   // Le joueur a demandé à rejoindre une partie (sinon : écran d'accueil).
   inGame: boolean;
   // "Play": into the best room open to all, or a new one (create: always a new one).
-  play: (create?: boolean) => void;
+  play: (from: Entry, create?: boolean) => void;
   createsRoom: boolean;
   enteredRoom: (code: string) => void;
   // Code of the room, from the link that opened the page or once in it, and joining one.
   party: string | null;
-  joinParty: (code: string) => void;
+  joinParty: (code: string, from: Entry) => void;
+  // What led into the room being joined (audience measurement).
+  entry: Entry;
   // Private room: from its lobby into the match being played, with the seat held there (null: the lobby).
   matchSeat: MatchSeat | null;
   enterMatch: (seat: MatchSeat) => void;
@@ -514,11 +517,11 @@ export const useHudStore = create<HudState>((set) => ({
       writeItem(BARS_STORAGE_KEY, JSON.stringify(skirmishBars));
       return { skirmishBars };
     }),
-  play: (create = false) =>
+  play: (entry, create = false) =>
     set((s) => {
       skirmishMatch = "open";
       if (s.party || s.watching?.code) showPartyInAddress(null);
-      return { ...freshGame, party: null, createsRoom: create, matchSeat: null, watching: null, inGame: true, gameKey: s.gameKey + 1 };
+      return { ...freshGame, party: null, entry, createsRoom: create, matchSeat: null, watching: null, inGame: true, gameKey: s.gameKey + 1 };
     }),
   createsRoom: false,
   enteredRoom: (party) => {
@@ -526,11 +529,12 @@ export const useHudStore = create<HudState>((set) => ({
     set({ party });
   },
   party: partyInAddress(),
-  joinParty: (code) =>
+  entry: "home",
+  joinParty: (code, entry) =>
     set((s) => {
       skirmishMatch = "open";
       showPartyInAddress(code);
-      return { ...freshGame, party: code, matchSeat: null, watching: null, inGame: true, gameKey: s.gameKey + 1 };
+      return { ...freshGame, party: code, entry, matchSeat: null, watching: null, inGame: true, gameKey: s.gameKey + 1 };
     }),
   matchSeat: null,
   enterMatch: (matchSeat) =>

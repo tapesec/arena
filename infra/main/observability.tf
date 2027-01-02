@@ -1,6 +1,6 @@
 # Observabilité du jeu : le serveur écrit ses événements (packages/server/src/telemetry.ts) dans
 # /var/log/arena/events.log, que l'agent CloudWatch envoie dans ce groupe (deploy/observability). Des filtres en tirent
-# cinq métriques (espace WinOrWipe), affichées avec des requêtes Logs Insights sur le tableau de bord « win-or-wipe ».
+# six métriques (espace WinOrWipe), affichées avec des requêtes Logs Insights sur le tableau de bord « win-or-wipe ».
 # No IP address, no nickname. For player return measurement (decided 2026-12-10), join and result events carry an ID
 # drawn at random in the browser (13 months at most), with its first-visit day and source (see
 # packages/server/src/telemetry.ts, visitorOf).
@@ -11,7 +11,9 @@ locals {
   game_metrics = {
     PlayersOnline  = { pattern = "{ $.event = \"snapshot\" }", value = "$.online" }
     PlayersInMatch = { pattern = "{ $.event = \"snapshot\" }", value = "$.in_match" }
+    # (Its name is older than the rooms: it counts the entries into a lobby, "Play again" and invitations included.)
     PlayClicks     = { pattern = "{ $.event = \"join\" }", value = "1" }
+    HomePlayClicks = { pattern = "{ ($.event = \"home_click\") && ($.button = \"play\") }", value = "1" }
     MatchesStarted = { pattern = "{ $.event = \"match_start\" }", value = "1" }
     ActivePlayers  = { pattern = "{ ($.event = \"player_result\") && ($.active = 1) }", value = "1" }
   }
@@ -40,6 +42,71 @@ resource "aws_cloudwatch_log_metric_filter" "game" {
 locals {
   dashboard_source = "SOURCE '${aws_cloudwatch_log_group.events.name}'"
 
+  # Conversion funnel, in visits (one opening of the page; "session" in the events): one line per visit, with the steps it
+  # reached. Same query as packages/server/src/funnel.ts (npm run retention), which explains it: change both. (coalesce: a test on
+  # a field the event does not have empties the whole condition.) Visits
+  # opened before the page sent its visit with the games (linked) are left out.
+  funnel_visits = <<-EOT
+    filter ispresent(session)
+    | fields if(event = "home_view" and coalesce(linked, 0) = 1 and coalesce(src, "") != "dev" and coalesce(browser, "") != "HeadlessChrome", 1, 0) as is_view,
+      if(event = "join" or (event = "home_click" and coalesce(button, "") in ["play", "create", "join", "friends"]) or (event = "home_view" and coalesce(auto, "") = "play"), 1, 0) as is_click,
+      if(event = "join", 1, 0) as is_lobby, if(event = "join" and coalesce(from, "") = "again", 1, 0) as is_again,
+      if(event = "player_result" and coalesce(left, "") in ["fin", "parti", "arret"], 1, 0) as is_start,
+      if(event = "player_result" and coalesce(round, 0) >= 2, 1, 0) as is_round2, if(event = "player_result" and coalesce(left, "") = "fin", 1, 0) as is_end
+    | stats coalesce(max(is_view), 0) as viewed, coalesce(max(is_click), 0) as click, coalesce(max(is_lobby), 0) as lob, coalesce(max(is_again), 0) as replay,
+      coalesce(sum(is_start), 0) as starts, coalesce(max(is_round2), 0) as r2, coalesce(max(is_end), 0) as done, earliest(src) as source, earliest(mobile) as phone by session
+    | filter viewed = 1
+    | fields if(starts > 0, 1, 0) as begun, if(done = 1 and (replay = 1 or starts > 1), 1, 0) as more, if(phone = 1, "téléphone", "ordinateur") as appareil, "visites" as tunnel
+  EOT
+  funnel_counts = "count(*) as arrivee, sum(click) as clic_jouer, sum(lob) as salon, sum(begun) as partie_lancee, sum(r2) as manche_2, sum(done) as partie_finie, sum(more) as relance"
+  funnel_shares = "count(*) as visites, floor(0.5 + 100 * sum(click) / count(*)) as clic_jouer_pct, floor(0.5 + 100 * sum(lob) / count(*)) as salon_pct, floor(0.5 + 100 * sum(begun) / count(*)) as partie_lancee_pct, floor(0.5 + 100 * sum(r2) / count(*)) as manche_2_pct, floor(0.5 + 100 * sum(done) / count(*)) as partie_finie_pct, floor(0.5 + 100 * sum(more) / count(*)) as relance_pct"
+
+  # At the top of the dashboard. width: out of 24.
+  funnel_widgets = [
+    {
+      title = "Tunnel de conversion (visites) : arrivée, clic sur « Jouer », salon, partie lancée, manche 2, partie finie, relance"
+      view  = "bar"
+      x     = 0
+      y     = 0
+      width = 24
+      query = "${local.funnel_visits} | stats ${local.funnel_counts} by tunnel"
+    },
+    {
+      title = "Tunnel par appareil (% des arrivées)"
+      view  = "table"
+      x     = 0
+      y     = 6
+      width = 12
+      query = "${local.funnel_visits} | stats ${local.funnel_shares} by appareil | sort visites desc"
+    },
+    {
+      title = "Tunnel par source de la visite (% des arrivées)"
+      view  = "table"
+      x     = 12
+      y     = 6
+      width = 12
+      query = "${local.funnel_visits} | stats ${local.funnel_shares} by source | sort visites desc"
+    },
+    {
+      title = "Où s'arrêtent les joueurs : manche en cours à leur départ (partis) ou à la fin du match (finis)"
+      view  = "table"
+      x     = 0
+      y     = 12
+      width = 12
+      query = "filter event = \"player_result\" and round >= 1 and coalesce(src, \"\") != \"dev\" | fields if(left = \"parti\", 1, 0) as gone, if(left = \"fin\", 1, 0) as done | stats sum(gone) as partis, sum(done) as finis by round as manche | sort manche asc"
+    },
+    {
+      title = "Ce qui mène au salon (home : accueil, again : rejouer, invite : invitation, link : lien direct)"
+      view  = "table"
+      x     = 12
+      y     = 12
+      width = 12
+      query = "filter event = \"join\" and ispresent(from) and coalesce(src, \"\") != \"dev\" | stats count(*) as entrees by from as origine | sort entrees desc"
+    },
+  ]
+  # Height of the rows above.
+  funnel_height = 18
+
   metric_widget = {
     online = {
       title   = "Joueurs connectés et en partie (max. sur 5 min)"
@@ -48,11 +115,20 @@ locals {
       metrics = ["PlayersOnline", "PlayersInMatch"]
     }
     activity = {
-      title   = "Clics sur « Jouer », parties lancées, joueurs actifs (par heure)"
+      title   = "Clics sur « Jouer », entrées dans un salon, parties lancées, joueurs actifs (par heure)"
       stat    = "Sum"
       period  = 3600
-      metrics = ["PlayClicks", "MatchesStarted", "ActivePlayers"]
+      metrics = ["HomePlayClicks", "PlayClicks", "MatchesStarted", "ActivePlayers"]
     }
+  }
+
+  metric_labels = {
+    HomePlayClicks = "Clics sur « Jouer » (accueil)"
+    PlayClicks     = "Entrées dans un salon"
+    MatchesStarted = "Parties lancées"
+    ActivePlayers  = "Joueurs actifs"
+    PlayersOnline  = "Connectés"
+    PlayersInMatch = "En partie"
   }
 
   log_widgets = [
@@ -82,8 +158,8 @@ locals {
       query = "filter event = \"join\" and ispresent(visitor) and src != \"dev\" | stats count_distinct(visitor) as players by src | sort players desc"
     },
     {
-      title = "Navigateurs (clics sur « Jouer »)"
-      query = "filter event = \"join\" | stats count(*) as clics by browser, mobile | sort clics desc"
+      title = "Navigateurs (entrées dans un salon)"
+      query = "filter event = \"join\" | stats count(*) as entrees by browser, mobile | sort entrees desc"
     },
     # Accueil (packages/server/src/homeEvents.ts) : session = une ouverture de la page ; auto « play » : lien direct ; first =
     # aucun visiteur connu dans ce navigateur. Depuis le 2026-12-24, « play » mène au 3v3 (avant : au 8v8), le bouton du
@@ -105,10 +181,23 @@ resource "aws_cloudwatch_dashboard" "main" {
     # Une semaine par défaut (les tableaux « par jour », classes, navigateurs n'auraient sinon que les 3 dernières heures).
     start = "-P7D"
     widgets = concat(
+      [for widget in local.funnel_widgets : {
+        type   = "log"
+        x      = widget.x
+        y      = widget.y
+        width  = widget.width
+        height = 6
+        properties = {
+          title  = widget.title
+          region = var.region
+          view   = widget.view
+          query  = "${local.dashboard_source} | ${widget.query}"
+        }
+      }],
       [for i, key in ["online", "activity"] : {
         type   = "metric"
         x      = 12 * i
-        y      = 0
+        y      = local.funnel_height
         width  = 12
         height = 6
         properties = {
@@ -118,13 +207,13 @@ resource "aws_cloudwatch_dashboard" "main" {
           stacked = false
           stat    = local.metric_widget[key].stat
           period  = local.metric_widget[key].period
-          metrics = [for name in local.metric_widget[key].metrics : [local.metrics_namespace, name]]
+          metrics = [for name in local.metric_widget[key].metrics : [local.metrics_namespace, name, { label = lookup(local.metric_labels, name, name) }]]
         }
       }],
       [for i, widget in local.log_widgets : {
         type   = "log"
         x      = 12 * (i % 2)
-        y      = 6 + 6 * floor(i / 2)
+        y      = local.funnel_height + 6 + 6 * floor(i / 2)
         width  = 12
         height = 6
         properties = {

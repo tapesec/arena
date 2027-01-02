@@ -23,6 +23,9 @@ export const VISITOR_LIFETIME_DAYS = 395;
 // Source of developers' games ("?src=dev" links): never counted (see server/src/retention.ts).
 export const DEV_SOURCE = "dev";
 const DAY_MS = 86_400_000;
+// This visit: an ID drawn at random when the page opens, kept in memory only. The home screen events carry it, and so does
+// each game joined from this page: the conversion funnel (home, lobby, match, next match) counts visits.
+const visit = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : null;
 // Value returned by readItem when storage cannot be read (distinct from a missing key).
 const UNREADABLE = "\u0000";
 
@@ -102,6 +105,9 @@ let refusedNow = false;
 export function measureRefused(store: VisitorStore = browserStore): boolean {
   return refusedNow || store.read() === OPTED_OUT;
 }
+
+// null: the player opted out, or the page is not secure (plain http).
+export const currentVisit = (store: VisitorStore = browserStore): string | null => (measureRefused(store) ? null : visit);
 
 export function refuseMeasure(refused: boolean, store: VisitorStore = browserStore) {
   refusedNow = refused;

@@ -121,8 +121,8 @@ export function MatchEnd() {
             audio.play(UI_SOUNDS.click);
             // Private room: back to its lobby, with the same players.
             if (watching) watch(watching);
-            else if (party) joinParty(party);
-            else play();
+            else if (party) joinParty(party, "again");
+            else play("again");
           }}
         >
           {t(watching ? "watch.next" : party ? "party.again" : "end.newMatch")}

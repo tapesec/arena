@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { browserFamily, sanitizeHomeEvent, snapshot, trackRoom, untrackRoom, visitorOf } from "./telemetry";
+import { browserFamily, entryOf, sanitizeHomeEvent, snapshot, trackRoom, untrackRoom, visitOf, visitorOf } from "./telemetry";
 
 describe("télémétrie", () => {
   it("reconnaît la famille de navigateur, sans garder le User-Agent", () => {
@@ -37,6 +37,14 @@ describe("visitor ID (player return measurement)", () => {
     // Missing or corrupted source: the visitor counts, its source is unknown.
     assert.deepEqual(visitorOf({ visitor: { id, since: today, src: "<b>" } }, today), { visitor: id, since: today, src: "unknown" });
   });
+  it("keeps the visit and what led into the room only if they are expected", () => {
+    assert.deepEqual(visitOf({ session: id }), { session: id });
+    assert.deepEqual(visitOf({ session: "x" }), {});
+    assert.deepEqual(visitOf(undefined), {});
+    assert.equal(entryOf({ from: "again" }), "again");
+    assert.equal(entryOf({ from: "<b>" }), "unknown");
+    assert.equal(entryOf(undefined), "unknown");
+  });
   it("rejects an unexpected ID, day or shape", () => {
     assert.deepEqual(visitorOf({ name: "x" }, today), {});
     assert.deepEqual(visitorOf(null, today), {});
@@ -61,11 +69,12 @@ describe("visitor ID (player return measurement)", () => {
     assert.equal(sanitizeHomeEvent({ event: "home_click", session, button: "admin" }, iphone, today), null);
     assert.equal(sanitizeHomeEvent({ event: "home_view", session: "x" }, iphone, today), null);
     // Valeurs hors bornes ignorées, l'événement gardé.
-    assert.deepEqual(sanitizeHomeEvent({ event: "home_view", session, seconds: -1, auto: "hack", src: "a b", first: true }, undefined, today), {
+    assert.deepEqual(sanitizeHomeEvent({ event: "home_view", session, seconds: -1, auto: "hack", src: "a b", first: true, linked: true }, undefined, today), {
       event: "home_view",
       session,
       browser: "Inconnu",
       mobile: false,
+      linked: 1,
       first: true,
     });
   });

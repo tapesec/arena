@@ -88,6 +88,20 @@ export function visitorOf(options: unknown, today: number): { visitor: string; s
   return { visitor: id, since, src: typeof src === "string" && SOURCE.test(src) ? src : "unknown" };
 }
 
+// The visit (one opening of the page) a player joins from, the same as in the home screen events ("session"): it ties the
+// steps of the conversion funnel together. Kept only if it is a UUID.
+export function visitOf(options: unknown): { session: string } | Record<string, never> {
+  const session = (options as { session?: unknown } | null)?.session;
+  return typeof session === "string" && UUID.test(session) ? { session } : {};
+}
+
+// What led this player into the room (see client/src/network.ts, Entry).
+const ENTRIES = new Set(["home", "invite", "link", "again", "watch", "rejoin"]);
+export function entryOf(options: unknown): string {
+  const from = (options as { from?: unknown } | null)?.from;
+  return typeof from === "string" && ENTRIES.has(from) ? from : "unknown";
+}
+
 // Salles ouvertes, pour les relevés réguliers.
 export interface RoomSnapshot {
   humans: number;
@@ -141,6 +155,8 @@ export function sanitizeHomeEvent(message: unknown, userAgent: string | undefine
   const fields: Fields = { event: m.event, session: m.session, ...browserFamily(userAgent) };
   const seconds = m.seconds;
   if (typeof seconds === "number" && Number.isFinite(seconds) && seconds >= 0 && seconds <= 86_400) fields.seconds = Math.round(seconds);
+  // (1, not true: compared as is by Logs Insights.)
+  if (m.linked === true) fields.linked = 1;
   if (typeof m.first === "boolean") fields.first = m.first;
   if (typeof m.lang === "string" && LANGUAGE.test(m.lang)) fields.lang = m.lang;
   if (m.event === "home_click") {

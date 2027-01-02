@@ -37,7 +37,7 @@ function JoinWatched({ room, className }: { room: OpenRoom; className: string })
   const button = useRef<HTMLButtonElement>(null);
 
   const enter = async (password = "") => {
-    if (code) return joinParty(code);
+    if (code) return joinParty(code, "watch");
     if (busy.current) return;
     busy.current = true;
     const mine = ++current.current;
@@ -45,7 +45,7 @@ function JoinWatched({ room, className }: { room: OpenRoom; className: string })
     const answer = await enterRoom(room.id, password).catch(() => ({ code: undefined, error: "network" as const }));
     if (mine !== current.current) return;
     busy.current = false;
-    if (answer.code) joinParty(answer.code);
+    if (answer.code) joinParty(answer.code, "watch");
     else setRefusal(answer.error ?? "network");
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
