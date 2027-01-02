@@ -4,7 +4,8 @@ import { readItem, writeItem } from "./storage";
 // browser, with the day of that first click and where the player came from. It is tied to nothing else (no nickname,
 // no IP address, no account) and is only used to count, per arrival day, the players who come back the next day and
 // 7 days later (see scripts/retention.ts). Erased after 13 months, as the CNIL requires for consent-exempt audience
-// measurement; players can opt out from the home screen credits.
+// measurement; players can opt out from the home screen credits. Exception: a developer link ("?src=dev") creates it as
+// soon as the page opens (markDevBrowser).
 
 export interface Visitor {
   // Random ID (UUID).
@@ -72,7 +73,7 @@ export function currentVisitor(
   const today = dayOf(now);
   const saved = parse(text);
   // Developer link: this browser stops counting, even if it already had a visitor.
-  const dev = new URLSearchParams(location.search).get("src") === DEV_SOURCE;
+  const dev = isDevLink(location.search);
   if (saved && today - saved.since < VISITOR_LIFETIME_DAYS && saved.since <= today) {
     if (!dev || saved.src === DEV_SOURCE) return saved;
     const marked = { ...saved, src: DEV_SOURCE };
@@ -85,7 +86,19 @@ export function currentVisitor(
   return store.read() === JSON.stringify(visitor) ? visitor : null;
 }
 
-// The saved visitor, without creating one (home screen events: before the first click on "Play", there is none).
+const isDevLink = (search: string) => sourceOf(search, "", "") === DEV_SOURCE;
+
+// On page load: opening a developer link ("?src=dev") is enough to stop counting this browser, without a click on
+// "Play". Only on that link is an ID saved before the first game. Nothing if the player opted out.
+export function markDevBrowser(
+  now = Date.now(),
+  location: { search: string; hostname: string } = window.location,
+  store: VisitorStore = browserStore,
+) {
+  if (isDevLink(location.search)) currentVisitor(now, location, "", store);
+}
+
+// The saved visitor, without creating one (home screen events: before the first click on "Play", there is none, except on a developer link).
 export function knownVisitor(now = Date.now(), store: VisitorStore = browserStore): Visitor | null {
   const saved = parse(store.read());
   return saved && dayOf(now) - saved.since < VISITOR_LIFETIME_DAYS && saved.since <= dayOf(now) ? saved : null;
