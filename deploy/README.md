@@ -51,6 +51,12 @@ apparaît qu'au départ du joueur ou à la fin du match. Ne sont pas comptés : 
 la mesure (sauf leur arrivée, si le refus vient après : ils ont alors l'air d'être partis), ni les visites d'avant sa mise en ligne. La requête existe en deux exemplaires (`infra/main/observability.tf`,
 `packages/server/src/funnel.ts`), un test vérifie qu'ils sont identiques.
 
+**Ne pas se compter** : ouvrir une fois `https://twilightrift.io/?src=dev` dans chaque navigateur, téléphone compris (un onglet
+privé l'oublie à sa fermeture). L'ouverture suffit, sans cliquer sur « Jouer », sauf si la mesure est refusée
+dans les crédits ou le stockage bloqué ; à refaire après 13 mois, ou après avoir refusé puis réaccepté la mesure. Les tableaux du tableau de bord écartent ces
+navigateurs, sauf « Parties » (un match n'a pas de source) ; les deux courbes (connectés, clics par heure) les comptent encore. Ce
+qui a été joué avant le marquage reste compté.
+
 ## Alertes
 
 Si les mises à jour, la maintenance de 4 h ou le serveur de jeu (5 démarrages en 5 minutes : il reste alors arrêté,
