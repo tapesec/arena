@@ -705,6 +705,10 @@ export class CombatSystem {
     // Chant de vitesse : lancer ou couper un chant ne compte pas comme une action.
     if (!stopsSong(caster, ability)) this.endBallad(caster);
     if (!isSong(ability)) caster.lastEngagedAt = this.time;
+    // An ability cast on an enemy turns the auto attack on with it (2027-01-02), as a melee technique does; but from where one
+    // stands: a fighter casting from afar does not run to its target. (The bots decide for themselves.)
+    const struck = this.players.get(targetId);
+    if (!caster.state.isBot && struck && this.areEnemies(caster, struck)) caster.state.attacking = true;
 
     // Smite: the spell that follows is instant.
     const quickened = quickenable(ability) ? caster.getEffect("quickened") : undefined;

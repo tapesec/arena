@@ -115,8 +115,8 @@ class World {
     this.combat.useAbility(caster.id, abilityId);
   }
 
-  // Technique de mêlée seule : l'arme du lanceur est mise au repos, pour que son coup d'arme (qui part aussi à
-  // l'activation de l'attaque) ne s'ajoute pas aux dégâts ou aux effets mesurés.
+  // The ability alone: the weapon of its caster is put to rest, so that the auto attack that comes with it adds nothing to
+  // the damage or the effects measured.
   strike(caster: PlayerRuntime, abilityId: string, target?: PlayerRuntime) {
     caster.swingTimer = 1e9;
     this.cast(caster, abilityId, target);
@@ -428,7 +428,7 @@ describe("Gardien", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0);
     const enemy = world.spawn("e", "arcaniste", 1, 0, 10, Math.PI);
     world.cast(gardien, "intercept", arcaniste);
-    world.cast(enemy, "firebolt", arcaniste);
+    world.strike(enemy, "firebolt", arcaniste);
     world.run(2.6);
     assert.equal(arcaniste.state.hp, arcaniste.state.maxHp);
     assert.equal(gardien.state.hp, gardien.state.maxHp - 250);
@@ -550,7 +550,7 @@ describe("Arcaniste", () => {
   it("Trait de givre : 150 dégâts et snare magique de 4 s", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
     const lame = world.spawn("l", "lame", 1, 0, 10, Math.PI);
-    world.cast(arcaniste, "frostbolt", lame);
+    world.strike(arcaniste, "frostbolt", lame);
     world.run(2.05);
     assert.equal(lame.state.hp, lame.state.maxHp - 150);
     const snare = lame.getEffect("snare");
@@ -920,8 +920,8 @@ describe("Barde", () => {
   it("Oubli : n'interrompt pas, mais le sort qui finit pendant l'effet n'a aucun effet (recharge dépensée)", () => {
     const arcaniste = world.spawn("a", "arcaniste", 0, 0, 0, 0);
     const barde = world.spawn("b", "barde", 1, 0, 10, Math.PI);
-    world.cast(arcaniste, "firebolt", barde);
-    world.cast(barde, "silence", arcaniste);
+    world.strike(arcaniste, "firebolt", barde);
+    world.strike(barde, "silence", arcaniste);
     world.run(1.05);
     assert.ok(arcaniste.has("oblivion"));
     assert.equal(arcaniste.state.castAbility, "firebolt", "pas d'interruption");
@@ -929,7 +929,7 @@ describe("Barde", () => {
     world.run(1);
     assert.equal(barde.state.hp, barde.state.maxHp, "le sort oublié ne fait rien");
     assert.ok(!arcaniste.has("oblivion"), "consommé au premier sort");
-    world.cast(arcaniste, "firebolt", barde);
+    world.strike(arcaniste, "firebolt", barde);
     world.run(2.05);
     assert.equal(barde.state.hp, barde.state.maxHp - 250, "le sort suivant part");
   });
@@ -1013,7 +1013,7 @@ describe("Barde", () => {
     assert.ok(lame.has("speed"), "retrouvé après 5 s de calme");
 
     // Touché par un effet hostile (sans dégâts) : il le perd aussi.
-    world.cast(enemy, "nearSight", lame);
+    world.strike(enemy, "nearSight", lame);
     world.run(1.55);
     assert.ok(!lame.has("speed"), "touché par un effet hostile");
     world.combat.setInput(lame.id, { ...NO_INPUT, left: true });
@@ -1999,7 +1999,7 @@ describe("Gardien : nouvelles compétences", () => {
     // Pendant la provocation, un Trait de feu sur le Prêtre fait moitié moins de dégâts.
     enemy.state.facing = 0;
     world.run(0.6);
-    world.cast(enemy, "firebolt", pretre);
+    world.strike(enemy, "firebolt", pretre);
     world.run(2.6);
     assert.equal(pretre.state.hp, pretre.state.maxHp - 125);
   });
@@ -2159,7 +2159,7 @@ describe("Priest: 3v3 catalogue", () => {
     const stays = world.spawn("s", "lame", 1, 0, 12, Math.PI);
     const near = world.spawn("n", "arcaniste", 1, 3, 12, Math.PI);
     const leaves = world.spawn("l", "barde", 1, -3, 12, Math.PI);
-    world.cast(pretre, "lightPillar", stays);
+    world.strike(pretre, "lightPillar", stays);
     // The cast (1 s), then the mark on the ground (1.2 s).
     world.run(1.05);
     world.run(1);
@@ -2344,7 +2344,7 @@ describe("Guardian: 3v3 catalogue", () => {
     const swing = (during: () => void) => {
       gardien.effects = [];
       gardien.cooldowns.clear();
-      world.cast(gardien, "batteringRam", foe);
+      world.strike(gardien, "batteringRam", foe);
       world.run(0.2);
       during();
       world.run(0.4);
@@ -2360,7 +2360,7 @@ describe("Guardian: 3v3 catalogue", () => {
     gardien.effects = [];
     gardien.cooldowns.clear();
     addEffect(gardien, "disarmed", 4, "f");
-    world.cast(gardien, "batteringRam", foe);
+    world.strike(gardien, "batteringRam", foe);
     assert.equal(world.errors.at(-1)?.code, "disarmed");
   });
 
@@ -2583,7 +2583,7 @@ describe("Guardian: 3v3 catalogue", () => {
     const foe = world.spawn("f", "arcaniste", 1, 0, 10, Math.PI);
     world.cast(gardien, "spellReflect");
     assert.ok(gardien.has("spellReflect"));
-    world.cast(foe, "frostbolt", gardien);
+    world.strike(foe, "frostbolt", gardien);
     world.run(4);
     assert.equal(gardien.state.hp, gardien.state.maxHp);
     assert.ok(foe.state.hp < foe.state.maxHp, "the caster takes its own spell");

@@ -432,6 +432,30 @@ describe("the Mirage, more", () => {
     assert.ok(lost(foe) > before);
   });
 
+  it("an ability cast on an enemy turns the attack of a player on, not one refused, without a target, nor a bot's", () => {
+    world.combat.setTarget("z", "f");
+    foe.state.z = Z + 200;
+    world.use(mirage, "ricochet", foe);
+    assert.equal(world.errors.length, 1);
+    assert.ok(!mirage.state.attacking, "refused");
+    foe.state.z = Z + 10;
+    world.use(mirage, "vanish");
+    assert.ok(!mirage.state.attacking, "on herself");
+    mirage.state.isBot = true;
+    world.use(mirage, "ricochet", foe);
+    assert.deepEqual([world.errors, mirage.state.attacking], [[], false], "a bot");
+    mirage.state.isBot = false;
+    mirage.cooldowns.clear();
+    mirage.globalReadyAt = 0;
+    world.use(mirage, "ricochet", foe);
+    assert.ok(mirage.state.attacking);
+    assert.equal(mirage.state.lock, "");
+    const before = lost(foe);
+    mirage.swingTimer = 0;
+    world.run(3);
+    assert.ok(lost(foe) > before);
+  });
+
   it("the attack of a player held up waits, without setting the shot off", () => {
     world.combat.setTarget("z", "f");
     addEffect(mirage, "heldUp", 3, "f");
