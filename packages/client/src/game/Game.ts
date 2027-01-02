@@ -1805,13 +1805,13 @@ export class Game {
   // --- The attack button under the thumb (2027-01-02) ---
 
   // pick: whom the thumb points at once dragged. sent: the attack is already on its way, from the press.
-  private thumbAttack: { dx: number; dy: number; pick: string | null; sent: boolean } | null = null;
+  private thumbAttack: { dx: number; dy: number; pick: string | null; sent: boolean; stage: string } | null = null;
 
   // An enemy already targeted: struck from the press. Otherwise the thumb may be about to point at one: once it is lifted.
   private attackStart() {
     const target = this.targetId ? this.players.get(this.targetId) : undefined;
     const sent = !!target?.isAlive && target.state.team !== this.self?.state.team;
-    this.thumbAttack = { dx: 0, dy: 0, pick: null, sent };
+    this.thumbAttack = { dx: 0, dy: 0, pick: null, sent, stage: this.aimStage() };
     if (sent) this.handleAction("toggleAttack");
   }
 
@@ -1836,11 +1836,13 @@ export class Game {
     const thumb = this.thumbAttack;
     if (!thumb) return;
     const self = this.self;
-    if (!self?.isAlive) return this.dropThumbAttack();
+    if (!self?.isAlive || thumb.stage !== this.aimStage()) return this.dropThumbAttack();
+    thumb.pick = null;
+    // (An ability is being aimed: its mark is the one on the ground, and nobody is picked unseen.)
+    if (this.aiming) return;
     const from = self.root.position;
     const drag = Math.hypot(thumb.dx, thumb.dy);
     const angle = drag >= AIM_DEAD_ZONE ? this.dragged(from, thumb.dx / drag, thumb.dy / drag) : null;
-    thumb.pick = null;
     if (angle !== null) {
       const enemies = this.enemyCandidates().flatMap(({ id, distance }) => {
         const enemy = this.players.get(id);
@@ -1851,7 +1853,6 @@ export class Game {
       });
       thumb.pick = enemyTowards(angle, enemies);
     }
-    if (this.aiming) return;
     if (angle === null) return this.iceWalls.showAim(null);
     const enemy = thumb.pick ? this.players.get(thumb.pick)?.root.position : undefined;
     const to = enemy ? { x: enemy.x, z: enemy.z } : { x: from.x + Math.sin(angle) * THUMB_STRIP, z: from.z + Math.cos(angle) * THUMB_STRIP };

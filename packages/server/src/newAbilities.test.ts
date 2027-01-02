@@ -432,6 +432,17 @@ describe("the Mirage, more", () => {
     assert.ok(lost(foe) > before);
   });
 
+  it("the attack of a player held up waits, without setting the shot off", () => {
+    world.combat.setTarget("z", "f");
+    addEffect(mirage, "heldUp", 3, "f");
+    world.combat.attack("z");
+    world.run(2.9);
+    assert.ok(mirage.has("heldUp"));
+    assert.deepEqual([lost(mirage), lost(foe)], [0, 0]);
+    world.run(1.5);
+    assert.ok(lost(foe) > 0);
+  });
+
   it("the attack of a player spares a rooted target until the root ends; an ability breaks it all the same", () => {
     world.combat.setTarget("z", "f");
     addEffect(foe, "root", 3, "z");
@@ -564,6 +575,8 @@ describe("the Nightrunner, more", () => {
     assert.deepEqual([lost(foe), lost(runner)], [200, 0]);
     runner.cooldowns.clear();
     foe.swingTimer = 0;
+    // (A bot: a player's attack holds itself back.)
+    foe.state.isBot = true;
     world.use(runner, "handsUp", foe);
     world.combat.setTarget("f", "k");
     world.combat.attack("f");

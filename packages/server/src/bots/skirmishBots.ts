@@ -5,7 +5,7 @@
 // rather than save (offense). Each note exists only if the ability behind it is on the bot's bar: a Guardian without
 // Protective Leap cannot save an ally from afar and leans to the attack, a Priest without Light Step stands further
 // back. Levels (see SkirmishBotLevel): the opponents play at the skill of the players they face (skirmishBotLevel).
-import { ARENA, GLINTS_MAX, ballistaOf, minecartOf, tornadoOf, trapOf, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, dynamiteOf, facingTowards, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, healGlintsOf, iceWallLine, pillarOf, riftLine, riftOf, idolOf, iceWallOf, netOf, placeMirrorOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, tunnelOf, wallBlocks, wallHolds, AFFLICTIONS, SALTS_FREE, SHOP, SHOP_SLOTS, advisedItem, crowdReaches, buyItem, readBar, shopNotes, skirmishClass, type ClassId, type GroundAim, type Position, type Purse, type ShopSlot } from "@arena/shared";
+import { ARENA, GLINTS_MAX, ballistaOf, minecartOf, tornadoOf, trapOf, MELEE_RANGE, PLAYER_RADIUS, PUNISH_WINDOW, REACTIVE_WINDOW, boltTime, boomerangOf, chargeRun, dynamiteOf, facingTowards, distance, distanceToStretch, drinkBleedsOf, getAbility, guardZoneOf, healGlintsOf, iceWallLine, pillarOf, riftLine, riftOf, idolOf, iceWallOf, netOf, placeMirrorOf, spendGlintsOf, shelterOf, skirmishCatalogue, spellRange, tunnelOf, wallBlocks, wallHolds, AFFLICTIONS, SALTS_FREE, SHOP, SHOP_SLOTS, advisedItem, crowdReaches, buyItem, readBar, shopNotes, skirmishClass, attackHeld, type ClassId, type GroundAim, type Position, type Purse, type ShopSlot } from "@arena/shared";
 import { CHARGE_STOP_DISTANCE, middleOf, type CombatSystem, type IceWall } from "../CombatSystem";
 import { isBallista, isGolem, isImage, isMirror, type PlayerRuntime } from "../PlayerRuntime";
 import { idolSpot } from "../combat/Summons";
@@ -13,6 +13,9 @@ import { BotBrain, HUMAN_ERRORS, WRONG_TARGET_MAX, isMelee } from "./BotBrain";
 import { bleedOf, contractOf } from "../combat/targeting";
 import type { Pathfinder } from "./Pathfinder";
 import type { TeamReading } from "./skirmishReading";
+
+// Its auto attack is on, and will really strike that one (a player's may hold itself back, see attackHeld).
+const strikes = (foe: PlayerRuntime, victim: PlayerRuntime) => foe.state.attacking && (foe.state.isBot || !attackHeld(foe.effects, victim.effects));
 
 // How well a bot plays. errors multiplies its reaction delays and hesitations (BotBrain.errors), and above 1 makes it
 // stray onto a random enemy for a round (SkirmishBot.strays); pace
@@ -1468,7 +1471,7 @@ class SkirmishDawnLame extends SkirmishLame {
     // (A spell meant for her: her umbrellas, if ready, send it back and win a Glint.)
     const parries = (e: PlayerRuntime) => parasol && e.state.castTarget === self.id;
     const caster = casters.find((e) => !parries(e)) ?? casters[0];
-    const striker = flash && losing ? this.nearest(enemies.filter((e) => e.targetId === self.id && e.state.attacking && dazzles(e))) : undefined;
+    const striker = flash && losing ? this.nearest(enemies.filter((e) => e.targetId === self.id && strikes(e, self) && dazzles(e))) : undefined;
     const fire = armed && this.has("plantedParasol") && this.isReady("plantedParasol") ? this.underFire(enemies) : 0;
     const dawn = this.has("daybreak") && this.isReady("daybreak") && glints > 0 ? this.daybreakScore(glints, life) : 0;
     this.choose(
@@ -1508,12 +1511,12 @@ class SkirmishDawnLame extends SkirmishLame {
     let weight = 0;
     const flying = this.combat.incoming(self.id).filter(({ from, time }) => !from.owner && time <= PARRY_CAST).map(({ from }) => from.id);
     for (const foe of [...enemies, ...this.enemies().filter((e) => e.owner)]) {
-      const { castAbility, castTarget, attacking } = foe.state;
+      const { castAbility, castTarget } = foe.state;
       let note = 0;
       if (flying.includes(foe.id)) note = 2;
       else if (castAbility && castTarget === self.id && castLands(foe, self) <= PARRY_CAST) note = 2;
       else if (foe.owner) note = foe.targetId === self.id && this.distanceTo(foe) < ELEMENTAL_SHOT ? 0.5 : 0;
-      else if (isMelee(foe) && attacking && foe.targetId === self.id && this.distanceTo(foe) <= MELEE_RANGE + 1) note = 1;
+      else if (isMelee(foe) && strikes(foe, self) && foe.targetId === self.id && this.distanceTo(foe) <= MELEE_RANGE + 1) note = 1;
       if (!note) continue;
       weight += note;
       if (note > heaviest) {
@@ -1555,9 +1558,9 @@ class SkirmishDawnLame extends SkirmishLame {
     let fire = 0;
     for (const shooter of enemies) {
       if (isMelee(shooter) || this.distanceTo(shooter) <= SHELTER + SHELTER_AHEAD + 1) continue;
-      const { castAbility, castTarget, attacking } = shooter.state;
-      const aimed = castAbility ? (getAbility(castAbility)?.bolt ? castTarget : "") : attacking ? shooter.targetId : "";
-      const ally = around.find((a) => a.id === aimed);
+      const { castAbility, castTarget } = shooter.state;
+      const aimed = castAbility ? (getAbility(castAbility)?.bolt ? castTarget : "") : shooter.targetId;
+      const ally = around.find((a) => a.id === aimed && (castAbility || strikes(shooter, a)));
       if (ally) fire += (castAbility ? 1.2 : 0.7) * (1.4 - this.hpRatio(ally));
     }
     return fire;

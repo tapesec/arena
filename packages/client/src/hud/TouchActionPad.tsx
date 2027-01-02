@@ -142,7 +142,14 @@ function useAttackPress(actions: GameActions | null | undefined) {
   };
   const giveUp = useRef(() => {});
   giveUp.current = () => end(null, false);
-  useEffect(() => whenNoFinger(() => giveUp.current()), []);
+  // (The pad may also go away under the thumb: the shop opens.)
+  useEffect(() => {
+    const stop = whenNoFinger(() => giveUp.current());
+    return () => {
+      stop();
+      giveUp.current();
+    };
+  }, []);
   return {
     onPointerDown: (event: ReactPointerEvent) => {
       event.preventDefault();
