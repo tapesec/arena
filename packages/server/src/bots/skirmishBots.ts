@@ -1618,7 +1618,8 @@ class SkirmishDawnLame extends SkirmishLame {
     this.meleeAttack(enemy);
     if (this.distanceTo(enemy) > THRUST_REACH || this.self.state.queuedAbility) return true;
     const caught = !!enemy.state.castAbility || this.combat.now - enemy.lastStrikeAt <= PUNISH_WINDOW;
-    if (caught || !enemy.state.attacking || glints >= GLINTS_MAX) this.tryUse("thrust", enemy);
+    // (Nor to wait for from one under a control that holds her own attack back: she would stand idle before it.)
+    if (caught || !enemy.state.attacking || glints >= GLINTS_MAX || attackHeld([], enemy.effects)) this.tryUse("thrust", enemy);
     return true;
   }
 }
