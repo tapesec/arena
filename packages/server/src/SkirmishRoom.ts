@@ -74,7 +74,7 @@ import { PlayerRuntime, initVitals } from "./PlayerRuntime";
 import { envNumber } from "./settings";
 import { ArenaState, EntrantState, LoadingState, PartyMemberState, PlayerState, PurseState, WatcherState } from "./state";
 import { isRobot, visitorEvent } from "./robots";
-import { ACTIVE_PLAYER_ACTIONS, browserFamily, entryOf, telemetry, trackRoom, untrackRoom, visitOf, visitorOf } from "./telemetry";
+import { ACTIVE_PLAYER_ACTIONS, browserFamily, entryOf, trackRoom, untrackRoom, visitOf, visitorOf } from "./telemetry";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
 // Durations that tests and local runs can shorten (seconds).
@@ -176,6 +176,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private rounds: number[] = [];
   private statsBefore = new Map<string, PlayerStats>();
   private humansAtStart = 0;
+  // Nobody but robots in this match (see robots.ts): its events are written apart too.
+  private robotMatch = false;
   // Rounds lost in a row by each team, and when each bot goes to the shop (seconds of preparation).
   private losses = [0, 0];
   private botShopAt = new Map<string, number>();
@@ -455,7 +457,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   // code, token: of the player who opens a private room.
   onCreate(options?: { code?: unknown; token?: unknown }) {
     if (this.isPrivate) this.joinParty(options?.code, options?.token);
-    trackRoom(this.roomId, () => ({ humans: this.humans() + this.state.entrants.size, inMatch: this.inMatch }));
+    trackRoom(this.roomId, () => ({ humans: Math.max(0, this.humans() + this.state.entrants.size - this.robotsPlaying()), inMatch: this.inMatch }));
     this.state.phaseTimeLeft = LOBBY_SECONDS;
     for (const team of TEAMS) for (let i = 0; i < SKIRMISH_TEAM_SIZE; i++) this.addBot(team);
     this.assignBotClasses();
@@ -723,7 +725,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.combat.add(new PlayerRuntime(id, player, classDef));
       this.arrivedAt.set(id, this.elapsedMs);
       seated = true;
-      telemetry("enter_match", { room: this.roomId, mode: "3v3", round: this.state.round });
+      visitorEvent(this.robots.has(id), "enter_match", { room: this.roomId, mode: "3v3", round: this.state.round });
     }
     if (!seated) return;
     // The bots may now face someone, or someone else.
@@ -1036,7 +1038,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.beginRound();
     // (After it: some may have come in while the others were loading.)
     this.humansAtStart = this.humans();
-    telemetry("match_start", { room: this.roomId, mode: "3v3", private: !!this.party, humans: this.humansAtStart, bots: this.state.players.size - this.humansAtStart });
+    this.robotMatch = this.humansAtStart > 0 && this.robotsPlaying() >= this.humansAtStart;
+    visitorEvent(this.robotMatch, "match_start", { room: this.roomId, mode: "3v3", private: !!this.party, humans: this.humansAtStart, bots: this.state.players.size - this.humansAtStart });
   }
 
   private botBrain(runtime: PlayerRuntime): SkirmishBot {
@@ -1213,6 +1216,11 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       client.leave(CloseCode.CONSENTED);
     }
     this.lobbyChanged();
+  }
+
+  // Robots holding a character, or about to (not those who only watch).
+  private robotsPlaying(): number {
+    return [...this.robots].filter((id) => this.state.entrants.has(id) || this.state.players.get(id)?.isBot === false).length;
   }
 
   // The visitor as the browser sent it (see visitorOf), for the seat of a member in the match: the options of a seat
@@ -1428,7 +1436,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       client.send("xp", event);
       this.reportPlayer(client.sessionId, "fin");
     }
-    telemetry("match_end", {
+    visitorEvent(this.robotMatch, "match_end", {
       room: this.roomId,
       mode: "3v3",
       winner,
@@ -1493,7 +1501,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     untrackRoom(this.roomId);
     this.releaseParty();
     if (this.matchStartedAt !== null && this.phase !== "ended") {
-      telemetry("match_end", {
+      visitorEvent(this.robotMatch, "match_end", {
         room: this.roomId,
         mode: "3v3",
         winner: null,

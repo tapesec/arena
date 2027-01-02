@@ -55,7 +55,8 @@ la mesure (sauf leur arrivée, si le refus vient après : ils ont alors l'air d'
 « Jouer » à 20 s, aucune partie). Le serveur le reconnaît à son réseau (`packages/server/src/robots.ts`, adresse lue puis oubliée) et écrit ses
 événements sous le nom `robot` : rien ne les compte, sauf le tableau « Robots écartés des mesures ». Si des visites de ce genre
 reviennent dans le tunnel, le robot a changé de réseau : chercher les adresses voisines de `Google-Safety` dans
-`/var/log/nginx/access.log`. Ses passages d'avant cette règle (1er et 2 janvier 2027) restent comptés jusqu'à leur effacement, à 30 jours.
+`/var/log/nginx/access.log`. Ses passages d'avant cette règle (1er et 2 janvier 2027) restent comptés : 30 jours dans les
+tableaux et `npm run retention`, plus longtemps dans les deux courbes, dont les métriques ne s'effacent pas avec les journaux.
 
 **Ne pas se compter** : ouvrir une fois `https://twilightrift.io/?src=dev` dans chaque navigateur, téléphone compris (un onglet
 privé l'oublie à sa fermeture). L'ouverture suffit, sans cliquer sur « Jouer », sauf si la mesure est refusée
