@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PARTY_GRACE, cleanPartyCode, newPartyCode } from "@arena/shared";
+import { PARTY_GRACE, SKIRMISH, cleanPartyCode, newPartyCode } from "@arena/shared";
 import { announcements } from "./announcements";
 import { openParty } from "./party";
 import { PartyRoom, SkirmishRoom } from "./SkirmishRoom";
@@ -433,7 +433,7 @@ test("a match under way: a stranger, or a public match, takes no one", async () 
 
 test("a match that ends before the next round: who waited keeps their place in the room", async () => {
   const { match, lobby, party, enter, endRound } = runningMatch();
-  endRound(1);
+  for (let won = 1; won < SKIRMISH.rounds; won++) endRound(1);
   const entrant = await enter(lobby.join(2), 2);
   endRound(1);
   assert.equal(match.state.phase, "ended");

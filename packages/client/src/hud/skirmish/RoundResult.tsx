@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { t } from "../../i18n";
 import { useHudStore, type RoundFrame } from "../../store";
 import { PlayedCharacter } from "../CharacterName";
+import { Coin } from "./Coin";
 import { Medallion } from "./Portrait";
 
 // The last seal breaks first.
@@ -28,6 +29,7 @@ export function useResultTold(result: RoundFrame["result"]): boolean {
 export function RoundResult({ round, result }: { round: RoundFrame; result: NonNullable<RoundFrame["result"]> }) {
   const camp = useHudStore((s) => s.match?.camp ?? 0);
   const watching = useHudStore((s) => !!s.match?.watching);
+  const earned = useHudStore((s) => s.match?.purse?.earned ?? 0);
   const best = round.best;
   return (
     <div className={`ec-result ec-result-${result}`} role="status">
@@ -45,6 +47,13 @@ export function RoundResult({ round, result }: { round: RoundFrame; result: NonN
               <PlayedCharacter classId={best.classId} camp={best.ally ? camp : 1 - camp} player={best.name} />
             </b>
           </span>
+        </div>
+      )}
+      {earned > 0 && (
+        <div className="ec-earned">
+          {t("skirmish.earned")}
+          <Coin />
+          <b>+{earned}</b>
         </div>
       )}
     </div>

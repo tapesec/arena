@@ -546,3 +546,14 @@ Retours du concepteur, le même jour :
 - **Rails du wagonnet** (`cartRails.ts`) : fer sur traverses, ils sortent du sable sous les roues et jusqu'à un mètre devant le nez, puis s'enfoncent derrière lui. Leur sortie suit la **distance** au wagonnet, pas le temps : à 12 m/s, une sortie de 0,14 s arrivait trop tard.
 - **Coup de pioche** (`pickSwing.ts`), d'après https://www.youtube.com/watch?v=wMzuli7enQ0 de 2:25 à 2:27 : un grand cercle sur le côté. Mains écartées, le fer tombe derrière la hanche, remonte dans le dos jusqu'à la verticale, bras tendus ; la main haute glisse vers l'autre pendant la descente et le buste se plie en deux. Jamais armé derrière la tête, mains serrées, comme une épée. Il touche à 0,46 s. À l'arrêt, les jambes travaillent aussi : appui sur la jambe arrière quand le fer recule, il se redresse, puis un pas du pied avant, le bassin tourne et le talon arrière se lève. En course, sa foulée garde les jambes.
 - **Aveuglé et vision réduite** : médaillons comme « désarmé » (œil barré ; paupière mi-close), à la place des deux yeux fermés violets. Un seul signe à la fois au-dessus d'une tête. Le nom d'un dessin doit différer de celui de `icons/effects/`, sinon c'est ce dernier qui s'affiche.
+
+## Objets de la boutique (2027-01-02, `potionFx.ts`, `drinkGesture.ts`, `crowdFx.ts`)
+
+- **Boire une potion** (1 s, demandé par le concepteur) : la main libre porte une fiole agrandie (0,58 m) aux lèvres, la tête part en arrière, sans arrêter la course ni l'attaque. Un
+  bouclier tenu dans cette main s'efface pendant le geste. Les sels sont seulement respirés. À 0,3 s, des rubans de la couleur de la potion s'enroulent autour du corps, qui reste visible au
+  milieu : rouges, larges, deux fois vers le haut (vie) ; verts, vers le bas, le poison sort par les pieds (antidote) ; fins et clairs, rapides (sels). Lumière au sol faible (0,45) : plus forte, elle blanchit le sable.
+  Son (concepteur, 2027-01-02) : trois gorgées (`gorgee`, deux variantes), à la place du verre et du son de soin du catalogue ; les sels, seulement respirés, gardent le leur. Prises ElevenLabs et montage (`assemble.py`) dans `tripo-out/boutique/sons-deglutition`.
+- **Gants, coup doublé** (`gloveFx.ts`, demandé par le concepteur) : une flamme dorée dans le poing (ou à l'arme à distance) dès que le coup part, traînée de lame dorée ; à l'impact, étoile, langues de feu et
+  étincelles dorées, sans bouffées blanches (elles cachaient le corps), anneau au sol, arrêt de 0,07 s, son lourd. Chiffre plus gros, doré, avec « ×2 » ; subi, il reste rouge. Lumière au sol à 0,8 : au-delà, elle jaunit tout le sable de l'Aube.
+- **Caillou et banane** : un ruban lumineux derrière eux (ambre, or). Le caillou finit en étoile, anneau large comme son étourdissement, et fissure. La peau est modelée dans le code, avec des couleurs
+  par sommet : cinq lanières inégales, jaunes dehors, crème dedans, deux retournées, bouts bruns, tige verte.

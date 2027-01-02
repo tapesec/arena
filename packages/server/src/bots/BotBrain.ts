@@ -1,4 +1,5 @@
 import {
+  SHOP,
   ARENA_SIZE,
   COMBAT_RULES,
   GOLEM,
@@ -154,6 +155,12 @@ export abstract class BotBrain {
   update(dt: number, world: BotWorld) {
     if (!this.player.alive) {
       this.stop();
+      this.thinkTimer -= dt;
+      if (this.thinkTimer > 0) return;
+      this.thinkTimer += THINK_INTERVAL * this.pace;
+      this.world = world;
+      this.updateNoticed();
+      if (world.phase === "fighting" && !(HUMAN_ERRORS.enabled && Math.random() < errorChance(HUMAN_ERRORS.hesitation, this.errors, HESITATION_MAX))) this.thinkDead();
       return;
     }
     const rounding = !!this.netWay;
@@ -219,6 +226,8 @@ export abstract class BotBrain {
   }
 
   protected abstract think(): void;
+  // What it can still do once dead.
+  protected thinkDead() {}
 
   // --- Perception ---
 
@@ -587,10 +596,16 @@ export abstract class BotBrain {
     return true;
   }
 
+  // The banana peels it has seen.
+  protected peels(): Position[] {
+    return [];
+  }
+
   // An enemy golem, or a mirror, right ahead: along its side rather than against it.
+  // (A banana peel likewise.)
   private roundBodies(way: { x: number; z: number }): { x: number; z: number } {
     const pos = this.player.state;
-    for (const body of this.combat.bodiesAgainst(this.player)) {
+    for (const body of [...this.combat.bodiesAgainst(this.player), ...this.peels().map(({ x, z }) => ({ x, z, radius: SHOP.banana.radius }))]) {
       const [x, z] = [body.x - pos.x, body.z - pos.z];
       const gap = Math.hypot(x, z);
       if (gap > (body.radius ?? GOLEM.radius) + PLAYER_RADIUS + 0.4 || gap < 1e-6 || (x * way.x + z * way.z) / gap < 0.2) continue;

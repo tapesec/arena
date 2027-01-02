@@ -2,7 +2,7 @@
 // together. No sound here (see announcer.ts), so that it can be tested.
 import type { KillEvent, KillFeat } from "@arena/shared";
 import { CHARACTER_NAMES } from "../characters";
-import { VICTORY_LINES, VOICES, WELCOME, WORDS, featLine, killLine, voiceFile } from "./announcerLines";
+import { CROWD_LINES, VICTORY_LINES, VOICES, WELCOME, WORDS, featLine, killLine, voiceFile } from "./announcerLines";
 
 // A death is announced this long after it (s): what falls together is judged together, and the seal breaks first.
 const GATHER = 0.3;
@@ -16,6 +16,7 @@ const STARTING = 3;
 const RANK: Record<KillFeat | "kill", number> = { kill: 0, firstBlood: 1, double: 2, wipe: 3, lastStanding: 4 };
 
 export type Word = keyof typeof WORDS;
+export type CrowdAct = keyof typeof CROWD_LINES;
 
 interface Pending {
   line: string;
@@ -31,12 +32,16 @@ export class Commentary {
   private held: Pending | null = null;
   // The line being said is a word.
   private wording = false;
+  // It is about this act of the crowd: whatever else there is to say cuts it short.
+  private crowding: CrowdAct | null = null;
   // When the last word was said: the time it took does not make a death older (see age).
   private lastWord = { from: -Infinity, until: -Infinity };
   private busyUntil = -Infinity;
   private said = 0;
   // The end of the match, to be told once the last death has been: the winning camp, and what follows the words.
   private finale: { winner: number; at: number; then: () => void; told: boolean } | null = null;
+  // What the crowd did that has been talked about, to the end of the line: once in a match for each.
+  private crowdTold = new Set<CrowdAct>();
   // The take last said by each killer on each victim.
   private takes = new Map<string, 0 | 1>();
 
@@ -45,18 +50,41 @@ export class Commentary {
   constructor(
     private readonly say: (file: string, word: boolean) => Promise<number | null>,
     private readonly random: () => number = Math.random,
+    // Silences the line being said, or still loading.
+    private readonly stop: () => void = () => {},
   ) {}
 
   welcome(now: number) {
     this.start(WELCOME, now);
   }
 
+  // What was being said is cut short: the floor is free.
+  cut() {
+    this.said++;
+    this.busyUntil = -Infinity;
+    this.crowding = null;
+    this.stop();
+  }
+
   // Heard at once or not at all: a word that comes late says nothing any more (it is on the portrait anyway).
   // It goes before a death not announced yet, which waits for it. Gives whether it is said.
   word(word: Word, now: number): boolean {
-    if (now < this.busyUntil || this.held || this.finale) return false;
+    if (this.taken(now) || this.held || this.finale) return false;
     this.start(this.voiced(WORDS[word]), now, true);
     return true;
+  }
+
+  // The crowd takes part: told the first time it throws each thing (decided on 2027-01-02). The least of what there is to
+  // say: when something else is being said, or cuts it short, it is for the next throw of the same thing.
+  crowd(act: CrowdAct, now: number) {
+    if (this.crowdTold.has(act) || now < this.busyUntil || this.pending || this.held || this.finale) return;
+    const lines = CROWD_LINES[act];
+    this.start(this.voiced(lines[Math.min(lines.length - 1, Math.floor(this.random() * lines.length))]), now);
+    this.crowding = act;
+  }
+
+  private taken(now: number): boolean {
+    return now < this.busyUntil && !this.crowding;
   }
 
   kill(event: KillEvent, now: number) {
@@ -104,7 +132,7 @@ export class Commentary {
 
   private sayPending(now: number) {
     const next = this.held ?? this.pending;
-    if (!next || now < next.at + GATHER || now < this.busyUntil) return;
+    if (!next || now < next.at + GATHER || this.taken(now)) return;
     if (next === this.held) this.held = null;
     else this.pending = null;
     if (this.age(next, now) <= STALE) this.start(this.voiced(next.line), now);
@@ -134,12 +162,18 @@ export class Commentary {
   private voiced = (line: string) => voiceFile(VOICES[Math.min(VOICES.length - 1, Math.floor(this.random() * VOICES.length))], line);
 
   private start(file: string, now: number, word = false) {
+    if (this.crowding) {
+      if (now < this.busyUntil) this.crowdTold.delete(this.crowding);
+      this.cut();
+    }
     const turn = ++this.said;
     this.wording = word;
     this.busyUntil = now + STARTING;
     void this.say(file, word).then((seconds) => {
       if (turn !== this.said) return;
       this.busyUntil = now + (seconds ?? 0);
+      // (Null: it could not play.)
+      if (this.crowding && seconds !== null) this.crowdTold.add(this.crowding);
       if (word) this.lastWord = { from: now, until: this.busyUntil };
     });
   }

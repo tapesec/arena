@@ -33,6 +33,7 @@ import { CharacterAnimator, type Reaction } from "./CharacterAnimator";
 import { INSTRUMENT_ANIMATIONS, classClips, hasCharacterModel, outline, type CharacterAssets, type CharacterInstance } from "./characterAssets";
 import { gameCharacter } from "./gameAppearances";
 import { ServerGlide } from "./glide";
+import { drinkGesture, type DrinkGesture } from "./drinkGesture";
 import { createGolfSwing, type GolfSwing } from "./golfSwing";
 import { createFallGesture, type FallGesture } from "./fallGesture";
 import { createShots, liveBonePosition, type ShotGesture, type Shots } from "./shotGesture";
@@ -394,7 +395,8 @@ export class PlayerVisual {
         this.somersault?.land();
       }
     }
-    const falling = this.isAlive && this.liftForced && THROWN.has(forced);
+    this.updateSlip(forced, dt);
+    const falling = this.isAlive && ((this.liftForced && THROWN.has(forced)) || forced === "slip");
     if (this.fall) this.fall.falling = falling;
     if (!this.isAlive) this.somersault?.stop();
     if (this.somersault && this.model?.sails) this.model.sails.spread = this.somersault.open;
@@ -651,8 +653,30 @@ export class PlayerVisual {
     return this.model?.starHorn?.[which](out) ?? null;
   }
 
+  // On a banana peel: the feet go first, the body falls on its back, and lies there as long as it is stunned.
+  private slipped = false;
+  private lying = 0;
+  private updateSlip(forced: string, dt: number) {
+    if (forced === "slip") this.slipped = true;
+    else if (this.slipped && !this.hasEffect("stun")) this.slipped = false;
+    if (!this.isAlive) this.slipped = false;
+    if (!this.slipped && this.lying <= 0) return;
+    this.lying = Math.max(0, Math.min(1, this.lying + (this.slipped ? dt / 0.28 : -dt / 0.35)));
+    this.root.rotation.x = -1.4 * this.lying * this.lying * (3 - 2 * this.lying);
+  }
+
+  // Drinks what it bought: a flask out of nowhere, to its lips (see drinkGesture.ts). False if it has no arms to do so.
+  private drinking: DrinkGesture | null = null;
+  playDrink(flask: Mesh, sniffed: boolean): boolean {
+    this.drinking?.stop();
+    this.drinking = this.isAlive && this.model && !this.toad?.ready ? drinkGesture(this.scene, this.root, this.model.bones, this.model.weapons, flask, sniffed) : null;
+    return !!this.drinking;
+  }
+
   // target: whom it is used on, if anyone.
   playAbility(abilityId: string, target?: PlayerVisual) {
+    // (What it does now passes before the end of a drink.)
+    this.drinking?.stop();
     // (A ghost strikes as it did when it lived.)
     if (abilityId === "specterTouch") return this.playAttack(target);
     if (PICK_BLOWS.has(abilityId) && this.isAlive && !this.hasEffect("stun")) {
@@ -744,6 +768,7 @@ export class PlayerVisual {
     this.modelClass = this.state.classId;
     this.modelCamp = camp;
     // (The last one made goes first: each gives the bones back as it found them.)
+    this.drinking?.stop();
     this.swing?.dispose();
     this.swing = null;
     this.fall?.dispose();
@@ -823,9 +848,13 @@ export class PlayerVisual {
         this.somersault = createSomersault(this.scene, this.root, model.bones);
       }
       if (this.modelClass === "gardien") {
-        const swing = (this.swing = createGolfSwing(this.scene, this.root, model.bones, model.weapons));
-        if (swing) model.letGo = () => swing.stop();
+        this.swing = createGolfSwing(this.scene, this.root, model.bones, model.weapons);
       }
+      // (The last one laid is the first taken off.)
+      model.letGo = () => {
+        this.drinking?.stop();
+        this.swing?.stop();
+      };
       this.fall = createFallGesture(this.scene, model.bones);
       this.showCapsule(false);
     }).catch((error: unknown) => {
@@ -988,6 +1017,7 @@ export class PlayerVisual {
       this.isAlive && this.hasEffect("quickened") ? "smite" : "",
     );
     this.updateGuardCone();
+    if (!this.isAlive || this.unseen || this.hasEffect("toad")) this.drinking?.stop();
     if (!this.isAlive || this.state.forced || SWING_STOPPERS.some((kind) => this.hasEffect(kind))) this.swing?.stop();
     if (!this.isAlive || SHOT_STOPPERS.some((kind) => this.hasEffect(kind))) {
       this.dropCast();
@@ -1052,6 +1082,7 @@ export class PlayerVisual {
     this.mirror?.dispose();
     this.ballista?.dispose();
     this.elemental?.dispose();
+    this.drinking?.stop();
     this.swing?.dispose();
     this.fall?.dispose();
     this.somersault?.dispose();

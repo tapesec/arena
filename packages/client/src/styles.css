@@ -561,6 +561,24 @@ body,
   color: #ff5a5a;
 }
 
+/* Made double by the gloves of the shop: gold, and it says so. (Suffered, it stays red.) */
+.float-double::after {
+  content: "×2";
+  margin-left: 0.25em;
+  font-size: 0.62em;
+  color: #fff3c4;
+}
+.float-damageDealt.float-double {
+  color: #ffc21f;
+}
+.float-damageMine.float-double {
+  font-size: 36px;
+  color: #ffc21f;
+  text-shadow:
+    var(--ink),
+    0 0 14px rgba(255, 170, 20, 0.9);
+}
+
 .float-heal {
   color: #5dff7a;
 }

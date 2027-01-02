@@ -164,15 +164,16 @@ export class WorldOverlay {
 
   // delay : secondes avant l'apparition (par exemple le temps de vol d'un projectile).
   // pop: a number of the local player (dealt, taken or healed); not those of the others, too many at once.
+  // double: a blow that the gloves made strike double (golden, with a "×2"); a number of its own.
   // apart: never added to another number (the beads of a volley, decided on 2026-12-30).
-  addText(anchor: TransformNode, text: string, style: FloatingTextStyle, big = false, delay = 0, pop = false, apart = false) {
+  addText(anchor: TransformNode, text: string, style: FloatingTextStyle, big = false, delay = 0, pop = false, apart = false, double = false) {
     const age = -delay;
     // Même tête, même moment (un texte qui attend un projectile ne se mêle pas à un texte immédiat).
     const near = (other: FloatingText, window: number) =>
       other.anchor === anchor && other.age < 0 === age < 0 && Math.abs(other.age - age) < window;
     const match = AMOUNT.exec(text);
     if (match && Number(match[2]) === 0) return;
-    const amount = match && !big && !apart ? Number(match[2]) : null;
+    const amount = match && !big && !apart && !double ? Number(match[2]) : null;
     if (amount !== null) {
       // Un chiffre du même genre vient d'apparaître sur cette tête : on l'additionne.
       const merged = this.texts.find((other) => other.amount !== null && other.style === style && near(other, MERGE_WINDOW));
@@ -198,7 +199,7 @@ export class WorldOverlay {
     let line = 0;
     while (line < MAX_LINES && neighbours.some((y) => Math.abs(y - (start + line * LINE_HEIGHT)) < room)) line++;
     const element = this.pool.pop() ?? document.createElement("div");
-    element.className = `float-text float-${style}${big ? " float-big" : ""}`;
+    element.className = `float-text float-${style}${big || double ? " float-big" : ""}${double ? " float-double" : ""}`;
     element.textContent = text;
     this.container.appendChild(element);
     element.style.opacity = "0";

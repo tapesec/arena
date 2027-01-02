@@ -151,7 +151,11 @@ const PAGES = readdirSync(new URL(".", import.meta.url)).filter((file) => file.e
 
 export default defineConfig(({ command, isPreview }) => ({
   // The classes not released yet: shown on the development server only (see UNRELEASED_CLASSES in shared/src/skirmish.ts).
-  define: { "process.env.UNRELEASED": JSON.stringify(command === "serve" && !isPreview ? "1" : "") },
+  define: {
+    "process.env.UNRELEASED": JSON.stringify(command === "serve" && !isPreview ? "1" : ""),
+    // (Free objects in the shop, to try them: see FREE_SHOP in shared/src/shop.ts.)
+    "process.env.FREE_SHOP": JSON.stringify(command === "serve" && !isPreview ? (process.env.FREE_SHOP ?? "") : ""),
+  },
   plugins: [react(), devFilesEndpoint(), excludeDevAssets(), publishedPictures(), sitePreview(), ...sentrySourceMaps()],
   experimental: { bundledDev: BUNDLED_DEV && command === "serve" && !isPreview },
   // Navigateurs visés (2026-12-04) : iOS 15 et plus, au lieu de la cible par défaut de Vite (iOS 16.4) : une syntaxe

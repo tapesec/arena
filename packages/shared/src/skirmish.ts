@@ -2,8 +2,8 @@
 // death without objective, and the first bases of the progression (experience, a bar of four abilities to start with).
 //
 // A match: lobby (each player picks a camp and a class, bots hold the other places), loading, then rounds. A round:
-// everyone back in the pen of their camp behind its gate, the gates rise, a countdown, the fight; the team that
-// eliminates the other wins the round. The match goes to the first team two rounds ahead.
+// everyone back in the pen of their camp behind its gate, the shop (see shop.ts), the gates rise during a countdown, the
+// fight; the team that eliminates the other wins the round. The match goes to the first team with four rounds.
 import { getAbility, givesGlints, opensBleeds } from "./abilities";
 import { MARKSMAN_SHOT_SPEED } from "./combat";
 import { CLASSES, type ClassDef, type ClassId } from "./classes";
@@ -202,13 +202,15 @@ export const SKIRMISH = {
   // as soon as every player there is ready.
   lobby: 45,
   lobbyJoin: 15,
-  // First round, the opening (seconds): the welcome of the announcer over the arena, until gateDelay (its last word ends
-  // then: see client/src/game/announcer.ts); then the gates rise, shown by the camera until the end of the intro.
-  intro: 14.4,
-  gateDelay: 10,
-  // Other rounds: the number of the round, shown this long while the gates rise, before the countdown.
-  roundTitle: 1,
-  // Countdown before the fight: 3, 2, 1.
+  // First round, the opening (seconds): the camera over the arena, the announcer's welcome starting with it (it ends
+  // with the countdown). No shop: one fights first, and the money is kept for the next round.
+  intro: 7,
+  // Every other round begins with the shop in the pen, the gates down. Skipped as soon as every player is ready. Longer the
+  // first time; shopEnter: while the merchant comes in, before its clock starts.
+  shop: 10,
+  firstShop: 15,
+  shopEnter: 1,
+  // Countdown before the fight, as the gates rise: 3, 2, 1.
   countdown: 3,
   // Once the fight has started, the gates come down as soon as nobody alive is left in a pen; who has not left by
   // exitGrace seconds is walked out, to exitBeyond meters past the gate.
@@ -216,8 +218,8 @@ export const SKIRMISH = {
   exitBeyond: 3,
   // After the last elimination of a round: its result stays on screen this long, the gates come down.
   roundEnd: 4,
-  // Rounds ahead needed to win the match.
-  lead: 2,
+  // Rounds needed to win the match.
+  rounds: 4,
   // A round lasts at most this long (seconds); then the play zone shrinks to the centre in shrinkSeconds, from
   // shrinkFrom meters, hurting whoever stays outside (percent of their life per second).
   roundSeconds: 120,
@@ -228,6 +230,9 @@ export const SKIRMISH = {
   xpWin: 100,
   xpLoss: 40,
 } as const;
+
+// How long the shop of this round stays open (seconds; 0: there is none), its clock started.
+export const shopSeconds = (round: number): number => (round <= 1 ? 0 : round === 2 ? SKIRMISH.firstShop : SKIRMISH.shop);
 
 // --- Difficulty of the opposing bots (decided 2026-12-20) ---
 // Each player has a skill from 0 (the clumsiest opponents) to 1 (the bots at their best). By default ("auto") it
@@ -278,9 +283,9 @@ export function isSkirmishDifficulty(value: unknown): value is SkirmishDifficult
 export const ROUND_RUNNING = -1;
 export const ROUND_DRAW = 2;
 
-// Winner of the match from the rounds won by each team, or -1 while nobody is far enough ahead.
+// Winner of the match from the rounds won by each team, or -1 while it goes on.
 export function skirmishWinner(wins0: number, wins1: number): number {
-  if (Math.abs(wins0 - wins1) < SKIRMISH.lead) return -1;
+  if (Math.max(wins0, wins1) < SKIRMISH.rounds) return -1;
   return wins0 > wins1 ? 0 : 1;
 }
 

@@ -3,7 +3,7 @@ import { create } from "zustand";
 import type { Word } from "./game/commentary";
 import type { Wounds } from "./game/wounds";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { CHAT_KEPT, type ChatMessage, type ChatPhrase, barKey, clampSkill, cleanBars, cleanName, defaultPlayerName, getAbility, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, starterAbilities, type SkirmishBars, validBar, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
+import { type Purse, type ShopItemId,  CHAT_KEPT, type ChatMessage, type ChatPhrase, barKey, clampSkill, cleanBars, cleanName, defaultPlayerName, getAbility, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, starterAbilities, type SkirmishBars, validBar, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
 import type { Entry } from "./network";
 import { partyInAddress, showPartyInAddress } from "./party";
 import { readItem, writeItem } from "./storage";
@@ -103,6 +103,28 @@ export interface RoundFrame {
   best: { name: string; classId: string; ally: boolean } | null;
   intro: boolean;
   shrinking: boolean;
+  // The gates have risen: the countdown.
+  gatesOpen: boolean;
+}
+
+// What one holds from the shop (see shared/shop.ts). earned: in the round just over.
+// potionUse, crowdUse: what the object would do now, in the fight (see buildShop).
+export type ItemUse = "now" | "useless" | "";
+export interface PurseFrame extends Purse {
+  potionUse: ItemUse;
+  crowdUse: ItemUse;
+  ready: boolean;
+  earned: number;
+}
+
+// The crowd has just thrown something, for whom.
+export interface CrowdSideFrame {
+  item: "stone" | "banana";
+  classId: string;
+  camp: number;
+  mine: boolean;
+  ally: boolean;
+  seq: number;
 }
 
 // A private room (see server/src/party.ts), seen by its members.
@@ -164,6 +186,9 @@ export interface MatchFrame {
   // 3v3 format: players of each team in the lobby, and the rounds.
   humans?: [number, number];
   round?: RoundFrame;
+  purse?: PurseFrame;
+  // The shop is open, for us: seconds left, and what the merchant advises.
+  shop?: { left: number; advised: ShopItemId | null };
 }
 
 // Membre de la fenêtre de groupe : soi (en premier, F1), puis ses coéquipiers (F2 à F8).
@@ -180,6 +205,8 @@ export interface GroupMemberFrame {
   // Nom du sort en cours d'incantation, ou null.
   casting: string | null;
   effects: EffectFrame[];
+  // Bought in the shop, as far as we know.
+  bought: string[];
   // À portée de sort et en vue : utile pour savoir qui l'on peut soigner.
   inRange: boolean;
   isTarget: boolean;
@@ -241,6 +268,11 @@ export interface GameActions {
   // 3v3 lobby: the bars this player composed.
   setBars: (bars: SkirmishBars) => void;
   forceStart: () => void;
+  // Shop: buy, for good; no longer shopping. In the fight: drink one's potion, or aim what the crowd throws.
+  buy: (item: ShopItemId) => void;
+  shopReady: (ready: boolean) => void;
+  drink: () => void;
+  aimCrowd: () => void;
   // Cibler un joueur (clic dans la fenêtre de groupe).
   selectTarget: (playerId: string) => void;
   // Se cibler soi-même (clic sur son propre cadre, comme F1).
@@ -249,9 +281,11 @@ export interface GameActions {
   castAbility: (abilityId: string) => void;
   // Aiming an aimed ability with the thumb (the Ice Wall, see TouchActionPad): pressed, dragged (px from where it
   // pressed), lifted (cast, or given up).
+  // ("crowd": what the crowd throws.)
   aimStart: (abilityId: string) => void;
-  aimDrag: (dx: number, dy: number) => void;
-  aimEnd: (cast: boolean) => void;
+  // (abilityId: the button it comes from. Another finger may have begun another aim since: then it changes nothing.)
+  aimDrag: (abilityId: string, dx: number, dy: number) => void;
+  aimEnd: (abilityId: string, cast: boolean) => void;
   // Boutons du tactile (voir TouchActionPad) : attaque automatique (R), ennemi suivant (Tab), lâcher la cible
   // (Échap).
   toggleAttack: () => void;
@@ -264,6 +298,11 @@ const ERROR_DISPLAY_MS = 2000;
 let errorTimeout: ReturnType<typeof setTimeout> | undefined;
 // Conseil ponctuel (voir showHint) : affiché plus longtemps qu'une erreur, le temps de le lire.
 const HINT_DISPLAY_MS = 6000;
+// The crowd has thrown something: for whom, this long on screen.
+const CROWD_SIDE_MS = 2800;
+// A death is announced in the middle of the screen this long (see KillBoard).
+export const KILL_SHOWN_MS = 2300;
+let crowdSideCount = 0;
 let hintTimeout: ReturnType<typeof setTimeout> | undefined;
 // Conseils déjà montrés pendant cette visite (au cas où le stockage local est indisponible).
 const shownHints = new Set<string>();
@@ -374,6 +413,8 @@ interface HudState {
   setFrames: (self: SelfFrame | null, target: TargetFrame | null, group: GroupMemberFrame[], foes: GroupMemberFrame[]) => void;
   setActions: (actions: GameActions | null) => void;
   // Éliminations de la partie, la plus récente en premier (annonce au centre).
+  crowdSide: CrowdSideFrame | null;
+  showCrowdSide: (side: Omit<CrowdSideFrame, "seq">) => void;
   kills: KillFrame[];
   addKill: (kill: Omit<KillFrame, "id" | "at">) => void;
   // 3v3 format: the last blows received in the round, and the life given back (see game/wounds.ts).
@@ -420,6 +461,7 @@ const freshGame = {
   wellTimed: null,
   flashMessage: null,
   hint: null,
+  crowdSide: null,
   kills: [],
   summary: null,
   matchTold: false,
@@ -486,7 +528,7 @@ function initialPlayerName(): string {
 const WELL_TIMED_MS = 1500;
 let wellTimedCount = 0;
 
-export const useHudStore = create<HudState>((set) => ({
+export const useHudStore = create<HudState>((set, get) => ({
   inGame: false,
   xp: initialXp(),
   gainXp: (event) =>
@@ -597,7 +639,8 @@ export const useHudStore = create<HudState>((set) => ({
   setSummary: (summary) => set({ summary }),
   setMatchTold: (matchTold) => set({ matchTold }),
   setWounds: (wounds) => set({ wounds }),
-  addKill: (kill) => set((s) => ({ kills: [{ ...kill, id: (s.kills[0]?.id ?? 0) + 1, at: performance.now() }, ...s.kills].slice(0, KILLS_KEPT) })),
+  // (Its seal comes where the crowd's side is told.)
+  addKill: (kill) => set((s) => ({ crowdSide: null, kills: [{ ...kill, id: (s.kills[0]?.id ?? 0) + 1, at: performance.now() }, ...s.kills].slice(0, KILLS_KEPT) })),
   setLoading: (loading, loaded) => set({ loading, loaded }),
   setPing: (ping) => set({ ping }),
   setFrames: (self, target, group, foes) => set({ self, target, group, foes }),
@@ -607,6 +650,13 @@ export const useHudStore = create<HudState>((set) => ({
     set({ wellTimed: { abilityId, word, seq } });
     // (Unless another one shows meanwhile.)
     setTimeout(() => set((s) => (s.wellTimed?.seq === seq ? { wellTimed: null } : {})), WELL_TIMED_MS);
+  },
+  showCrowdSide: (side) => {
+    const [kill] = get().kills;
+    if (kill && performance.now() - kill.at < KILL_SHOWN_MS) return;
+    const seq = ++crowdSideCount;
+    set({ crowdSide: { ...side, seq } });
+    setTimeout(() => set((s) => (s.crowdSide?.seq === seq ? { crowdSide: null } : {})), CROWD_SIDE_MS);
   },
   // Une recharge plus courte (commune) ne raccourcit pas une recharge propre déjà en cours.
   startCooldown: (abilityId, durationSeconds, resync, shared) =>

@@ -28,7 +28,7 @@ async function serve() {
   const { SkirmishRoom } = await import("../packages/server/src/SkirmishRoom");
   const { SKIRMISH_BOT_LEVELS } = await import("../packages/server/src/bots/skirmishBots");
   // (The opening keeps its length: what is made ready meanwhile does not count.)
-  Object.assign(SKIRMISH, { lead: 9 });
+  Object.assign(SKIRMISH, { rounds: 99 });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const room = SkirmishRoom.prototype as any;
   const { startMatch, assignBotClasses, updateFight, startLoading } = room;

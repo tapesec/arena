@@ -17,6 +17,7 @@ import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder"
 import { Scene } from "@babylonjs/core/scene";
 import { Callbacks, type Room } from "@colyseus/sdk";
 import {
+  ARENA, SHOP, crowdReaches, crowdSeat, shopItem, type CrowdThrow,
   ARENA_SIZE,
   TAB_TARGET_RANGE,
   terrainHeight,
@@ -95,7 +96,7 @@ import { ScreenProjector } from "./screenProjection";
 import type { IceWallView, MatchStateView } from "./matchState";
 import {
   askingUs,
-  buildFoes,
+  buildFoes, buildShop, withPurses,
   buildGroup,
   buildLoading,
   buildMatchFrame,
@@ -112,6 +113,7 @@ import { gameSounds } from "./gameSounds";
 import type { MapStage } from "../mapStage";
 import { SpellEffects } from "./SpellEffects";
 import { IceWallFx } from "./iceWallFx";
+import { CrowdFx } from "./crowdFx";
 import { WorksFx } from "./worksFx";
 import { rehearse } from "./rehearsal";
 import { RiftFx } from "./riftFx";
@@ -199,16 +201,14 @@ const LOBBY_PRIORITY_MAX_MS = 10_000;
 const SIDE_VIEW = Math.PI / 2;
 // How far from the centre the camera follows a character towards a pen (meters, see keepArenaInView).
 const SIDE_VIEW_REACH = 13;
-// Shot on the gate of one's pen at the first round: tilt of the camera (radians from the vertical), distance, height
-// looked at (meters), and seconds to glide back to the game view.
-const GATE_SHOT = { beta: 1.32, radius: 17, height: 2.2 };
-const GATE_SHOT_RETURN = 1.1;
 // End of the match: the results show this long after the last death (ms), at the least, and at the most.
 const END_MIN_MS = 2000;
 const END_MAX_MS = 11_000;
-// Before it, during the welcome of the announcer: the whole arena and its stands, from `from` to `to` meters away, then a
-// glide down to the gate in the last `glide` seconds.
-const WELCOME_SHOT = { beta: 1.1, from: 46, to: 38, height: 2, glide: 1.8 };
+// Opening of the match, during the welcome of the announcer: the whole arena and its stands, from `from` to `to` meters
+// away; tilt of the camera (radians from the vertical), height looked at (m), seconds to glide back to the game view.
+const WELCOME_SHOT = { beta: 1.1, from: 46, to: 38, height: 2, back: 1.1 };
+// Aiming what the crowd throws with the thumb: how far a full drag goes (m).
+const CROWD_DRAG_REACH = 13;
 // Largest gap (s) between the opening seen here and the server's.
 const OPENING_DRIFT = 0.3;
 const smoothstep = (x: number) => {
@@ -282,7 +282,9 @@ const FILMING_SWEEP_PERIOD = 24;
 // Identifiant donné par le serveur aux coups d'auto-attaque dans les événements de combat.
 const AUTO_ATTACK_ID = "auto";
 // Told like an ability, but nobody makes a gesture for it: the bead goes on, the cart crashes, the trap snaps…
-const HAPPENS = new Set(["ricochetBounce", "minecartCrash", "wolfTrapSnap", "ravenTheft", "ballistaBolt"]);
+const HAPPENS = new Set(["bananaSlip", "ricochetBounce", "minecartCrash", "wolfTrapSnap", "ravenTheft", "ballistaBolt"]);
+// What the crowd throws, in place of an aimed ability (see aiming).
+const CROWD = "crowd";
 // How far the way of a minecart is shown (m): it goes on to the first obstacle.
 const CART_SHOWN = 16;
 // Issues possibles d'un coup d'auto-attaque (le coup est porté, qu'il touche ou non).
@@ -326,6 +328,7 @@ export class Game {
   private rifts: RiftFx;
   // Pillars and nets, in the same list, and the dynamite (see worksFx.ts).
   private works: WorksFx;
+  private crowdFx: CrowdFx;
   // The light of the spells on the characters (see SpellLighting), and the list gathered each frame.
   private spellLighting: SpellLighting;
   // Sand kicked up on the arena's sand: steps, the Charge, sudden stops (see SandDust).
@@ -466,6 +469,11 @@ export class Game {
     this.characterAssets = kit.assets;
     this.characterAssets.gate = lobbyFirst;
     this.works = new WorksFx(this.scene, this.spellEffects.bolts, this.characterAssets, (at, towards, puffs, scale) => this.spellEffects.marksman.dust(at, towards, puffs, scale));
+    this.spellEffects.melee.onDouble = (striker, target, at) => {
+      const [from, to] = [this.players.get(striker.sessionId), this.players.get(target.sessionId)];
+      if (from && to) this.spellEffects.gloves.land(from, to, at);
+    };
+    this.crowdFx = new CrowdFx(this.scene, this.spellEffects.bolts, this.spellEffects.fxMarks, (at, towards, puffs, scale) => this.spellEffects.marksman.dust(at, towards, puffs, scale));
     void this.loading.track(
       lobbyFirst.then(() => {
         if (this.disposed) return;
@@ -478,7 +486,7 @@ export class Game {
           () => audio.preloadGame(gameSounds(ARENA_SOUND_RECIPES), [], track),
           // La carte : sol, décors (même géométrie que celle du serveur).
           () => void track(this.loadMap(), 30),
-          () => void track(rehearse(this.scene, [...this.spellEffects.rehearsals(), () => this.iceWalls.rehearse(), () => this.rifts.rehearse(), () => this.works.rehearse()], () => this.disposed), 10),
+          () => void track(rehearse(this.scene, [...this.spellEffects.rehearsals(), () => this.iceWalls.rehearse(), () => this.rifts.rehearse(), () => this.works.rehearse(), () => this.crowdFx.rehearse()], () => this.disposed), 10),
         ];
         for (const launch of launches) {
           try {
@@ -552,18 +560,26 @@ export class Game {
       setSkill: (skill) => this.room.send("skill", { skill }),
       setBars: (bars) => this.room.send("bars", { bars }),
       forceStart: () => this.room.send("forceStart"),
+      buy: (item) => this.room.send("buy", { item }),
+      shopReady: (ready) => this.room.send("shopReady", { ready }),
+      drink: () => this.drink(),
+      aimCrowd: () => this.aimCrowd(),
       selectTarget: (playerId) => this.setTarget(playerId),
       selectSelf: () => this.setTarget(this.room.sessionId),
       castAbility: (abilityId) => this.castAbility(abilityId),
       aimStart: (abilityId) => this.startAim(abilityId, true),
-      aimDrag: (dx, dy) => {
-        const touch = this.aiming?.touch;
+      aimDrag: (abilityId, dx, dy) => {
+        const touch = this.aiming?.abilityId === abilityId && this.aiming.touch;
         if (!touch) return;
         touch.dx = dx;
         touch.dy = dy;
         if (Math.hypot(dx, dy) >= AIM_DEAD_ZONE) touch.dragged = true;
       },
-      aimEnd: (cast) => (cast ? this.confirmAim() : this.cancelAim()),
+      aimEnd: (abilityId, cast) => {
+        if (this.aiming?.abilityId !== abilityId) return;
+        if (cast) this.confirmAim();
+        else this.cancelAim();
+      },
       toggleAttack: () => this.handleAction("toggleAttack"),
       nextTarget: () => this.handleAction("nextTarget"),
       clearTarget: () => this.handleAction("clearTarget"),
@@ -605,6 +621,7 @@ export class Game {
     this.iceWalls.dispose();
     this.rifts.dispose();
     this.works.dispose();
+    this.crowdFx.dispose();
     this.spellEffects.dispose();
     this.sandDust.dispose();
     this.gameAudio.dispose();
@@ -695,10 +712,10 @@ export class Game {
 
   // Direction voulue dans le monde : le joystick s'il est tenu (toutes les directions), sinon les touches. Les deux sont
   // dans le repère de l'écran : haut de l'écran = direction où regarde la caméra.
-  // 3v3 format, during the shot on the gates (and the glide back), the controls keep the game view's directions.
+  // 3v3 format, during the opening shot (and the glide back), the controls keep the game view's directions.
   private moveDirection(): { x: number; z: number } {
     const stick = this.stick;
-    const yaw = this.gateShot > 0 ? SIDE_VIEW : this.camera.yaw;
+    const yaw = this.openingShot > 0 ? SIDE_VIEW : this.camera.yaw;
     if (!stick) return inputToDirection({ ...this.moveKeys, yaw });
     const f = forwardOf(yaw);
     const r = rightOf(yaw);
@@ -728,10 +745,11 @@ export class Game {
   private shrinkWall: Mesh | null = null;
   private updateSkirmishScene() {
     const state = this.matchState;
-    // The opening: the announcer's welcome, then the crowd roars as the gates rise.
+    // The opening: the announcer's welcome, then the crowd roars as the gates rise for the first time.
     const hidden = this.arenaHidden(state.phase);
-    if (state.intro && state.phase === "preparation" && !hidden) {
-      if (!state.gatesOpen) this.announcer.opening(this.openingElapsed());
+    if (state.round === 1 && state.phase === "preparation" && !hidden) {
+      if (state.intro) this.announcer.opening(this.openingElapsed());
+      else if (!state.gatesOpen) this.openingCheered = false;
       else if (!this.openingCheered) {
         this.openingCheered = true;
         this.mapStage?.crowdCheer();
@@ -850,7 +868,7 @@ export class Game {
     // has the other as far across the screen (Dawn on the left, Dusk on the right), so neither sees further ahead than
     // the other.
     this.camera.faceTowards(SIDE_VIEW);
-    if (self && this.updateGateShot(self, dt)) return;
+    if (self && this.updateOpeningShot(self, dt)) return;
     if (self && !this.isSpectating) {
       // Retour à la vie (Résurrection) : la caméra revient sur le personnage et les touches lui sont rendues.
       if (this.spectatorFocus) {
@@ -920,43 +938,28 @@ export class Game {
   }
 
   // 3v3 format, first round: the camera comes slowly closer over the whole arena while the announcer welcomes everyone, then
-  // shows the gates rising, from the sand, that of one's pen and then that of the other camp, half of the time each, and
-  // comes back above the character. True while the shot holds the camera.
-  private gateShot = 0;
-  private gateShotTeam = 0;
+  // glides back above the character as the gates rise. True while the shot holds the camera.
+  private openingShot = 0;
   private openingClock = 0;
-  private welcomeShot = 0;
-  private welcomeTravel = 0;
-  private updateGateShot(self: PlayerVisual, dt: number): boolean {
+  private updateOpeningShot(self: PlayerVisual, dt: number): boolean {
     const shown = !!this.matchState.intro && this.matchState.phase === "preparation";
-    // Straight into the shot (the loading screen was hiding the arena), then a glide back to the game view.
-    this.gateShot = shown ? 1 : Math.max(0, this.gateShot - dt / GATE_SHOT_RETURN);
-    const blend = this.gateShot * this.gateShot * (3 - 2 * this.gateShot);
+    // Straight into the shot: the loading screen was hiding the arena.
+    this.openingShot = shown ? 1 : Math.max(0, this.openingShot - dt / WELCOME_SHOT.back);
+    const blend = smoothstep(this.openingShot);
     if (shown) {
       // (Our own clock between the updates of the server, for a smooth travel.)
       const told = this.openingElapsed();
       this.openingClock += dt;
       if (Math.abs(told - this.openingClock) > OPENING_DRIFT) this.openingClock = told;
-      const elapsed = this.openingClock;
-      this.gateShotTeam = elapsed < (SKIRMISH.gateDelay + SKIRMISH.intro) / 2 ? self.state.team : 1 - self.state.team;
-      this.welcomeShot = smoothstep((SKIRMISH.gateDelay - elapsed) / WELCOME_SHOT.glide);
-      this.welcomeTravel = Math.max(0, Math.min(1, elapsed / SKIRMISH.gateDelay));
     }
-    const zone = startZoneOf(this.gateShotTeam);
-    // From the view of the whole arena (1) to the gate (0).
-    const wide = this.welcomeShot;
-    const mix = (gateValue: number, wideValue: number) => gateValue + (wideValue - gateValue) * wide;
-    const wideRadius = WELCOME_SHOT.from + (WELCOME_SHOT.to - WELCOME_SHOT.from) * this.welcomeTravel;
-    this.camera.shot(blend, Math.atan2(zone.x, zone.z), mix(GATE_SHOT.beta, WELCOME_SHOT.beta), mix(GATE_SHOT.radius, wideRadius));
+    const travel = Math.max(0, Math.min(1, this.openingClock / SKIRMISH.intro));
+    const zone = startZoneOf(self.state.team);
+    this.camera.shot(blend, Math.atan2(zone.x, zone.z), WELCOME_SHOT.beta, WELCOME_SHOT.from + (WELCOME_SHOT.to - WELCOME_SHOT.from) * travel);
     if (blend <= 0) return false;
     const followed = self.root.position.clone();
     followed.y = self.groundY;
     this.keepArenaInView(followed, self.state.team);
-    // The gate stands at the edge of the pen, towards the centre of the arena.
-    const length = Math.hypot(zone.x, zone.z) || 1;
-    const reach = length - zone.radius;
-    const gate = Vector3.Lerp(new Vector3((zone.x / length) * reach, GATE_SHOT.height, (zone.z / length) * reach), new Vector3(0, WELCOME_SHOT.height, 0), wide);
-    this.camera.follow(Vector3.Lerp(followed, gate, blend), self.root.position);
+    this.camera.follow(Vector3.Lerp(followed, new Vector3(0, WELCOME_SHOT.height, 0), blend), self.root.position);
     this.resendMoveIfChanged();
     return true;
   }
@@ -1096,6 +1099,7 @@ export class Game {
         const striker = this.players.get(event.sourceId);
         if (striker && !shootsBolts(striker.state.classId)) striker.playAttack(this.players.get(event.targetId));
       }
+      if (event.double) this.struckDouble(event);
       this.spellEffects.targets.onCombat(event);
       this.spellEffects.bale.onCombat(event);
       this.spellEffects.holy.onCombat(event, this.players.get(event.sourceId), this.players.get(event.targetId));
@@ -1148,6 +1152,15 @@ export class Game {
     this.room.onMessage("umbrella", (message: UmbrellaThrown) => {
       if (!behindLoading()) this.spellEffects.dawn.onThrown(message, this.players.get(message.casterId));
     });
+    this.room.onMessage("crowdThrow", (message: CrowdThrow) => {
+      if (behindLoading()) return;
+      const hand = this.mapStage?.crowdThrow(message.from.x, message.from.z) ?? message.from;
+      this.crowdFx.throw(message, hand);
+      this.gameAudio.onCrowdThrow(message);
+      const payer = this.players.get(message.playerId)?.state;
+      if (payer) hud.showCrowdSide({ item: message.item, classId: payer.classId, camp: payer.team, mine: message.playerId === this.room.sessionId, ally: payer.team === (this.team ?? 0) });
+      this.announcer.crowd(message.item);
+    });
     this.room.onMessage("kill", (event: KillEvent) => {
       if (behindLoading()) return;
       this.mapStage?.crowdCheer(1 - event.victimTeam);
@@ -1182,6 +1195,7 @@ export class Game {
         if (!shooter || !target) return;
         const hand = shooter.playShot(target);
         this.spellEffects.basicBolt(shooter.state.classId, hand, target.root, shooter.camp, shooter.sessionId);
+        if (event.double) this.spellEffects.gloves.onShot(shooter, target.root, hand);
         this.gameAudio.onShot(shooter);
         return;
       }
@@ -1191,6 +1205,12 @@ export class Game {
         const target = this.players.get(event.targetId);
         if (shooter && target) this.spellEffects.basicBolt("flamme", () => shooter.elementalMouth, target.root, shooter.camp, shooter.sessionId);
         return;
+      }
+      if (shopItem(event.abilityId)) {
+        const drinker = this.players.get(event.casterId);
+        if (!drinker || drinker.unseen) return;
+        this.crowdFx.drink(event.abilityId, drinker);
+        return this.gameAudio.onDrink(event.abilityId, drinker.root.position);
       }
       // (Each of her specters strikes, the ballista shoots: no gesture of an ability for what only happens to someone.)
       if (!HAPPENS.has(event.abilityId)) this.players.get(event.casterId)?.playAbility(event.abilityId, this.players.get(event.targetId));
@@ -1351,7 +1371,7 @@ export class Game {
     if (event.kind === "damage" && this.spellEffects.targets.handlesReaction(event.targetId, event.abilityId)) return;
     // Damage over time ticks are not hits: no reaction (it would cut a melee fighter's swing at every tick).
     if (event.kind === "damage" && event.amount && !event.dot) {
-      const heavy = event.crit || event.amount >= HEAVY_HIT;
+      const heavy = event.crit || event.double || event.amount >= HEAVY_HIT;
       this.players.get(event.targetId)?.playReaction(heavy ? "heavy" : "light");
     } else if (event.kind === "cc" && event.detail === "stun") {
       this.players.get(event.targetId)?.playReaction("stun");
@@ -1359,6 +1379,17 @@ export class Game {
       // detail : celui qui a bloqué (la cible elle-même, ou le Gardien qui la protège).
       this.players.get(event.detail)?.playReaction("block");
     }
+  }
+
+  // A basic attack that the gloves of the shop made double: from afar it has just landed; a blade is followed to where it
+  // does (see MeleeFx).
+  private struckDouble(event: CombatEvent) {
+    const [striker, target] = [this.players.get(event.sourceId), this.players.get(event.targetId)];
+    if (!striker || !target) return;
+    const { gloves } = this.spellEffects;
+    if (!event.melee) gloves.land(striker, target, null, false);
+    else if (striker.state.classId === "batisseur") gloves.onPickaxe(striker, target);
+    else gloves.onBlow(striker, 0.6);
   }
 
   private showCombatText(event: CombatEvent) {
@@ -1377,7 +1408,7 @@ export class Game {
         const mine = event.sourceId === this.room.sessionId;
         // Each bead of a volley has its own number; the rays of the mirrors add up as usual.
         const bead = !!getAbility(event.abilityId)?.bolt?.volley && !this.players.get(event.sourceId)?.state.owner;
-        this.overlay.addText(anchor, `-${event.amount}`, ally ? "damageTaken" : mine ? "damageMine" : "damageDealt", event.crit, delay, own, bead);
+        this.overlay.addText(anchor, `-${event.amount}`, ally ? "damageTaken" : mine ? "damageMine" : "damageDealt", event.crit, delay, own, bead, event.double);
         break;
       }
       case "heal":
@@ -1441,6 +1472,12 @@ export class Game {
         this.restoreMove();
         break;
       }
+      case "potion":
+        this.drink();
+        break;
+      case "crowd":
+        this.aimCrowd();
+        break;
       case "resetCamera":
         this.camera.resetZoom();
         // En mode spectateur, V ramène aussi la caméra sur son corps.
@@ -1551,6 +1588,7 @@ export class Game {
     this.iceWalls.lights(lights);
     this.rifts.lights(lights);
     this.works.lights(lights);
+    this.crowdFx.lights(lights);
     const characters: AbstractMesh[] = [];
     for (const player of this.players.values()) {
       // The dead too: taking a character out of the lights at its death would rebuild its shaders right then.
@@ -1619,7 +1657,69 @@ export class Game {
     return `${this.matchState.phase}|${this.matchState.round ?? 0}|${this.self?.state.classId ?? ""}`;
   }
 
+  // --- What was bought in the shop ---
+
+  private get purse() {
+    return this.matchState.phase === "fighting" ? this.matchState.purses?.get(this.room.sessionId) : undefined;
+  }
+
+  private drink() {
+    if (this.purse?.potion) this.room.send("useItem", { slot: "potion" });
+  }
+
+  // Key, or click on its button: shows where it would fall, then throws it (a click does too). Dead, one still may.
+  private aimCrowd() {
+    if (this.aiming?.abilityId === CROWD) return this.confirmAim();
+    this.startCrowd(false);
+  }
+
+  private startCrowd(touch: boolean) {
+    const self = this.self;
+    if (!self || !this.purse?.crowd) return;
+    if (this.aiming) this.cancelAim();
+    this.aiming = { abilityId: CROWD, angle: 0, at: { x: self.state.x, z: self.state.z }, touch: touch ? { dx: 0, dy: 0, dragged: false } : null, stage: this.aimStage() };
+    this.updateAim();
+  }
+
+  // Under the mouse; under a thumb, from oneself (from what one looks at, once dead) the way it is dragged. A tap: on the
+  // target, or the nearest enemy.
+  private updateCrowdAim(aiming: NonNullable<Game["aiming"]>, self: PlayerVisual) {
+    const { state } = self;
+    const item = this.purse?.crowd;
+    if (!item || aiming.stage !== this.aimStage()) return this.cancelAim();
+    const from = !self.isAlive && this.spectatorFocus ? this.spectatorFocus : self.root.position;
+    if (!aiming.touch) {
+      aiming.at = this.groundUnder(this.scene.pointerX, this.scene.pointerY, from.y) ?? aiming.at;
+    } else if (aiming.touch.dragged) {
+      const { dx, dy } = aiming.touch;
+      const drag = Math.hypot(dx, dy);
+      const angle = drag > 0 ? this.dragged(from, dx / drag, dy / drag) : null;
+      const far = CROWD_DRAG_REACH * Math.max(0, Math.min(1, (drag - AIM_DEAD_ZONE) / (AIM_FULL_DRAG - AIM_DEAD_ZONE)));
+      if (angle !== null) aiming.at = { x: from.x + Math.sin(angle) * far, z: from.z + Math.cos(angle) * far };
+    } else {
+      const gap = (p: PlayerVisual) => Math.hypot(p.state.x - from.x, p.state.z - from.z) - (p.sessionId === this.targetId ? 100 : 0);
+      const [prey] = [...this.players.values()].filter((p) => p.isAlive && p.state.team !== state.team && !p.state.owner && !p.unseen && crowdReaches(state.team, p.state)).sort((a, b) => gap(a) - gap(b));
+      aiming.at = prey ? { x: prey.state.x, z: prey.state.z } : { x: from.x, z: from.z };
+    }
+    // (Further than the crowd throws: as far as it does, that way.)
+    const seat = crowdSeat(state.team, aiming.at);
+    const away = Math.hypot(aiming.at.x - seat.x, aiming.at.z - seat.z);
+    const kept = Math.min(1, (SHOP.reach - 0.05) / Math.max(away, 1e-3));
+    aiming.at = { x: seat.x + (aiming.at.x - seat.x) * kept, z: seat.z + (aiming.at.z - seat.z) * kept };
+    const { x, z } = aiming.at;
+    const trace = this.aimTrace;
+    trace.from.set(seat.x, seat.y, seat.z);
+    trace.at.set(x, this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z), z);
+    trace.angle = 0;
+    trace.length = trace.thickness = 2 * (item === "stone" ? SHOP.stone.radius : SHOP.banana.radius);
+    trace.rift = false;
+    trace.disc = true;
+    trace.refused = !crowdReaches(state.team, aiming.at) || ARENA.blocked(aiming.at, 0);
+    this.iceWalls.showAim(trace);
+  }
+
   private startAim(abilityId: string, touch: boolean) {
+    if (abilityId === CROWD) return this.startCrowd(touch);
     const self = this.self;
     const ability = getAbility(abilityId);
     if (!self?.isAlive || !ability) return;
@@ -1670,6 +1770,16 @@ export class Game {
     this.updateAim();
     const aiming = this.aiming;
     if (!aiming) return;
+    if (aiming.abilityId === CROWD) {
+      // (Into a wall: with the mouse, it is still aimed.)
+      if (this.aimTrace.refused) {
+        useHudStore.getState().flash(errorText("crowdReach"));
+        if (aiming.touch) this.cancelAim();
+        return;
+      }
+      this.cancelAim();
+      return this.room.send("useItem", { slot: "crowd", at: aiming.at });
+    }
     if (aiming.place) {
       this.cancelAim();
       return this.castAbility(aiming.abilityId, { angle: aiming.angle, at: aiming.at, fall: aiming.place.fall });
@@ -1695,6 +1805,7 @@ export class Game {
     const aiming = this.aiming;
     if (!aiming) return;
     const self = this.self;
+    if (self && aiming.abilityId === CROWD) return this.updateCrowdAim(aiming, self);
     // Dead, or the round (or the phase) has moved on since: given up.
     if (!self?.isAlive || aiming.stage !== this.aimStage() || (aiming.place && performance.now() > aiming.place.until)) return this.cancelAim();
     const wall = iceWallOf(getAbility(aiming.abilityId));
@@ -2079,9 +2190,12 @@ export class Game {
     const seen = [...this.players.values()].filter((player) => !player.unseen);
     this.works.sync(this.matchState.iceWalls, this.matchState.dynamites, this.team ?? 0, heightAt, this.matchState.time);
     this.works.update(dt, seen);
+    this.crowdFx.sync(this.matchState.peels, heightAt);
+    this.crowdFx.update(dt);
     this.spellEffects.holy.update(dt, seen, (id) => this.players.get(id));
     this.spellEffects.fireball.update(dt, seen);
     this.spellEffects.melee.update(dt, seen);
+    this.spellEffects.gloves.update(dt);
     this.spellEffects.guard.update(dt, seen);
     this.spellEffects.blood.update(dt, seen);
     this.spellEffects.dawn.sync(this.matchState.shelters);
@@ -2409,9 +2523,13 @@ export class Game {
     const targetFrame = self && target ? buildTargetFrame(self, target, nameOf, this.matchState.smokes?.values(), this.pillars()) : null;
     // Soi en premier (F1), puis les coéquipiers dans l'ordre de leurs touches (F2 à F8).
     const watched = (team: number) => (this.watcher ? buildWatched(this.players.values(), team, nameOf) : []);
-    const group = self ? buildGroup(self, this.groupMembers(), target, nameOf, this.pillars()) : watched(0);
-    const foes = self ? buildFoes(self, this.players.values(), target, nameOf, this.pillars()) : watched(1);
-    const matchFrame = buildMatchFrame(this.matchState, this.team ?? 0, (id) => this.players.get(id)?.state, this.room.sessionId);
+    const { purses } = this.matchState;
+    const group = withPurses(self ? buildGroup(self, this.groupMembers(), target, nameOf, this.pillars()) : watched(0), purses);
+    const foes = withPurses(self ? buildFoes(self, this.players.values(), target, nameOf, this.pillars()) : watched(1), purses);
+    const matchFrame = {
+      ...buildMatchFrame(this.matchState, this.team ?? 0, (id) => this.players.get(id)?.state, this.room.sessionId),
+      ...(self && buildShop(this.matchState, self, self.sessionId, this.players.values())),
+    };
     const teammates = self ? buildTeammates(self, this.players.values()) : [];
     const loading = buildLoading(this.matchState.loading, this.room.sessionId, this.sentLoadPercent);
     const loaded = this.loading.progress >= 1;

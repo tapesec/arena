@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Encoder } from "@colyseus/schema";
 import { UNRELEASED_CLASSES, isSkirmishClass, barKey, bestPlayer, botBars, ROUND_RUNNING, SKIRMISH, SKIRMISH_CLASSES, skirmishClasses, skirmishWinner, startZoneOf } from "@arena/shared";
 import { SkirmishRoom, benches } from "./SkirmishRoom";
 
@@ -46,14 +47,14 @@ test("a team of bots plays other classes from match to match; beside a player, t
   assert.equal(new Set(benched).size, 10);
 });
 
-test("the match goes to the first team two rounds ahead", () => {
-  assert.equal(skirmishWinner(1, 0), -1);
-  assert.equal(skirmishWinner(2, 0), 0);
-  assert.equal(skirmishWinner(2, 1), -1);
-  assert.equal(skirmishWinner(2, 4), 1);
+test("the match goes to the first team with four rounds", () => {
+  assert.equal(skirmishWinner(3, 0), -1);
+  assert.equal(skirmishWinner(3, 3), -1);
+  assert.equal(skirmishWinner(4, 0), 0);
+  assert.equal(skirmishWinner(3, 4), 1);
 });
 
-test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () => {
+test("a room of bots: pens, gates, rounds, and a winner with four rounds", () => {
   const { room, state, sent, step } = openRoom();
   assert.equal(state.players.size, 6);
   for (const team of [0, 1]) {
@@ -71,10 +72,11 @@ test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () =>
     assert.deepEqual(runtime.classDef.abilities, room.botBars[barKey(runtime.classDef.id, runtime.state.team)]);
     assert.ok(botBars(runtime.classDef.id, runtime.state.team).some((bar) => bar.join() === runtime.classDef.abilities.join()));
   }
-  step(SKIRMISH.gateDelay + 0.2);
-  assert.equal(state.gatesOpen, true);
-  assert.ok(step(SKIRMISH.intro, () => !state.intro));
-  assert.equal(state.phase, "preparation");
+  // The camera over the arena, then the gates rise: no shop before the first round, the money is kept.
+  assert.ok(!step(SKIRMISH.intro - 0.2, () => state.shop || state.gatesOpen));
+  assert.ok(step(0.4, () => state.gatesOpen));
+  assert.deepEqual([state.intro, state.shop, state.phase], [false, false, "preparation"]);
+  assert.ok([...state.purses.values()].every((p: any) => p.money === 300 && !p.jewel && !p.potion && !p.crowd));
   // Still confined during the countdown.
   for (const runtime of room.combat.players.values()) {
     const zone = startZoneOf(runtime.state.team);
@@ -98,7 +100,7 @@ test("a room of bots: pens, gates, rounds, and a winner two rounds ahead", () =>
   }
   // To the end of the match.
   assert.ok(step(40 * 60, () => state.phase === "ended"));
-  assert.equal(Math.abs(state.wins0 - state.wins1), SKIRMISH.lead);
+  assert.equal(Math.max(state.wins0, state.wins1), SKIRMISH.rounds);
   assert.equal(state.winner, state.wins0 > state.wins1 ? 0 : 1);
   const summary = sent.find((entry) => entry.type === "summary")!.message;
   assert.equal(summary.rounds.length, state.round);
@@ -195,4 +197,140 @@ test("a team leaves out as many classes as it has too many", () => {
   assert.equal(benches(["gardien", "pretre", "arcaniste", "lame", "tireur"]).length, 10);
   assert.equal(benches(["gardien", "pretre", "arcaniste", "lame", "tireur", "batisseur"]).length, 20);
   assert.deepEqual(benches(["gardien", "pretre", "arcaniste"]), [[]]);
+});
+
+// A match with one human, in its first shop: that of the second round, after a draw, with the money of the start.
+function shopping() {
+  const opened = openRoom();
+  const { room, state, step } = opened;
+  // (Without it, a StateView keeps nothing.)
+  new Encoder(state);
+  const client: any = { sessionId: "me", send: () => {} };
+  room.onJoin(client, { name: "Me" });
+  room.clients.push(client);
+  room.messages.ready(client, { ready: true });
+  room.messages.loadProgress(client, { progress: 100 });
+  assert.ok(step(60, () => state.phase === "fighting"));
+  for (const runtime of room.combat.players.values()) room.combat.zoneDamage(runtime.id, runtime.state.hp);
+  assert.ok(step(SKIRMISH.roundEnd + 1, () => state.shop));
+  assert.equal(state.round, 2);
+  state.purses.forEach((purse: any) => (purse.money = 300));
+  const mine = () => state.purses.get("me");
+  const mates = () => [...state.players.entries()].filter(([id, p]: any) => id !== "me" && p.team === state.players.get("me").team).map(([id]: any) => id as string);
+  const foes = () => [...state.players.entries()].filter(([, p]: any) => p.team !== state.players.get("me").team).map(([id]: any) => id as string);
+  const kill = (...ids: string[]) => {
+    for (const id of ids) {
+      const runtime = room.combat.players.get(id);
+      room.combat.zoneDamage(id, runtime.state.hp);
+    }
+  };
+  return { ...opened, client, mine, mates, foes, kill };
+}
+
+test("shop: bought while it is open only, and everyone ready starts the countdown", () => {
+  const { room, state, step, client, mine } = shopping();
+  const team = state.players.get("me").team;
+  for (const wrong of [null, {}, { item: 4 }, { item: "sword" }]) room.messages.buy(client, wrong);
+  assert.equal(mine().money, 300);
+  room.messages.shopReady(client, { ready: true });
+  room.messages.buy(client, { item: "talisman" });
+  assert.deepEqual([mine().money, mine().jewel, mine().ready], [100, "talisman", false]);
+  // Bought for good: pressed again, nothing changes (one stays ready too).
+  room.messages.shopReady(client, { ready: true });
+  for (const again of ["talisman", "gloves"]) room.messages.buy(client, { item: again });
+  assert.deepEqual([mine().money, mine().jewel, mine().ready], [100, "talisman", true]);
+  room.messages.shopReady(client, { ready: false });
+  // The other team's purchases are not told yet.
+  const sees = (id: string) => client.view.has(state.purses.get(id));
+  const other = [...state.players.entries()].find(([, p]: any) => p.team !== team)![0] as string;
+  step(0.1);
+  assert.deepEqual([sees("me"), sees(other)], [true, false]);
+  room.messages.shopReady(client, { ready: true });
+  step(0.1);
+  assert.deepEqual([state.shop, state.gatesOpen, state.phase], [false, true, "preparation"]);
+  assert.ok(state.phaseTimeLeft <= SKIRMISH.countdown);
+  assert.ok(sees(other));
+  // The bots had time to buy all the same.
+  assert.ok([...state.purses.values()].every((p: any) => p.money < 300));
+  assert.equal(room.combat.players.get("me").jewel, "talisman");
+  room.messages.buy(client, { item: "talisman" });
+  assert.equal(mine().jewel, "talisman");
+});
+
+test("shop: everyone buys what they can pay, the same object as a teammate included", () => {
+  const { room, state, client, mine, mates } = shopping();
+  const [mate] = mates();
+  state.purses.forEach((p: any) => (p.money = 800));
+  state.purses.get(mate).crowd = "stone";
+  room.messages.buy(client, { item: "stone" });
+  assert.deepEqual([mine().crowd, mine().money, state.purses.get(mate).crowd], ["stone", 510, "stone"]);
+});
+
+test("shop: money by round and by kill, the fallen lose their objects, the survivors keep them", () => {
+  const { room, state, step, client, mine, mates, foes, kill } = shopping();
+  room.messages.buy(client, { item: "gloves" });
+  room.messages.shopReady(client, {});
+  assert.ok(step(5, () => state.phase === "fighting"));
+  const [mate] = mates();
+  const [first] = foes();
+  const before = { mine: mine().money, foe: state.purses.get(first).money };
+  kill(mate);
+  kill(...foes());
+  step(0.1);
+  assert.equal(state.roundWinner, state.players.get("me").team);
+  assert.equal(mine().money, before.mine + 3 * 50 + 200);
+  assert.equal(mine().earned, 350);
+  assert.equal(state.purses.get(first).money, Math.min(800, before.foe + 50 + 300));
+  assert.equal(mine().jewel, "gloves");
+  for (const id of [mate, ...foes()]) {
+    const { crowd, potion, jewel } = state.purses.get(id);
+    assert.deepEqual([crowd, potion, jewel], ["", "", ""]);
+  }
+  // The next round opens on the shop; losing twice in a row pays more.
+  assert.ok(step(SKIRMISH.roundEnd + 1, () => state.round === 3));
+  assert.deepEqual([state.shop, state.intro, state.gatesOpen, mine().earned], [true, false, false, 0]);
+  room.messages.shopReady(client, {});
+  assert.ok(step(5, () => state.phase === "fighting"));
+  const poor = state.purses.get(first);
+  poor.money = 0;
+  kill(...foes());
+  step(0.1);
+  assert.equal(poor.money, 350);
+});
+
+test("shop: a potion is drunk once, in the fight only; the dead still have the crowd", () => {
+  const { room, state, step, client, mine, kill } = shopping();
+  mine().money = 800;
+  room.messages.buy(client, { item: "lifePotion" });
+  room.messages.buy(client, { item: "banana" });
+  const me = room.combat.players.get("me");
+  room.messages.useItem(client, { slot: "potion" });
+  assert.equal(mine().potion, "lifePotion");
+  room.messages.shopReady(client, {});
+  assert.ok(step(5, () => state.phase === "fighting"));
+  me.state.hp = 100;
+  room.messages.useItem(client, { slot: "potion" });
+  assert.equal(mine().potion, "");
+  assert.ok(me.state.hp >= 100 + me.state.maxHp / 2);
+  kill("me");
+  const side = me.state.team === 0 ? 1 : -1;
+  for (const wrong of [null, {}, { x: "a", z: 3 }, { x: NaN, z: 1 }, { x: 0, z: -18 * side }]) room.messages.useItem(client, { slot: "crowd", at: wrong });
+  assert.equal(mine().crowd, "banana");
+  room.messages.useItem(client, { slot: "crowd", at: { x: 8, z: 14 * side } });
+  assert.equal(mine().crowd, "");
+  step(0.8);
+  assert.equal(state.peels.size, 1);
+  // What was used or lost can be bought, and used, again in the next round.
+  kill(...[...state.players.entries()].filter(([, p]: any) => p.team !== me.state.team).map(([id]: any) => id));
+  assert.ok(step(20, () => state.shop));
+  mine().money = 800;
+  room.messages.buy(client, { item: "lifePotion" });
+  room.messages.buy(client, { item: "banana" });
+  assert.deepEqual([mine().potion, mine().crowd], ["lifePotion", "banana"]);
+  room.messages.shopReady(client, {});
+  assert.ok(step(8, () => state.phase === "fighting"));
+  me.state.hp = 100;
+  room.messages.useItem(client, { slot: "potion" });
+  assert.equal(mine().potion, "");
+  assert.ok(me.state.hp > 100);
 });

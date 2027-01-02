@@ -1867,6 +1867,11 @@ export class MapStage {
     this.spectators?.cheer(camp);
   }
 
+  // Someone of the first rows, near this point, throws something: from where.
+  crowdThrow(x: number, z: number) {
+    return this.spectators?.throwFrom(x, z) ?? null;
+  }
+
   // An ability used at the right moment: a short "whoa!".
   crowdGasp(afterWord: boolean) {
     this.ambienceAudio?.gasp(afterWord);

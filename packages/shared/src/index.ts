@@ -22,3 +22,4 @@ export * from "./smoke";
 export * from "./sight";
 export * from "./party";
 export * from "./chat";
+export * from "./shop";

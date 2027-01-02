@@ -1,4 +1,4 @@
-import { getClass, SKIRMISH_CLASSES, skirmishCatalogue, skirmishClasses } from "@arena/shared";
+import { getClass, SHOP_ITEMS, SKIRMISH_CLASSES, skirmishCatalogue, skirmishClasses } from "@arena/shared";
 import { assetUrl } from "./assets";
 
 // The pictures of the game, made for it: public/pictures/, out of git like the models and the sounds, and published with
@@ -30,6 +30,12 @@ const abilityPath = (id: string) => `pictures/abilities/${id}.webp`;
 const PAINTED_CLASSES = new Set<string>(SKIRMISH_CLASSES);
 const PAINTED_ABILITIES = new Set(["attack", "spellAttack", "slingAttack", "crossbowAttack", ...[0, 1].flatMap((camp) => skirmishClasses(camp).flatMap((id) => skirmishCatalogue(id, camp)))]);
 
+// Shop between the rounds (tripo-out/boutique/sources/atlas.py): its objects, and the sheet of each camp's merchant.
+const shopPath = (name: string) => `pictures/shop/${name}.webp`;
+const SHOP_PICTURES = [...SHOP_ITEMS.map((item) => item.id), "merchant-0", "merchant-1"];
+export const itemPicture = (id: string) => assetUrl(shopPath(id));
+export const merchantPicture = (camp: number) => assetUrl(shopPath(`merchant-${camp}`));
+
 // Lobby: the painted backdrop of each camp, and the material of its plates.
 const LOBBY = ["dawn", "dusk", "nacre", "obsidian"] as const;
 const lobbyPath = (name: string) => `pictures/lobby/${name}.webp`;
@@ -53,7 +59,7 @@ const preload = (files: string[]) => {
 // (Some classes are of one camp only.)
 const ofEachCamp = (file: (classId: string, camp: number) => string) => [0, 1].flatMap((camp) => skirmishClasses(camp).map((id) => file(id, camp)));
 export function preloadFightPictures() {
-  preload([...ofEachCamp(facePath), ...[...PAINTED_ABILITIES].map(abilityPath)]);
+  preload([...ofEachCamp(facePath), ...[...PAINTED_ABILITIES].map(abilityPath), ...SHOP_PICTURES.map(shopPath)]);
 }
 export function preloadLobbyPictures() {
   preload([...LOBBY.map(lobbyPath), ...ofEachCamp(fighterPath)]);
@@ -62,5 +68,5 @@ export function preloadLobbyPictures() {
 // All of them (paths in public/), for scripts/deploy-assets.ts.
 export function productionPictures(): string[] {
   const people = [...ofEachCamp(facePath), ...ofEachCamp(fighterPath)];
-  return [...people, ...LOBBY.map(lobbyPath), ...[...PAINTED_ABILITIES].map(abilityPath), ...ARENA.map(arenaPath), ...SITE.map((file) => `pictures/${file}`), ...ANNOUNCEMENTS, ...Object.values(HOME_FILM)].sort();
+  return [...people, ...LOBBY.map(lobbyPath), ...[...PAINTED_ABILITIES].map(abilityPath), ...ARENA.map(arenaPath), ...SHOP_PICTURES.map(shopPath), ...SITE.map((file) => `pictures/${file}`), ...ANNOUNCEMENTS, ...Object.values(HOME_FILM)].sort();
 }

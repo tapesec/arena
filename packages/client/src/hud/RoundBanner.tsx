@@ -1,8 +1,10 @@
 // 3v3 format, during the match: the score of the rounds at the top, and in the middle of the screen the round that
 // starts, its 3-2-1 countdown, the call to fight, then the result of the round.
 import { useEffect, useState } from "react";
+import { SKIRMISH } from "@arena/shared";
 import { t } from "../i18n";
 import { useHudStore } from "../store";
+import { CrowdSide } from "./skirmish/Held";
 import { RoundResult, useResultTold } from "./skirmish/RoundResult";
 
 // Seconds the call to fight stays on screen.
@@ -33,12 +35,17 @@ export function RoundBanner() {
   // The score changes with the announcement of the result.
   const before = (side: "won" | "lost") => (result === side && !told ? 1 : 0);
   let call: { text: string; kind: string } | null = null;
-  if (phase === "preparation" && !round.intro) {
-    call = match.timeLeft <= 3 ? { text: String(Math.max(1, match.timeLeft)), kind: "count" } : { text: t("skirmish.round", { round: round.number }), kind: "title" };
+  if (phase === "preparation" && round.gatesOpen) {
+    call = { text: String(Math.max(1, Math.min(SKIRMISH.countdown, match.timeLeft))), kind: "count" };
+  } else if (phase === "preparation" && !round.intro && !match.purse) {
+    // (Who watches sees no shop: the round that comes.)
+    call = { text: t("skirmish.round", { round: round.number }), kind: "title" };
   } else if (phase === "fighting" && called && !result) {
     call = { text: t("skirmish.fight"), kind: "fight" };
   }
 
+  // (The shop has the score, in its own place.)
+  if (match.shop) return null;
   return (
     <>
       <div className="ec-score" aria-live="polite">
@@ -49,6 +56,7 @@ export function RoundBanner() {
         </span>
         <span className="ec-theirs">{round.theirs - before("lost")}</span>
         {round.shrinking && !result && <span className="ec-shrink">{t("skirmish.shrink")}</span>}
+        {phase === "fighting" && !result && <CrowdSide />}
       </div>
       {result && told && !ending && <RoundResult round={round} result={result} />}
       {call && (

@@ -315,6 +315,85 @@ describe("3v3 bots: human errors", () => {
     assert.ok(thrown(-1), "away from the Priest");
   });
 
+  it("drinks its life potion once low, its salts once held", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const { bot, all: [guardian, foe], run, combat } = fight([{ classId: "gardien", team: 0, x: 0, z: 8 }, { classId: "arcaniste", team: 1, x: 0, z: 16 }]);
+    bot.reading = calm;
+    const purse = (bot.purse = { money: 0, crowd: "", potion: "lifePotion", jewel: "" });
+    const used: string[] = [];
+    bot.useItem = (slot, at) => {
+      used.push(purse[slot]);
+      if (slot === "potion") combat.drink("p0", purse.potion);
+      else assert.ok(at && Math.hypot(at.x - foe.state.x, at.z - foe.state.z) < 0.5);
+      purse[slot] = "";
+      return true;
+    };
+    run(1);
+    assert.deepEqual(used, []);
+    guardian.state.hp = guardian.state.maxHp * 0.15;
+    run(1.5);
+    assert.deepEqual(used, ["lifePotion"]);
+    purse.potion = "salts";
+    addEffect(guardian, "stun", 4, "p1");
+    run(1.5);
+    assert.deepEqual(used, ["lifePotion", "salts"]);
+    assert.ok(!guardian.has("stun"));
+  });
+
+  it("has no stone thrown at an enemy a teammate's is about to hit", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    const thrown = (teammates: boolean) => {
+      const { bot, all: [, foe], run, combat } = fight([{ classId: "gardien", team: 0, x: 0, z: 8 }, { classId: "gardien", team: 1, x: 0, z: 14 }, { classId: "pretre", team: 0, x: 0, z: 4 }]);
+      bot.reading = calm;
+      const purse = (bot.purse = { money: 0, crowd: "stone", potion: "", jewel: "" });
+      bot.useItem = (slot) => {
+        purse[slot] = "";
+        return true;
+      };
+      addEffect(foe, "root", 3, "p2");
+      if (teammates) assert.ok(combat.throwFromCrowd("p2", "stone", { x: 0, z: 14 }));
+      run(1);
+      return purse.crowd === "";
+    };
+    assert.ok(thrown(false));
+    assert.ok(!thrown(true));
+  });
+
+  it("dead, it still has the crowd throw, and drinks nothing", (t) => {
+    HUMAN_ERRORS.enabled = false;
+    t.after(() => (HUMAN_ERRORS.enabled = true));
+    for (const crowd of ["stone", "banana"]) {
+      const { bot, all: [dead, foe], run, combat } = fight([{ classId: "gardien", team: 0, x: 0, z: 8 }, { classId: "gardien", team: 1, x: 0, z: 16 }, { classId: "pretre", team: 0, x: 0, z: 10 }]);
+      bot.reading = calm;
+      const purse = (bot.purse = { money: 0, crowd, potion: "lifePotion", jewel: "" });
+      const used: string[] = [];
+      bot.useItem = (slot) => {
+        used.push(purse[slot]);
+        purse[slot] = "";
+        return true;
+      };
+      dead.state.hp = 0;
+      run(1);
+      assert.deepEqual(used, []);
+      if (crowd === "stone") addEffect(foe, "root", 3, "p2");
+      else combat.setTarget("p1", "p2");
+      run(1);
+      assert.deepEqual(used, [crowd]);
+    }
+  });
+
+  it("buys what suits it, within its money and one object by slot", () => {
+    const { bot } = fight([{ classId: "arcaniste", team: 0, x: 0, z: 0 }, { classId: "gardien", team: 1, x: 0, z: 15 }]);
+    const purse = (bot.purse = { money: 200, crowd: "", potion: "", jewel: "" });
+    bot.shop([{ classId: "gardien", team: 1, bar: "" }]);
+    assert.deepEqual([purse.jewel, purse.money], ["talisman", 0]);
+    Object.assign(purse, { money: 800 });
+    bot.shop([{ classId: "gardien", team: 1, bar: "" }]);
+    assert.ok(purse.money >= 0 && purse.potion);
+  });
+
   it("disarmed, it walks onto its weapons", (t) => {
     HUMAN_ERRORS.enabled = false;
     t.after(() => (HUMAN_ERRORS.enabled = true));

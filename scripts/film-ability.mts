@@ -79,7 +79,7 @@ async function serve() {
   const { SKIRMISH } = await import("../packages/shared/src/index");
   const { SkirmishRoom } = await import("../packages/server/src/SkirmishRoom");
   const { removeEffect } = await import("../packages/server/src/combat/effectStore");
-  Object.assign(SKIRMISH, { intro: 1.5, gateDelay: 0, countdown: 1 });
+  Object.assign(SKIRMISH, { intro: 1.5, shop: 0, firstShop: 0, shopEnter: 0, countdown: 1 });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const room = SkirmishRoom.prototype as any;
   const { humans, onJoin, assignBotClasses, startLoading, updateFight } = room;

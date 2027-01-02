@@ -126,6 +126,21 @@ export function pointBone(bone: TransformNode, own: Vector3, towards: Vector3) {
   bone.rotationQuaternion = bone.rotationQuaternion!.multiply(turn).normalize();
 }
 
+// An arm to a point of the world, the elbow towards pole.
+export function reach([upper, lower, hand]: TransformNode[], to: Vector3, pole: Vector3) {
+  const shoulder = refreshWorld(upper).getTranslation();
+  const elbow = refreshWorld(lower).getTranslation();
+  const [a, b] = [Vector3.Distance(shoulder, elbow), Vector3.Distance(elbow, refreshWorld(hand).getTranslation())];
+  const way = to.subtract(shoulder);
+  const length = Math.max(Math.abs(a - b) + 1e-3, Math.min(way.length(), (a + b) * 0.985));
+  way.normalize();
+  const along = (a * a - b * b + length * length) / (2 * length);
+  const out = pole.subtract(way.scale(Vector3.Dot(pole, way))).normalize();
+  const bend = shoulder.add(way.scale(along)).addInPlace(out.scaleInPlace(Math.sqrt(Math.max(0, a * a - along * along))));
+  pointBone(upper, lower.position, bend.subtract(shoulder));
+  pointBone(lower, hand.position, shoulder.add(way.scale(length)).subtractInPlace(refreshWorld(lower).getTranslation()));
+}
+
 // The arm's tracks already made, by model and by first track of the clip (shared by the characters of a model): working them
 // out takes a while.
 const made = new WeakMap<Animation, Map<string, Animation[]>>();

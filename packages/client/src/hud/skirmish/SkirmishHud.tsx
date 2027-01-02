@@ -1,7 +1,7 @@
 // Interface of the 3v3 fight, in the Éclipse style (mockup validated on 2026-12-27):
 // teammates at the top left, the opposing team at the top right, the score of the rounds in the middle, one's own portrait and the target's on both sides of
 // the bar. Everything is sized in --u (a pixel of the 1600 x 900 mockup, see eclipse.css), so it follows the screen.
-import { isSummon } from "@arena/shared";
+import { SKIRMISH, isSummon } from "@arena/shared";
 import { type ReactNode, useEffect } from "react";
 import { KillBoard } from "../../KillBoard";
 import { characterName, classTitle, t } from "../../i18n";
@@ -16,13 +16,19 @@ import { WatchBand } from "../Watching";
 import { DeathBand } from "./DeathBand";
 import { EnteringBand } from "./EnteringBand";
 import { formatNumber } from "./format";
+import { Bought, HeldObjects } from "./Held";
 import { Portrait } from "./Portrait";
+import { Shop } from "./Shop";
+
+// (As in shop.css, and a little to spare.)
+const VEIL_SECONDS = 0.6;
 
 export function SkirmishHud() {
   const camp = useHudStore((s) => s.match?.camp ?? 0);
   const fallen = useHudStore((s) => !!s.self && s.self.hp <= 0);
   const entering = useHudStore((s) => s.match?.entering);
   const watching = useHudStore((s) => !!s.match?.watching);
+  const shopping = useHudStore((s) => !!s.match?.shop);
   // From the stands, each camp has its own colour (gold, violet) instead of allies and enemies.
   useEffect(() => {
     if (!watching) return;
@@ -38,16 +44,33 @@ export function SkirmishHud() {
     // (No browser menu on a long press: it would cancel the cast under the thumb.)
     <div className="eclipse" data-camp={camp} onContextMenu={(event) => event.preventDefault()}>
       <div className="ec-shade" />
+      <RoundVeil />
+      {shopping && <OpenShop camp={camp} />}
       <Team camp={camp} />
-      <Foes camp={1 - camp} />
+      {!shopping && <Foes camp={1 - camp} />}
       <RoundBanner />
       <KillBoard />
       <FlashMessage />
       <HintMessage />
-      {watching ? <WatchBand /> : entering ? <EnteringBand classId={entering.classId} camp={camp} /> : fallen ? <DeathBand camp={camp} /> : <Fighters camp={camp} />}
-      {IS_TOUCH && !fallen && !entering && !watching && <TouchActionPad />}
+      {shopping ? null : watching ? <WatchBand /> : entering ? <EnteringBand classId={entering.classId} camp={camp} /> : fallen ? <DeathBand camp={camp} /> : <Fighters camp={camp} />}
+      {IS_TOUCH && !fallen && !entering && !watching && !shopping && <TouchActionPad />}
+      {fallen && <HeldObjects dead />}
     </div>
   );
+}
+
+// From one round to the next, the arena goes dark behind the interface, and comes back with everyone in their pen.
+function RoundVeil() {
+  const number = useHudStore((s) => s.match?.round?.number ?? 0);
+  const over = useHudStore((s) => s.match?.phase === "fighting" && !!s.match.round?.result);
+  const back = useHudStore((s) => s.match?.phase === "preparation") && number > 1;
+  if (!over && !back) return null;
+  return <div key={over ? "over" : "back"} className={`ec-veil ${over ? "ec-veil-over" : "ec-veil-back"}`} style={over ? { animationDelay: `${SKIRMISH.roundEnd - VEIL_SECONDS}s` } : undefined} />;
+}
+
+function OpenShop({ camp }: { camp: number }) {
+  const match = useHudStore((s) => s.match);
+  return match?.shop && match.purse && match.round ? <Shop key={match.round.number} round={match.round} purse={match.purse} shop={match.shop} camp={camp} /> : null;
 }
 
 function Team({ camp }: { camp: number }) {
@@ -94,7 +117,10 @@ function Mate({ member, camp, hotkey, tone = "ally", onSelect }: { member: Group
         onSelect();
       }}
     >
-      <Portrait classId={member.classId} camp={camp} hp={member.hp} maxHp={member.maxHp} lostHp={member.lostHp} tone={tone} />
+      <span className="ec-self-portrait">
+        <Portrait classId={member.classId} camp={camp} hp={member.hp} maxHp={member.maxHp} lostHp={member.lostHp} tone={tone} />
+        <Bought items={member.bought} />
+      </span>
       <div className="ec-words">
         <div>
           {character} {hotkey && !IS_TOUCH && <kbd className="ec-hotkey">{hotkey}</kbd>}
@@ -142,7 +168,12 @@ function Fighters({ camp }: { camp: number }) {
       <Self self={self} camp={camp} />
       <div className="ec-middle">
         <SelfCastBar />
-        {!IS_TOUCH && <Hotbar />}
+        {!IS_TOUCH && (
+          <div className="ec-bar">
+            <Hotbar />
+            <HeldObjects />
+          </div>
+        )}
       </div>
       {target && <Target target={target} camp={camp} />}
     </div>
@@ -152,6 +183,7 @@ function Fighters({ camp }: { camp: number }) {
 function Self({ self, camp }: { self: SelfFrame; camp: number }) {
   const actions = useHudStore((s) => s.actions);
   const wellTimed = useHudStore((s) => s.wellTimed);
+  const jewel = useHudStore((s) => s.match?.purse?.jewel ?? "");
   return (
     <Fighter
       className="ec-self"
@@ -163,6 +195,7 @@ function Self({ self, camp }: { self: SelfFrame; camp: number }) {
       portrait={
         <span className="ec-self-portrait">
           <Portrait classId={self.classId} camp={camp} hp={self.hp} maxHp={self.maxHp} lostHp={self.lostHp} tone="self" />
+          <Bought items={[jewel]} />
           {wellTimed && (
             <span key={wellTimed.seq} className={`ec-timely${wellTimed.word === "dodge" ? " ec-timely-long" : ""}`} role="status">
               {t(`timely.${wellTimed.word}`)}

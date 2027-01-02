@@ -1137,6 +1137,20 @@
       "files": [
         "ElevenLabs/corbeau_*.wav"
       ]
+    },
+    "pieces": {
+      "label": "Pièces d'or d'un achat à la boutique (ElevenLabs)",
+      "category": "Interface et partie",
+      "files": [
+        "ElevenLabs/pieces_*.wav"
+      ]
+    },
+    "gorgee": {
+      "label": "Gorgées d'une potion qu'on boit (ElevenLabs)",
+      "category": "Compétences",
+      "files": [
+        "ElevenLabs/gorgee_*.wav"
+      ]
     }
   }
 }

@@ -56,7 +56,12 @@ export type GameErrorCode =
   // Reactive technique (Riposte): only right after a block.
   | "needBlock"
   // Pacified: neither attack nor ability.
-  | "pacified";
+  | "pacified"
+  // The shop: nothing for this potion to do; the crowd of one's camp does not throw that far.
+  | "fullLife"
+  | "nothingToCure"
+  | "notHeld"
+  | "crowdReach";
 
 // Contenu du message "error" envoyé au joueur.
 export interface GameErrorMessage {

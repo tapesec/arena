@@ -57,6 +57,55 @@ describe("Announcers", () => {
     assert.equal(said[2], "Spell-Breaker");
   });
 
+  it("speak of the crowd at its first stone and at its first peel, once each in the match", async () => {
+    const { commentary, said, at } = open();
+    for (const [act, now] of [["stone", 0], ["stone", 10], ["banana", 20], ["banana", 30], ["stone", 40]] as const) {
+      commentary.crowd(act, now);
+      await at(now);
+    }
+    assert.deepEqual(said, ["Looks-like-the-crowd-wants-in", "Is-that-a-banana-peel"]);
+  });
+
+  it("speak of the crowd at its next throw when a death was said instead, or cut the line short", async () => {
+    const said: string[] = [];
+    const commentary = new Commentary((file) => (said.push(file.split("/")[2]), Promise.resolve(3)), () => 0, () => said.push("cut"));
+    const at = async (now: number) => (commentary.update(now), await Promise.resolve(), await Promise.resolve());
+    commentary.kill(kill(), 0);
+    commentary.crowd("stone", 0.1);
+    await at(0.4);
+    commentary.crowd("stone", 10);
+    await at(10);
+    assert.ok(commentary.word("cast", 11));
+    await at(11);
+    commentary.crowd("stone", 20);
+    await at(20);
+    commentary.kill(kill(), 30);
+    await at(30.4);
+    commentary.crowd("stone", 40);
+    await at(40);
+    assert.deepEqual(said.filter((line) => line !== "cut").map((line) => line.replace(".m4a", "")), [
+      "Kasa-cuts-Gloam-down-to-size",
+      "Looks-like-the-crowd-wants-in",
+      "Spell-Breaker",
+      "Looks-like-the-crowd-wants-in",
+      said.filter((line) => line !== "cut")[4].replace(".m4a", ""),
+    ]);
+    assert.match(said.at(-1)!, /^Kasa/);
+  });
+
+  it("speak of the crowd at its next throw when the line never came", async () => {
+    const said: string[] = [];
+    let late: (seconds: number | null) => void = () => {};
+    const commentary = new Commentary((file) => (said.push(file.split("/")[2]), said.length === 1 ? new Promise((done) => (late = done)) : Promise.resolve(2)), () => 0);
+    commentary.crowd("stone", 0);
+    assert.ok(commentary.word("cast", 3.5));
+    late(null);
+    await Promise.resolve();
+    await Promise.resolve();
+    commentary.crowd("stone", 20);
+    assert.deepEqual(said.slice(2), ["Looks-like-the-crowd-wants-in.m4a"]);
+  });
+
   it("say the word of a good timing before a death not announced yet, which follows", async () => {
     const { commentary, said, at } = open(1);
     commentary.kill(kill(), 0);
@@ -153,7 +202,7 @@ describe("Announcers", () => {
       }
     }
     const files = allVoiceFiles();
-    assert.equal(files.length, 1 + 2 * (3 + 2 + 144 + 48));
+    assert.equal(files.length, 1 + 2 + 2 * (3 + 2 + 7 + 144 + 48));
     // The recordings are out of git: checked where they are (not in the CI).
     const folder = fileURLToPath(new URL("../../public/", import.meta.url));
     if (existsSync(`${folder}voices`)) assert.deepEqual(files.filter((file) => !existsSync(folder + file)), []);
