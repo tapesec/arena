@@ -265,7 +265,7 @@ Quand un retour est en ligne dans le jeu : `retours.py done "<titre>" "<réponse
 
 - **Ombrelle des deux côtés** : un parapluie devant, un dans le dos (150° chacun), les flancs restent ouverts. Équilibre entre bots inchangé
   (46 % et 60 %). Validée en jeu par le concepteur le 2026-12-27.
-- **Portraits de l'équipe adverse** en haut à droite, en miroir de la sienne ; un clic ou un appui cible. Sur téléphone, portraits sous le son.
+- **Portraits de l'équipe adverse** en haut à droite, en miroir de la sienne ; un clic ou un appui cible. Sur téléphone, portraits à la même hauteur que ceux de l'équipe (le son est sous les coéquipiers).
 - **Six icônes repeintes** (Estoc, Ombrelle, Envol, Charge, Garde, Pas de lumière) : sources et anciennes dans
   `~/devProject/tripo-out/interface-3v3/icones-2026-12-27/`. Celles que les deux camps partagent ne montrent plus de personnage.
   Publiées le 2026-12-27 (CDN et bucket de développement).

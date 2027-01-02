@@ -405,10 +405,9 @@ html.touch .eclipse { font-size: calc(var(--u) * 26); }
 html.touch .ec-team { left: max(env(safe-area-inset-left) + var(--u) * 16, var(--u) * 40); top: calc(env(safe-area-inset-top) + var(--u) * 22); gap: calc(var(--u) * 10); }
 html.touch .ec-team.ec-foes { left: auto; right: max(env(safe-area-inset-right) + var(--u) * 16, var(--u) * 40); gap: calc(var(--u) * 8); }
 /* Sound and ping, under the team: small to the eye, larger under the thumb. */
-.ec-sound { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: calc(var(--u) * 14); margin-top: calc(var(--u) * 4); pointer-events: auto; }
-.ec-sound .ping { text-shadow: var(--ink); }
+.ec-sound { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: calc(var(--u) * 14); margin-top: calc(var(--u) * 4); }
 html.touch .ec-sound .sound-round { margin-left: calc(var(--u) * 14); }
-html.touch .ec-sound .sound-round > button { position: relative; width: calc(var(--u) * 60); height: calc(var(--u) * 60); touch-action: manipulation; }
+html.touch .ec-sound .sound-round > button { position: relative; pointer-events: auto; width: calc(var(--u) * 60); height: calc(var(--u) * 60); touch-action: manipulation; }
 .ec-sound button::before { content: ""; position: absolute; inset: -4px -10px -12px; }
 /* (Its usual place, outside this layer. No :has here: unknown to iOS before 15.4.) */
 html.touch.skirmish .sound-control { display: none; }
@@ -444,6 +443,9 @@ html.touch .ec-fighter.ec-self .ec-effects { left: 0; right: auto; flex-directio
 html.touch .ec-self .ec-life { font-size: calc(var(--u) * 46); }
 html.touch .ec-target { left: calc(50% + var(--u) * 190); top: calc(env(safe-area-inset-top) + var(--u) * 18); }
 html.touch .ec-target .ec-portrait { --z: 116; }
+/* (Clear of the first opponent, two effects beside them included.) */
+html.touch .ec-target .ec-name,
+html.touch .ec-target .ec-who { max-width: calc(var(--u) * 172); }
 html.touch .ec-target .ec-life { font-size: calc(var(--u) * 36); }
 html.touch .ec-target .ec-effects { bottom: auto; top: calc(100% + var(--u) * 12); }
 html.touch .ec-where,
