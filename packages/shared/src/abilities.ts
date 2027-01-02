@@ -1556,7 +1556,7 @@ const list: AbilityDef[] = [
     id: "handsUp",
     name: "Haut les mains !",
     description:
-      "Tient un ennemi en joue pendant 3 s, à 20 m : au premier coup ou sort qu'il tente, 200 dégâts, et son action est coupée.",
+      "Tient un ennemi en joue pendant 3 s, à 20 m : son attaque de base attend, et la première compétence qu'il tente est coupée et lui coûte 200 dégâts.",
     castTime: 0,
     nature: "physical",
     range: 20,

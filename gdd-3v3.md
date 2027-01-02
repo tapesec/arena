@@ -581,7 +581,7 @@ pendue au bout du manche.
 | Zahra | **Ricochet** | 120 dégâts, puis 80 et 50 sur deux ennemis proches | 25 m | — | 2 s |
 | Zahra | **Tornade de sable** | Avance lentement, au hasard autour de la direction visée. *(Proposé : 2,5 m de rayon, 3 m/s, 6 s ; dedans, 40 dégâts par seconde, ralenti, portée des sorts réduite)* | devant elle | 1 s | 15 s |
 | Knave | **Carreau empoisonné** | 150 dégâts en 6 s, soins reçus réduits de 50 % | 20 m | — | 6 s |
-| Knave | **Haut les mains !** | 3 s : au premier coup ou sort de la cible, 200 dégâts et action coupée. Sans lien avec le Contrat | 20 m (10 m avant le retour du concepteur, 2027-01-01) | — | 12 s |
+| Knave | **Haut les mains !** | 3 s : la première compétence de la cible est coupée et lui coûte 200 dégâts ; son attaque automatique attend (2027-01-02). Sans lien avec le Contrat | 20 m (10 m avant le retour du concepteur, 2027-01-01) | — | 12 s |
 | Knave | **Coup de crosse** | 60 dégâts, repousse de 10 m, interrompt | 3 m | — | 10 s |
 | Knave | **Piège à loup** | 60 dégâts et root 8 s au plus. Légère animation à la pose, puis invisible pour les ennemis. Deux en réserve, posés sans attendre ; refusé tant que les deux sont là. Une cible déjà enracinée n'en déclenche pas un autre | posé à 7,5 m (5 m avant le retour du concepteur, 2027-01-01 ; aucun effet entre bots) | — | 15 s par piège, à partir du moment où il se referme |
 | Knave | **Corbeau voleur** | Harcèle 6 s (25 dégâts par seconde). Dès qu'une protection est sur la cible, il la vole et la rapporte aussitôt à Knave | 20 m | — | 15 s |

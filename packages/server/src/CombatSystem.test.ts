@@ -163,7 +163,7 @@ describe("ranged basic attack (casters)", () => {
     assert.equal(bolts("m").length, 1);
   });
 
-  it("a bolt wakes a mezzed target; the attack of a player holds itself back on it, a bot's is cut by its own mez", () => {
+  it("the attack holds itself back on a mezzed target, its own or another's, a bot's too, and goes on after", () => {
     const barde = world.spawn("b", "barde", 0, 0, 0, 0);
     const pretre = world.spawn("p", "pretre", 0, 3, 0, 0);
     const enemy = world.spawn("e", "lame", 1, 0, 12, Math.PI);
@@ -179,15 +179,9 @@ describe("ranged basic attack (casters)", () => {
     world.combat.setTarget(pretre.id, enemy.id);
     world.combat.attack(pretre.id);
     world.run(SHOT + 0.1);
-    assert.ok(!enemy.has("mez"), "the bolt of a bot that chose to wakes it, like a weapon hit");
-    world.run(2.5);
-    assert.ok(bolts("b").length > 0, "the attack goes on by itself after the mez");
-    barde.state.isBot = true;
-    barde.cooldowns.clear();
-    for (const effect of [...enemy.effects]) removeEffect(enemy, effect);
-    world.cast(barde, "mez", enemy);
-    world.run((getAbility("mez")?.castTime ?? 0) + 0.05);
-    assert.ok(enemy.has("mez") && !barde.state.attacking, "a bot's is cut");
+    assert.ok(enemy.has("mez"), "nor the bolt of a bot");
+    world.run((enemy.getEffect("mez")?.remaining ?? 0) + 2.5);
+    assert.ok(bolts("b").length > 0 && bolts("p").length > 0, "both go on by themselves after the mez");
   });
 
   it("a blinded caster's bolt misses, like a weapon hit", () => {
@@ -3153,14 +3147,17 @@ describe("Arcanist 3v3 catalogue: Mirror Image and Toad (2026-12-30)", () => {
   it("Toad: the least damage frees it, a bleed and the shrinking zone too, not a hit its shield takes whole", () => {
     const { mage, foe } = toaded("pretre");
     const shield = addEffect(foe, "divineShield", 6, foe.id, { value: 350 });
-    mage.swingTimer = 0;
-    // (A bot: a player's attack holds itself back on a toad.)
-    mage.state.isBot = true;
-    mage.state.attacking = true;
-    world.run(1);
+    // (By a spell: the auto attack holds itself back on a toad.)
+    const burn = () => {
+      mage.cooldowns.clear();
+      mage.globalReadyAt = 0;
+      world.strike(mage, "firebolt", foe);
+      world.run(2.1);
+    };
+    burn();
     assert.ok(world.eventsOf("absorbed").length > 0 && foe.has("toad"));
     removeEffect(foe, shield);
-    world.run(2);
+    burn();
     assert.ok(!foe.has("toad"));
     addEffect(foe, "toad", 6, mage.id);
     world.combat.zoneDamage(foe.id, 10);

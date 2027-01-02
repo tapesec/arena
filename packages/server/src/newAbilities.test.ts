@@ -432,7 +432,7 @@ describe("the Mirage, more", () => {
     assert.ok(lost(foe) > before);
   });
 
-  it("a control just landed is not freed by a bolt of a player's attack already in the air; a bot's still does", () => {
+  it("a control just landed is not freed by a bolt of the auto attack already in the air, a player's or a bot's", () => {
     for (const bot of [false, true]) {
       mirage.state.isBot = bot;
       foe.effects = [];
@@ -445,7 +445,7 @@ describe("the Mirage, more", () => {
       assert.ok(foe.has("root"));
       mirage.state.attacking = false;
       world.run(1);
-      assert.equal(foe.has("root"), !bot);
+      assert.ok(foe.has("root"));
     }
   });
 
@@ -609,25 +609,22 @@ describe("the Nightrunner, more", () => {
     assert.equal(foe.state.castAbility, "firebolt", "the next one goes");
   });
 
-  it("cuts a cast under way as it ends, and a weapon hit; nothing when it stays still", () => {
+  it("cuts a cast under way as it ends; the auto attack waits, a bot's too", () => {
     world.use(foe, "firebolt", runner);
     world.use(runner, "handsUp", foe);
     world.run(3.05);
     assert.deepEqual([lost(foe), lost(runner)], [200, 0]);
     runner.cooldowns.clear();
     foe.swingTimer = 0;
-    // (A bot: a player's attack holds itself back.)
     foe.state.isBot = true;
     world.use(runner, "handsUp", foe);
     world.combat.setTarget("f", "k");
     world.combat.attack("f");
-    world.run(0.1);
-    assert.equal(lost(foe), 400);
-    foe.state.attacking = false;
-    runner.cooldowns.clear();
-    world.use(runner, "handsUp", foe);
-    world.run(3.1);
-    assert.deepEqual([lost(foe), foe.has("heldUp")], [400, false]);
+    world.run(2.9);
+    assert.deepEqual([lost(foe), foe.has("heldUp")], [200, true]);
+    world.run(1);
+    assert.deepEqual([lost(foe), foe.has("heldUp")], [200, false]);
+    assert.ok(lost(runner) > 0, "then it goes on");
   });
 
   it("pushes away with the butt of his gun, and cuts a cast", () => {

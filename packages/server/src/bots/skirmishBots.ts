@@ -14,8 +14,8 @@ import { bleedOf, contractOf } from "../combat/targeting";
 import type { Pathfinder } from "./Pathfinder";
 import type { TeamReading } from "./skirmishReading";
 
-// Its auto attack is on, and will really strike that one (a player's may hold itself back, see attackHeld).
-const strikes = (foe: PlayerRuntime, victim: PlayerRuntime) => foe.state.attacking && (foe.state.isBot || !attackHeld(foe.effects, victim.effects));
+// Its auto attack is on, and will really strike that one (it may hold itself back, see attackHeld).
+const strikes = (foe: PlayerRuntime, victim: PlayerRuntime) => foe.state.attacking && !attackHeld(foe.effects, victim.effects);
 
 // How well a bot plays. errors multiplies its reaction delays and hesitations (BotBrain.errors), and above 1 makes it
 // stray onto a random enemy for a round (SkirmishBot.strays); pace
@@ -483,11 +483,7 @@ export abstract class SkirmishBot extends BotBrain {
     return drawn && this.combat.now - net.raisedAt >= ROUND_NET.delay * (1 + this.level.misjudge);
   }
 
-  // Out of sight, a shot would show it; at gunpoint, one it would die of is not worth any blow.
-  protected override holdsFire(): boolean {
-    return this.self.has("vanished") || this.atGunpoint;
-  }
-
+  // At gunpoint, an ability it would die of is not worth it. (Its auto attack waits by itself, see attackHeld.)
   private get atGunpoint(): boolean {
     return this.self.has("heldUp") && this.self.state.hp <= HELD_UP && this.level.misjudge < 0.5;
   }

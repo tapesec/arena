@@ -206,7 +206,7 @@ export const ABILITIES_EN: Record<string, { name: string; description: string }>
   ricochet: { name: "Ricochet", description: "120 damage from up to 25 m, then the bead bounces to two other enemies, each within 8 m of the last: 80 and 50 damage." },
   sandTornado: { name: "Sand Tornado", description: "Sends a tornado where you aim: it moves on slowly, zigzagging, for 6 s. Within 2.5 m of it, enemies lose 40 health per second, are slowed by 40% and their spells reach less far." },
   poisonBolt: { name: "Poisoned Bolt", description: "150 damage over 6 s, from up to 20 m. Meanwhile, the target receives 50% less healing." },
-  handsUp: { name: "Hands Up!", description: "Holds an enemy at gunpoint for 3 s, from up to 20 m: the first blow or ability it tries costs it 200 damage, and is cut." },
+  handsUp: { name: "Hands Up!", description: "Holds an enemy at gunpoint for 3 s, from up to 20 m: its basic attack waits, and the first ability it tries is cut and costs it 200 damage." },
   gunButt: { name: "Gun Butt", description: "60 damage at arm's length, knocks the target back 10 m and cuts its cast." },
   wolfTrap: { name: "Wolf Trap", description: "Lays a trap where you aim, up to 7.5 m away, that your enemies cannot see. The first one to step on it takes 60 damage and is rooted for 8 s, or until the next hit it takes. Two in store, laid without waiting; each comes back 15 s after it snaps shut." },
   thievingRaven: { name: "Thieving Raven", description: "A raven harries the target for 6 s: 25 damage per second, from up to 20 m. As soon as the target has a shield or a bubble, the raven steals it and brings it back to you." },
