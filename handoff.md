@@ -22,9 +22,10 @@
 >
 > **À discuter avec le concepteur (demandé le 2027-01-01) : la boutique d'achat dans l'arène, entre les manches.** Rien n'est conçu ni décidé. Déjà évoqué dans `gdd-3v3.md` (section 2) : des potions qui guérissent les afflictions, d'autres protections que le Corbeau pourrait voler. En parler avant de coder.
 >
-> **Tunnel de conversion** (2027-01-02), branche `conversion-funnel`, pas encore en ligne, à fusionner avec l'accord du concepteur :
+> **Tunnel de conversion** (2027-01-02), branche `conversion-funnel`, mise en ligne le même jour à la demande du concepteur :
 > de l'accueil à la partie relancée, en haut du tableau CloudWatch et dans `npm run retention` (`deploy/README.md`, Observabilité).
-> Après la mise en ligne : vérifier l'affichage en barres dans la console, jamais vu, et les premières visites.
+> Reste : vérifier l'affichage en barres dans la console, jamais vu, et les premières visites. Le concepteur doit ouvrir une fois
+> `?src=dev` (puis « Jouer ») dans chacun de ses navigateurs, téléphone compris, pour ne pas être compté.
 >
 > **À la reprise** : faire essayer par le concepteur le Pilier en deux temps et le Tunnel (dont un vrai téléphone, et leurs sons). Partir d'une nouvelle branche depuis `main`.
 
