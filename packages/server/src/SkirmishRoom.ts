@@ -107,6 +107,12 @@ export function benches(classes: readonly ClassId[], out = Math.max(0, classes.l
 }
 let nextBenched = Math.floor(Math.random() * 1000);
 
+// The skill a browser sends: adaptive, and the fixed level picked in the lobby (anything but a number: auto).
+function readSkill(sent: unknown): { skill: number; fixed: number | null } {
+  const { skill, fixed } = (sent ?? {}) as { skill?: unknown; fixed?: unknown };
+  return { skill: clampSkill(skill), fixed: typeof fixed === "number" && Number.isFinite(fixed) ? clampSkill(fixed) : null };
+}
+
 // The 3v3 format (see shared/skirmish.ts): one room, one match. It opens with two teams of bots; each player who
 // arrives takes the place of a bot, picks a camp (team 0: Dawn, team 1: Dusk) and a class, and the match starts when
 // every player there is ready, or at the end of the lobby. Then rounds to the death, until a team has won four, with the
@@ -152,9 +158,11 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   private bots: SkirmishBot[] = [];
   // Target each team's bots strike together, kept from one reading to the next (see readTeam).
   private focus: [string | null, string | null] = [null, null];
-  // The skill each player's opponents play at (0 to 1, see SKIRMISH_SKILL): sent on joining and from the lobby, kept by
-  // the browser for now, so taken on trust (it only changes the bots they face).
-  private skills = new Map<string, number>();
+  // The adaptive skill of each player (0 to 1, see SKIRMISH_SKILL) and the fixed level they picked, if any (null: auto):
+  // sent on joining and from the lobby, kept by the browser for now, so taken on trust (it only changes the bots).
+  private skills = new Map<string, { skill: number; fixed: number | null }>();
+  // The skill all the bots play at, on both sides (see updateBotSkill); null: no player yet, the bots at their best.
+  private botSkill: number | null = null;
   // The bars each player composed, for all classes: the one of the class they play is in the state (see updateBars).
   private bars = new Map<string, SkirmishBars>();
   // The bars its bots play in this match, by class and camp: drawn once, so that the lobby never changes them.
@@ -199,8 +207,8 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
   // Since when someone ready waits for the host to start (ms).
   private waitingSince: number | null = null;
   private waitedFor: Member | null = null;
-  // Level of the opposing bots of a private room, that of its leader when the match starts.
-  private partySkill: number = SKIRMISH_SKILL.start;
+  // Fixed level of the bots of a private room, picked by its leader when the match starts (null: auto).
+  private partyLevel: number | null = null;
   // Requests to trade places, by the number of the member who asks.
   private swaps = new Map<string, { to: string; until: number }>();
   // Members on their way from this lobby to the match being played: they keep their place in the party.
@@ -311,11 +319,11 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.addBot(left);
       this.lobbyChanged();
     },
-    // Lobby: the skill of the bots this player faces (its adaptive level, or the level picked).
+    // Lobby: the adaptive skill of this player, and the level of the bots they picked.
     skill: (client: Client, message: unknown) => {
       if (this.phase !== "classSelect" || !this.state.players.has(client.sessionId)) return;
-      // (In a private room, the one of its leader counts: see botLevel.)
-      this.skills.set(client.sessionId, clampSkill((message as { skill?: unknown } | null)?.skill));
+      // (In a private room, only the level picked by its leader counts: see updateBotSkill.)
+      this.skills.set(client.sessionId, readSkill(message));
     },
     // Lobby: ready or not; the match starts when every player there is ready.
     ready: (client: Client, message: unknown) => {
@@ -415,7 +423,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.entering.add(id);
       this.updatePartyLobby();
       try {
-        const seat = await match.reserve({ code: this.party!.code, token: member.token, name: member.name, skill: this.skills.get(id), visitor: this.visitorFields(id), ...visitOf(this.browsers.get(id)) });
+        const seat = await match.reserve({ code: this.party!.code, token: member.token, name: member.name, ...this.skillOptions(id), visitor: this.visitorFields(id), ...visitOf(this.browsers.get(id)) });
         client.send("matchSeat", seat);
         // (Still here after the seat has expired: they may ask again.)
         this.clock.setTimeout(() => this.entering.delete(id), SEAT_SECONDS * 1000);
@@ -587,7 +595,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     if (this.phase === "classSelect" && humans.length > 0 && humans.every((p) => p.ready)) this.startLoading();
   }
 
-  onJoin(client: Client, options?: { from?: unknown; name?: unknown; skill?: unknown; code?: unknown; token?: unknown; watch?: unknown }) {
+  onJoin(client: Client, options?: { from?: unknown; name?: unknown; skill?: unknown; fixed?: unknown; code?: unknown; token?: unknown; watch?: unknown }) {
     // (Only from a seat held by watchRoom: the room of a match is closed to everything else.)
     if (this.party && this.phase !== "classSelect" && options?.watch === true) return this.receiveWatcher(client, options);
     if (this.phase !== "classSelect") return this.receiveEntrant(client, options);
@@ -614,7 +622,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       this.tokens.set(client.sessionId, token);
       this.party.enter(token, client.sessionId, this.roomId, this.addresses.get(client.sessionId));
     }
-    this.skills.set(client.sessionId, clampSkill(options?.skill));
+    this.skills.set(client.sessionId, readSkill(options));
     client.view = new StateView();
     client.view.add(player);
     // The newcomer gets time to choose, without ever pushing the start past the lobby's own deadline.
@@ -627,7 +635,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 
   // The match is on. In a private room, a member takes the place of a bot when the next round begins, once their arena is
   // loaded (see seatEntrants); until then, they watch.
-  private receiveEntrant(client: Client, options?: { skill?: unknown; code?: unknown; token?: unknown }) {
+  private receiveEntrant(client: Client, options?: { skill?: unknown; fixed?: unknown; code?: unknown; token?: unknown }) {
     const member = this.party?.members.get(cleanToken(options?.token) ?? "");
     // (Anyone else: a seat reserved just before the room was locked, the match has started without them.)
     if (!this.party || !member || member.team < 0 || this.phase === "ended") throw new ServerError(4000, "started");
@@ -639,7 +647,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     this.state.entrants.set(client.sessionId, entrant);
     this.tokens.set(client.sessionId, token);
     this.party.enter(token, client.sessionId, this.roomId, this.addresses.get(client.sessionId));
-    this.skills.set(client.sessionId, clampSkill(options?.skill));
+    this.skills.set(client.sessionId, readSkill(options));
     client.view = new StateView();
   }
 
@@ -729,8 +737,6 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       visitorEvent(this.robots.has(id), "enter_match", { room: this.roomId, mode: "3v3", round: this.state.round });
     }
     if (!seated) return;
-    // The bots may now face someone, or someone else.
-    for (const bot of this.bots) bot.setLevel(this.botLevel(bot.player.state.team));
     this.lobbyChanged();
   }
 
@@ -982,7 +988,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
       // Calls back those who wait on another tab.
       this.broadcast("launch");
       const leader = this.clients.find((c) => this.leads(c));
-      this.partySkill = (leader && this.skills.get(leader.sessionId)) ?? SKIRMISH_SKILL.start;
+      this.partyLevel = (leader && this.skills.get(leader.sessionId)?.fixed) ?? null;
       this.party.lobbyId = null;
       // From now on some may only watch: the state no longer says how to come in.
       this.state.party = "-";
@@ -1025,6 +1031,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 
   private startMatch() {
     this.matchStartedAt = this.elapsedMs;
+    this.updateBotSkill();
     this.pathfinder = new Pathfinder();
     this.state.players.forEach((player, id) => {
       const classDef = skirmishClass(isSkirmishClass(player.classId, player.team) ? player.classId : SKIRMISH_CLASSES[0], player.team, readBar(player.bar));
@@ -1044,25 +1051,34 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
 
   private botBrain(runtime: PlayerRuntime): SkirmishBot {
     const brain = createSkirmishBrain(runtime, this.combat, this.pathfinder!);
-    brain.setLevel(this.botLevel(runtime.state.team));
+    brain.setLevel(this.botLevel());
     brain.purse = this.state.purses.get(runtime.id) ?? null;
     brain.useItem = (slot, at) => this.spend(runtime.id, slot, at);
     return brain;
   }
 
-  // The bots of a team play at the mean skill of the players they face; with none (bots only, or only allies), at
-  // their best: a lone player's allies are good bots. With players on both sides, a bot is both someone's ally and
-  // someone's opponent: it plays at the level of those it faces.
-  private botLevel(team: number) {
-    const facing = this.clients.filter((c) => {
-      const player = this.state.players.get(c.sessionId);
-      return !!player && !player.isBot && player.team === 1 - team;
-    });
-    if (facing.length === 0) return SKIRMISH_BOT_LEVELS.normal;
-    // Private room: the level its leader picked, for everyone.
-    if (this.party) return skirmishBotLevel(this.partySkill);
-    const skill = facing.reduce((sum, c) => sum + (this.skills.get(c.sessionId) ?? SKIRMISH_SKILL.start), 0) / facing.length;
-    return skirmishBotLevel(skill);
+  // All the bots play at the same level, allies and opponents alike (decided 2027-01-02): the one picked by the leader of
+  // the room, or else the mean skill of the players of both sides. With bots only, at their best.
+  private botLevel() {
+    return this.botSkill === null ? SKIRMISH_BOT_LEVELS.normal : skirmishBotLevel(this.botSkill);
+  }
+
+  // At the start of each round: players may have come or gone. (A bot that takes over during a round plays at the level
+  // of the others.)
+  private updateBotSkill() {
+    const players = this.clients.filter((c) => this.state.players.get(c.sessionId)?.isBot === false).map((c) => this.skills.get(c.sessionId));
+    if (players.length === 0) return;
+    const wanted = (p: (typeof players)[number]) => (this.party ? null : p?.fixed) ?? p?.skill ?? SKIRMISH_SKILL.start;
+    const skill = this.partyLevel ?? players.reduce((sum, p) => sum + wanted(p), 0) / players.length;
+    if (skill === this.botSkill) return;
+    this.botSkill = skill;
+    for (const bot of this.bots) bot.setLevel(this.botLevel());
+  }
+
+  // What a player says of their skill, as they would send it themselves: for their seat in the match.
+  private skillOptions(id: string) {
+    const known = this.skills.get(id);
+    return known && { skill: known.skill, fixed: known.fixed };
   }
 
   // A blow or a heal: counted for the reading of the bots.
@@ -1077,6 +1093,7 @@ export class SkirmishRoom extends Room<{ state: ArenaState }> {
     state.roundWinner = ROUND_RUNNING;
     state.roundBest = "";
     this.seatEntrants();
+    this.updateBotSkill();
     this.statsBefore = new Map([...this.combat.players.values()].map((p) => [p.id, { ...p.stats }]));
     state.phase = "preparation";
     state.shrinkRadius = 0;

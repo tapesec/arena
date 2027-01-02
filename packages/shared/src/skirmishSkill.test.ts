@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SKIRMISH_SKILL, clampSkill, effectiveSkill, nextSkill } from "./skirmish";
+import { SKIRMISH_SKILL, clampSkill, sentSkill, nextSkill } from "./skirmish";
 
 test("the adaptive skill of the 3v3 opponents follows the results, within 0 and 1", () => {
   assert.equal(clampSkill(undefined), SKIRMISH_SKILL.start);
@@ -16,7 +16,7 @@ test("the adaptive skill of the 3v3 opponents follows the results, within 0 and 
 });
 
 test("a level picked in the lobby replaces the adaptive skill", () => {
-  assert.equal(effectiveSkill("auto", 0.42), 0.42);
-  assert.equal(effectiveSkill("easy", 0.9), SKIRMISH_SKILL.fixed.easy);
-  assert.equal(effectiveSkill("hard", 0), 1);
+  assert.deepEqual(sentSkill("auto", 0.42), { skill: 0.42, fixed: null });
+  assert.deepEqual(sentSkill("easy", 0.9), { skill: 0.9, fixed: SKIRMISH_SKILL.fixed.easy });
+  assert.deepEqual(sentSkill("hard", 0), { skill: 0, fixed: 1 });
 });

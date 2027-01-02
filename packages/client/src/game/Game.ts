@@ -560,7 +560,7 @@ export class Game {
       enterMatch: () => this.room.send("enterMatch"),
       askSwap: (id) => this.room.send("askSwap", { id: id ?? "" }),
       answerSwap: (id, accept) => this.room.send("answerSwap", { id, accept }),
-      setSkill: (skill) => this.room.send("skill", { skill }),
+      setSkill: (skill) => this.room.send("skill", skill),
       setBars: (bars) => this.room.send("bars", { bars }),
       forceStart: () => this.room.send("forceStart"),
       buy: (item) => this.room.send("buy", { item }),

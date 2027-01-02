@@ -4,6 +4,7 @@ import { PARTY_GRACE, SKIRMISH, cleanPartyCode, newPartyCode } from "@arena/shar
 import { announcements } from "./announcements";
 import { openParty } from "./party";
 import { PartyRoom, SkirmishRoom } from "./SkirmishRoom";
+import { skirmishBotLevel } from "./bots/skirmishBots";
 
 const CONSENTED = 4000;
 const LOST = 1006;
@@ -489,4 +490,43 @@ test("going into the match: the seat carries the visitor known in the lobby, if 
   lobby.room.browsers.set(client.sessionId, { browser: "Chrome", mobile: false, visitor: visitor.id, since: visitor.since, src: visitor.src });
   await lobby.room.messages.enterMatch(client);
   assert.deepEqual(asked[1].visitor, visitor);
+});
+
+// The levels of the bots of a camp.
+const levels = (room: any, team: number) => room.bots.filter((b: any) => b.player.state.team === team).map((b: any) => b.level);
+
+function playing(...skills: { skill: number; fixed?: number | null }[]) {
+  const game = openRoom(newPartyCode());
+  const clients = skills.map((skill, i) => {
+    const client = game.join(i + 1);
+    game.room.messages.skill(client, skill);
+    return client;
+  });
+  game.room.startLoading();
+  game.room.startMatch();
+  return { ...game, clients };
+}
+
+test("bots: one level for both camps, the mean skill of the players", () => {
+  const alone = playing({ skill: 0.3 });
+  assert.deepEqual([levels(alone.room, 0).length, levels(alone.room, 1).length], [2, 3]);
+  for (const level of [0, 1].flatMap((team) => levels(alone.room, team))) assert.deepEqual(level, skirmishBotLevel(0.3));
+  const two = playing({ skill: 0.25 }, { skill: 0.75 });
+  for (const level of [0, 1].flatMap((team) => levels(two.room, team))) assert.deepEqual(level, skirmishBotLevel(0.5));
+});
+
+test("bots: the level picked by the host goes for both camps, that of a guest counts for nothing", () => {
+  const hosted = playing({ skill: 0.9, fixed: 0.1 }, { skill: 0.7 });
+  for (const level of [0, 1].flatMap((team) => levels(hosted.room, team))) assert.deepEqual(level, skirmishBotLevel(0.1));
+  const guest = playing({ skill: 0.25 }, { skill: 0.75, fixed: 1 });
+  for (const level of [0, 1].flatMap((team) => levels(guest.room, team))) assert.deepEqual(level, skirmishBotLevel(0.5));
+});
+
+test("bots: a player gone, all change level together at the next round", () => {
+  const { room, clients, leave } = playing({ skill: 0.25 }, { skill: 0.75 });
+  leave(clients[1]);
+  assert.equal(room.bots.length, 5);
+  for (const bot of room.bots) assert.deepEqual(bot.level, skirmishBotLevel(0.5));
+  room.beginRound();
+  for (const bot of room.bots) assert.deepEqual(bot.level, skirmishBotLevel(0.25));
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { stopArenaPrefetch } from "./game/arenaPrefetch";
 import { takeArena, warmArena } from "./game/arenaKit";
 import { Game } from "./game/Game";
-import { effectiveSkill } from "@arena/shared";
+import { sentSkill } from "@arena/shared";
 import { joinParty, playRoom, takeMatchSeat, watchRoom } from "./network";
 import { useHudStore } from "./store";
 
@@ -28,7 +28,7 @@ export function GameCanvas() {
     // y prenait la place d'un bot, remplacé à son départ par un autre bot (classe et pseudo différents). Le démontage
     // simulé annule le délai avant que la connexion parte.
     const start = setTimeout(() => {
-      const skill = effectiveSkill(skirmishDifficulty, skirmishSkill);
+      const skill = sentSkill(skirmishDifficulty, skirmishSkill);
       const watched = watching && watchRoom(watching, playerName, { stopped: () => disposed, onRoom: watchedRoom, onWait: () => setStatus("waiting") });
       (watched ? watched : party ? (matchSeat ? takeMatchSeat(matchSeat, party, playerName, skill) : joinParty(party, playerName, skill, entry)) : playRoom(createsRoom, playerName, skill, entry, (code) => !disposed && enteredRoom(code)))
         .then((room) => {

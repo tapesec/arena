@@ -3,7 +3,7 @@ import { create } from "zustand";
 import type { Word } from "./game/commentary";
 import type { Wounds } from "./game/wounds";
 import { currentLanguage, setLanguage as applyLanguage, type Language } from "./i18n";
-import { type Purse, type ShopItemId,  CHAT_KEPT, type ChatMessage, type ChatPhrase, barKey, clampSkill, cleanBars, cleanName, defaultPlayerName, getAbility, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, starterAbilities, type SkirmishBars, validBar, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
+import { type Purse, type ShopItemId,  CHAT_KEPT, type ChatMessage, type ChatPhrase, barKey, type SentSkill, clampSkill, cleanBars, cleanName, defaultPlayerName, getAbility, getClass, isSkirmishClass, isSkirmishDifficulty, nextSkill, skirmishClass, starterAbilities, type SkirmishBars, validBar, type SkirmishDifficulty, type ClassDef, type ClassId, type EffectKind, type MatchPhase, type MatchSummary, type PartyAnnounce, type PartyPlace, type RelativePosition, type XpEvent } from "@arena/shared";
 import type { Entry } from "./network";
 import { partyInAddress, showPartyInAddress } from "./party";
 import { readItem, writeItem } from "./storage";
@@ -265,8 +265,8 @@ export interface GameActions {
   // Private room: ask a player of the other camp to trade places (null: never mind), and answer such a request.
   askSwap: (memberId: string | null) => void;
   answerSwap: (memberId: string, accept: boolean) => void;
-  // 3v3 lobby: the skill the opposing bots will play at (see SKIRMISH_SKILL).
-  setSkill: (skill: number) => void;
+  // 3v3 lobby: what sets the level of the bots (see SKIRMISH_SKILL).
+  setSkill: (skill: SentSkill) => void;
   // 3v3 lobby: the bars this player composed.
   setBars: (bars: SkirmishBars) => void;
   forceStart: () => void;
@@ -354,7 +354,7 @@ interface HudState {
   xp: number;
   xpGain: XpEvent | null;
   gainXp: (event: XpEvent) => void;
-  // Difficulty of the opposing bots in the 3v3 format (see SKIRMISH_SKILL), kept by the browser: the level picked in
+  // Difficulty of the bots in the 3v3 format (see SKIRMISH_SKILL), kept by the browser: the level picked in
   // the lobby ("auto" by default) and the adaptive skill, which follows the results of the matches played on auto.
   skirmishDifficulty: SkirmishDifficulty;
   skirmishSkill: number;

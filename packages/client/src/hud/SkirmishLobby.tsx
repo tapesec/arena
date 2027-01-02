@@ -2,7 +2,7 @@
 // Both camps at the top, one's class on the left, its abilities on the right. One sentence says what to do now. There is no
 // countdown: the host starts the match.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SKIRMISH_DIFFICULTIES, effectiveSkill, getAbility, skirmishCatalogue, skirmishClass, skirmishClasses, starterAbilities, barKey, type ClassId } from "@arena/shared";
+import { SKIRMISH_DIFFICULTIES, sentSkill, getAbility, skirmishCatalogue, skirmishClass, skirmishClasses, starterAbilities, barKey, type ClassId } from "@arena/shared";
 import { audio } from "../audio/AudioManager";
 import { UI_SOUNDS } from "../game/commonSounds";
 import { abilityDescription, abilityName, classLine, skirmishSummary, t } from "../i18n";
@@ -165,7 +165,7 @@ export function SkirmishLobby() {
         );
       })}
 
-      {leading && <OpponentsLevel />}
+      {leading && <BotsLevel />}
       {party.hosting && <RoomAccess password={party.password} />}
 
       <Plate kind="panel" camp={camp} box={PLACES.sheet} className="lb-sheet">
@@ -279,15 +279,14 @@ const recharge = (abilityId: string) => {
   return cooldown > 0 ? t("ability.cooldownSec", { seconds: cooldown }) : t("skirmish.noCooldown");
 };
 
-// The level of the opposing bots: "auto" (by default) follows the results of the matches, or a fixed level. Sent to
+// The level of all the bots, allies and opponents: "auto" (by default) follows the results of the matches, or a fixed level. Sent to
 // the room at once, and when the lobby opens (the browser may have changed it since joining).
-function OpponentsLevel() {
+function BotsLevel() {
   const actions = useHudStore((s) => s.actions);
   const difficulty = useHudStore((s) => s.skirmishDifficulty);
   const skill = useHudStore((s) => s.skirmishSkill);
   const setDifficulty = useHudStore((s) => s.setSkirmishDifficulty);
-  const effective = effectiveSkill(difficulty, skill);
-  useEffect(() => actions?.setSkill(effective), [actions, effective]);
+  useEffect(() => actions?.setSkill(sentSkill(difficulty, skill)), [actions, difficulty, skill]);
   const pick = (level: (typeof SKIRMISH_DIFFICULTIES)[number]) => {
     audio.play(UI_SOUNDS.click);
     setDifficulty(level);
@@ -297,7 +296,7 @@ function OpponentsLevel() {
     const next = SKIRMISH_DIFFICULTIES[(SKIRMISH_DIFFICULTIES.indexOf(difficulty) + 1) % SKIRMISH_DIFFICULTIES.length];
     return (
       <button type="button" className="lb-level" onClick={() => pick(next)}>
-        {t("skirmish.opponents")} <b>{t(`skirmish.level.${difficulty}`)}</b>
+        {t("skirmish.bots")} <b>{t(`skirmish.level.${difficulty}`)}</b>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M9 5l7 7-7 7" />
         </svg>
@@ -306,7 +305,7 @@ function OpponentsLevel() {
   }
   return (
     <div className="lb-level" role="group" aria-labelledby="lb-level">
-      <span id="lb-level">{t("skirmish.opponentsLevel")}</span>
+      <span id="lb-level">{t("skirmish.botsLevel")}</span>
       <div className="lb-level-choices">
         {SKIRMISH_DIFFICULTIES.map((level) => (
           <button key={level} type="button" aria-pressed={level === difficulty} onClick={() => pick(level)}>
