@@ -82,3 +82,17 @@ export function tabTarget(ranked: readonly string[], current: string | null, cha
   if (chaining) return ranked[(index + 1) % ranked.length];
   return index === 0 ? ranked[1 % ranked.length] : ranked[0];
 }
+
+// The enemy the thumb points at, dragged from the attack button: the closest to that way (radians), within AIM_CONE of it; the
+// nearer of two about as close to it. What was summoned comes after the fighters. Null when nobody is that way.
+const AIM_CONE = Math.PI / 4;
+export function enemyTowards(angle: number, enemies: readonly { id: string; angle: number; distance: number; summoned: boolean }[]): string | null {
+  let best: { id: string; rank: number } | null = null;
+  for (const enemy of enemies) {
+    const off = Math.abs(Math.atan2(Math.sin(enemy.angle - angle), Math.cos(enemy.angle - angle)));
+    if (off > AIM_CONE) continue;
+    const rank = off + enemy.distance * 0.01 + (enemy.summoned ? 0.25 : 0);
+    if (!best || rank < best.rank) best = { id: enemy.id, rank };
+  }
+  return best?.id ?? null;
+}

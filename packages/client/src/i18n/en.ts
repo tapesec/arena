@@ -348,7 +348,7 @@ export const en = {
   "hint.autoTarget": "Target picked for you · {key}: next enemy · click: target anyone you like",
   "hint.combo": "Combo! Press {ability} again within {s} s to chain (the slot glows).",
   "hint.comboTouch": "Combo! Tap {ability} again within {s} s to chain (the button glows).",
-  "hint.autoTargetTouch": "Target picked for you · round target button: next enemy · tap a character to target them",
+  "hint.autoTargetTouch": "Target picked for you · drag from the attack button towards an enemy, or tap a character, to target them",
   "kill.auto": "Attack",
   "kill.zone": "outside the zone",
   "kill.falls": "falls",
@@ -377,8 +377,6 @@ export const en = {
 
   // Boutons du tactile (voir TouchActionPad)
   "touch.attack": "Auto attack",
-  "touch.nextTarget": "Next enemy",
-  "touch.clearTarget": "Drop target",
 
   // Raisons d'un refus (serveur et infobulle de la barre d'action), voir GameErrorCode
   "error.noTarget": "No target",

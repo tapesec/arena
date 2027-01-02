@@ -87,7 +87,7 @@ import {
   type WallLine,
   type XpEvent,
 } from "@arena/shared";
-import { resistsChange, ROUND_RUNNING, type ChatMessage } from "@arena/shared";
+import { attackHeld, resistsChange, ROUND_RUNNING, type ChatMessage } from "@arena/shared";
 import { type MatchSeat, playedClass, useHudStore, type ConnectionStatus } from "../store";
 import { CameraController } from "./CameraController";
 import type { Wanted } from "./wantedPoster";
@@ -147,6 +147,7 @@ import {
   type EnemyCandidate,
   type EnemyRanking,
   type TargetCandidate,
+  enemyTowards,
 } from "./targeting";
 import { CharacterAssets } from "./characterAssets";
 import { LoadingTracker } from "./loading";
@@ -302,6 +303,8 @@ const OCCLUDER_FOCUS_HEIGHT = new Vector3(0, 1.2, 0);
 
 // A thumb dragged less than this (px) from where it pressed an aimed ability casts it straight ahead.
 const AIM_DEAD_ZONE = 14;
+// Length (m) of the strip shown when the thumb drags the attack where nobody stands.
+const THUMB_STRIP = 6;
 // Aiming at a mirror (Passage): how far the pointer or the thumb reaches (m); the disc shown under a mirror (m).
 const PASSAGE_REACH = 40;
 const MIRROR_MARK = 1.3;
@@ -580,9 +583,14 @@ export class Game {
         if (cast) this.confirmAim();
         else this.cancelAim();
       },
-      toggleAttack: () => this.handleAction("toggleAttack"),
-      nextTarget: () => this.handleAction("nextTarget"),
-      clearTarget: () => this.handleAction("clearTarget"),
+      attack: () => this.handleAction("toggleAttack"),
+      attackStart: () => this.attackStart(),
+      attackDrag: (dx, dy) => {
+        if (!this.thumbAttack) return;
+        this.thumbAttack.dx = dx;
+        this.thumbAttack.dy = dy;
+      },
+      attackEnd: (lifted) => this.attackEnd(lifted),
     });
 
     useHudStore.getState().setMatchTold(false);
@@ -1452,9 +1460,8 @@ export class Game {
         this.cycleTarget();
         break;
       case "clearTarget":
-        // Escape gives up aiming first.
+        // Escape gives up aiming. (It no longer drops the target: one always fights somebody, 2027-01-02.)
         if (this.aiming) this.cancelAim();
-        else this.setTarget(null);
         break;
       case "targetSelf":
         this.setTarget(this.room.sessionId);
@@ -1468,7 +1475,7 @@ export class Game {
           const best = this.bestEnemy({ preferFree: true, preferInRange: true, preferFront: true });
           if (best) this.setTarget(best);
         }
-        this.room.send("toggleAttack");
+        this.room.send("attack");
         this.restoreMove();
         break;
       }
@@ -1793,6 +1800,72 @@ export class Game {
     }
     this.cancelAim();
     this.castAbility(aiming.abilityId, { angle: aiming.angle, at: tapped ? null : aiming.at });
+  }
+
+  // --- The attack button under the thumb (2027-01-02) ---
+
+  // pick: whom the thumb points at once dragged. sent: the attack is already on its way, from the press.
+  private thumbAttack: { dx: number; dy: number; pick: string | null; sent: boolean } | null = null;
+
+  // An enemy already targeted: struck from the press. Otherwise the thumb may be about to point at one: once it is lifted.
+  private attackStart() {
+    const target = this.targetId ? this.players.get(this.targetId) : undefined;
+    const sent = !!target?.isAlive && target.state.team !== this.self?.state.team;
+    this.thumbAttack = { dx: 0, dy: 0, pick: null, sent };
+    if (sent) this.handleAction("toggleAttack");
+  }
+
+  private attackEnd(lifted: boolean) {
+    this.updateThumbAttack();
+    const thumb = this.thumbAttack;
+    if (!thumb) return;
+    this.dropThumbAttack();
+    if (!lifted) return;
+    if (thumb.pick && thumb.pick !== this.targetId) this.setTarget(thumb.pick);
+    else if (thumb.sent) return;
+    this.handleAction("toggleAttack");
+  }
+
+  private dropThumbAttack() {
+    this.thumbAttack = null;
+    if (!this.aiming) this.iceWalls.showAim(null);
+  }
+
+  // Whom it points at, and the strip on the ground that shows it: to the enemy, or a short one when nobody is that way.
+  private updateThumbAttack() {
+    const thumb = this.thumbAttack;
+    if (!thumb) return;
+    const self = this.self;
+    if (!self?.isAlive) return this.dropThumbAttack();
+    const from = self.root.position;
+    const drag = Math.hypot(thumb.dx, thumb.dy);
+    const angle = drag >= AIM_DEAD_ZONE ? this.dragged(from, thumb.dx / drag, thumb.dy / drag) : null;
+    thumb.pick = null;
+    if (angle !== null) {
+      const enemies = this.enemyCandidates().flatMap(({ id, distance }) => {
+        const enemy = this.players.get(id);
+        if (!enemy) return [];
+        // (The Arcanist's image counts as a fighter: nothing here gives it away.)
+        const summoned = !!enemy.state.owner && (enemy.state.classId as string) !== "mirrorImage";
+        return [{ id, distance, summoned, angle: Math.atan2(enemy.root.position.x - from.x, enemy.root.position.z - from.z) }];
+      });
+      thumb.pick = enemyTowards(angle, enemies);
+    }
+    if (this.aiming) return;
+    if (angle === null) return this.iceWalls.showAim(null);
+    const enemy = thumb.pick ? this.players.get(thumb.pick)?.root.position : undefined;
+    const to = enemy ? { x: enemy.x, z: enemy.z } : { x: from.x + Math.sin(angle) * THUMB_STRIP, z: from.z + Math.cos(angle) * THUMB_STRIP };
+    const middle = { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 };
+    const trace = this.aimTrace;
+    trace.from.copyFrom(from);
+    trace.at.set(middle.x, this.mapStage?.surfaceAt(middle.x, middle.z) ?? terrainHeight(middle.x, middle.z), middle.z);
+    trace.angle = Math.atan2(to.x - from.x, to.z - from.z) - Math.PI / 2;
+    trace.length = Math.max(1, Math.hypot(to.x - from.x, to.z - from.z));
+    trace.thickness = 0.5;
+    trace.rift = true;
+    trace.disc = false;
+    trace.refused = !enemy;
+    this.iceWalls.showAim(trace);
   }
 
   private cancelAim() {
@@ -2180,6 +2253,7 @@ export class Game {
     t = perf.time("persos", t);
     this.updateHover();
     this.updateAim();
+    this.updateThumbAttack();
     t = perf.time("étiquettes", t);
     this.spellEffects.update(dt);
     const heightAt = (x: number, z: number) => this.mapStage?.surfaceAt(x, z) ?? terrainHeight(x, z);
@@ -2309,9 +2383,9 @@ export class Game {
     return "enemy";
   }
 
-  // The local player's auto attack is on against this enemy (alive, both of them).
+  // The local player's auto attack is on against this enemy (alive, both of them), and not holding itself back.
   private autoAttacking(self: PlayerVisual, target: PlayerVisual): boolean {
-    return self.isAlive && self.state.attacking && target.isAlive && target !== self && target.state.team !== self.state.team;
+    return self.isAlive && self.state.attacking && target.isAlive && target !== self && target.state.team !== self.state.team && !attackHeld(self.state.effects, target.state.effects);
   }
 
   // Health bar above the current target (Warcraft 3 style), not above oneself.

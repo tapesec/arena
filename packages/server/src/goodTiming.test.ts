@@ -335,7 +335,7 @@ describe("Bat Swarm: whoever strikes at the bats bleeds", () => {
 
   it("for a basic bolt already thrown", () => {
     world.combat.setTarget("m", "b");
-    world.combat.toggleAttack("m");
+    world.combat.attack("m");
     world.run(0.4);
     world.use(blade, "batSwarm");
     world.run(0.8);

@@ -22,6 +22,10 @@
 >
 > **Boutique entre les manches : construite** (2027-01-02, branche `arena-shop`), images, sons et voix publiés et mise en ligne demandée par le concepteur le même jour. Règles, choix à confirmer et bots : `gdd-3v3.md`, « Boutique entre les manches ». Reste : remesurer les bots avec les nouveaux prix, puis régler les prix. Geste de boire, traînées et peau de banane faits. Chacun achète ce qu'il peut payer, à chaque manche (ni caillou unique par équipe, ni potion de vie unique par match). Boutons qui s'allument au bon moment, « Le public est du côté de… », quatorze phrases de commentateurs, dites au premier caillou et à la première banane du match (sources et découpe : `~/devProject/tripo-out/voix-foule-2027-01-02/`). Boutons « Acheter », achat définitif (par-dessus un autre objet : l'ancien est perdu), bruit de pièces (prises : `tripo-out/boutique/sons-pieces`) ; coup doublé des gants en doré. À l'essai : pas de boutique à la manche 1, entrée en douceur du marchand ensuite. Essai tout gratuit : `FREE_SHOP=1` sur `dev:server` et `dev:client`.
 >
+> **Attaque automatique refaite** (2027-01-02, branche `steady-attack`) : appuyer = attaquer, jamais arrêter ; elle se retient seule sur une cible
+> sous contrôle ; sur téléphone, glisser depuis son bouton choisit l'ennemi (les deux boutons de cible sont partis). Règles : `gdd.md`, « Attaque
+> automatique ». Reste : essai du concepteur sur un vrai téléphone, puis mise en ligne avec son accord.
+>
 > **Tunnel de conversion** (2027-01-02), branche `conversion-funnel`, mise en ligne le même jour à la demande du concepteur :
 > de l'accueil à la partie relancée, en haut du tableau CloudWatch et dans `npm run retention` (`deploy/README.md`, Observabilité).
 > Reste : vérifier l'affichage en barres dans la console, jamais vu, et les premières visites. Le concepteur doit ouvrir une fois

@@ -711,7 +711,7 @@ export abstract class SkirmishBot extends BotBrain {
     }
     this.combat.setTarget(this.self.id, imp.id);
     this.combat.faceTarget(this.self.id);
-    if (!this.self.state.attacking) this.combat.toggleAttack(this.self.id);
+    if (!this.self.state.attacking) this.combat.attack(this.self.id);
     return true;
   }
 

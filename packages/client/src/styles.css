@@ -2807,24 +2807,21 @@ html.touch .game-view {
   .slot-attack.slot-attack-on { animation: none; box-shadow: 0 0 12px rgba(255, 140, 50, 0.8); }
 }
 
-.touch-utility {
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid #555;
-  background: rgba(10, 12, 16, 0.82);
-  color: #ddd;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* Auto attack holding itself back (a blow would break the control of its target): dimmed, a pause sign over it. */
+.slot-attack.attack-held .slot-icon,
+.touch-attack.attack-held .touch-attack-icon { opacity: 0.45; }
+.attack-held::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 26%;
+  height: 34%;
+  margin: auto;
+  background: linear-gradient(90deg, #fff6d8 36%, transparent 36% 64%, #fff6d8 64%);
+  filter: drop-shadow(0 0 3px #000);
+  pointer-events: none;
 }
-.touch-utility svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
-.touch-utility circle:only-of-type { fill: none; }
-.touch-small { width: 42px; height: 42px; }
-.touch-small svg { width: 18px; height: 18px; }
-.touch-next { border-color: #ff7a6a; color: #ff9a8a; }
-.touch-utility:active,
 .slot-touch:active,
 .touch-attack:active { filter: brightness(1.4); }
 /* Infobulle d'une compétence tenue au doigt : à gauche de l'arc, au-dessus du bas de l'écran. */

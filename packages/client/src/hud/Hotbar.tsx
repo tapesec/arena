@@ -33,7 +33,7 @@ export function Hotbar() {
 
   return (
     <div className="hotbar">
-      <AttackSlot classId={self.classId} attacking={self.attacking} onClick={() => actions?.toggleAttack()} />
+      <AttackSlot classId={self.classId} self={self} onClick={() => actions?.attack()} />
       {barAbilities(classDef).map((abilityId, index) => (
         <AbilitySlot
           key={abilityId}
@@ -50,16 +50,19 @@ export function Hotbar() {
   );
 }
 
-// Auto attack toggle (R), left of the abilities: lit while the auto attack is on, so it reads apart from a mere target.
-function AttackSlot({ classId, attacking, onClick }: { classId: string; attacking: boolean; onClick: () => void }) {
+// Auto attack on: lit. Holding itself back (see attackHeld): a pause sign over it, dimmed.
+export const attackClass = (self: { attacking: boolean; attackHeld: boolean }, on: string) => (!self.attacking ? "" : self.attackHeld ? " attack-held" : ` ${on}`);
+
+// Auto attack (R), left of the abilities: lit while it is on, so it reads apart from a mere target.
+function AttackSlot({ classId, self, onClick }: { classId: string; self: { attacking: boolean; attackHeld: boolean }; onClick: () => void }) {
   const key = keyLabel(useKeyBindings().toggleAttack);
   return (
     <div
       role="button"
-      aria-pressed={attacking}
+      aria-pressed={self.attacking}
       aria-label={t("touch.attack")}
       title={`${t("touch.attack")} (${key})`}
-      className={`slot slot-attack${attacking ? " slot-attack-on" : ""}`}
+      className={`slot slot-attack${attackClass(self, "slot-attack-on")}`}
       onClick={onClick}
     >
       <AttackIcon classId={classId} className="slot-icon" />

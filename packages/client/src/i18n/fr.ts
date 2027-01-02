@@ -341,7 +341,7 @@ export const fr: Record<TextKey, string> = {
   "hint.autoTarget": "Cible choisie pour vous · {key}\u00a0: ennemi suivant · clic\u00a0: cibler qui vous voulez",
   "hint.combo": "Combo\u00a0! Appuyez de nouveau sur {ability} dans les {s}\u00a0s pour enchaîner (la case brille).",
   "hint.comboTouch": "Combo\u00a0! Touchez de nouveau {ability} dans les {s}\u00a0s pour enchaîner (le bouton brille).",
-  "hint.autoTargetTouch": "Cible choisie pour vous · bouton cible ronde\u00a0: ennemi suivant · touchez un personnage pour le cibler",
+  "hint.autoTargetTouch": "Cible choisie pour vous · glissez depuis le bouton d'attaque vers un ennemi, ou touchez un personnage, pour le cibler",
   "kill.auto": "Attaque",
   "kill.zone": "hors de la zone",
   "kill.falls": "tombe",
@@ -367,8 +367,6 @@ export const fr: Record<TextKey, string> = {
   "rotate.safari": "Ouvrir dans Safari",
 
   "touch.attack": "Attaque automatique",
-  "touch.nextTarget": "Ennemi suivant",
-  "touch.clearTarget": "Lâcher la cible",
 
   "error.noTarget": "Aucune cible",
   "error.targetNotFound": "Cible introuvable",

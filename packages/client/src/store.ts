@@ -54,6 +54,8 @@ export interface SelfFrame extends UnitFrame {
   id: string;
   classId: ClassId | "";
   attacking: boolean;
+  // It is on, but holds itself back for now (see attackHeld in @arena/shared).
+  attackHeld: boolean;
   // Chant du Barde en cours (id de la compétence, "" si aucun).
   song: string;
   // Technique de mêlée en attente du prochain coup d'arme ("" si aucune).
@@ -286,11 +288,13 @@ export interface GameActions {
   // (abilityId: the button it comes from. Another finger may have begun another aim since: then it changes nothing.)
   aimDrag: (abilityId: string, dx: number, dy: number) => void;
   aimEnd: (abilityId: string, cast: boolean) => void;
-  // Boutons du tactile (voir TouchActionPad) : attaque automatique (R), ennemi suivant (Tab), lâcher la cible
-  // (Échap).
-  toggleAttack: () => void;
-  nextTarget: () => void;
-  clearTarget: () => void;
+  // The auto attack (R, or its slot).
+  attack: () => void;
+  // Its button under the thumb (see TouchActionPad): pressed, dragged (px from where it was pressed) to point at an enemy,
+  // lifted (or given up).
+  attackStart: () => void;
+  attackDrag: (dx: number, dy: number) => void;
+  attackEnd: (lifted: boolean) => void;
 }
 
 const ERROR_DISPLAY_MS = 2000;

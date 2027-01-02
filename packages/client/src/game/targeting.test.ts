@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bestCandidate, rankEnemies, tabTarget } from "./targeting";
+import { bestCandidate, enemyTowards, rankEnemies, tabTarget } from "./targeting";
 
 test("ciblage à la souris : un vivant avant un mort, un ennemi avant un allié, puis le plus proche", () => {
   const ally = { id: "allié", alive: true, enemy: false, distance: 1 };
@@ -55,4 +55,14 @@ test("Tab: nearest first after a pause, down the list when chained", () => {
   assert.equal(tabTarget(ranked, "gone", true), "a");
   assert.equal(tabTarget(["a"], "a", false), "a");
   assert.equal(tabTarget([], "a", false), undefined);
+});
+
+test("the thumb dragged from the attack points at the closest enemy to its way, fighters before what they summoned", () => {
+  const at = (id: string, angle: number, distance = 10, summoned = false) => ({ id, angle, distance, summoned });
+  assert.equal(enemyTowards(0, [at("a", 0.5), at("b", -0.1)]), "b");
+  assert.equal(enemyTowards(3.1, [at("a", -3.1), at("b", 2.6)]), "a", "across the half turn");
+  assert.equal(enemyTowards(0, [at("far", 0, 30), at("near", 0.05, 5)]), "near");
+  assert.equal(enemyTowards(0, [at("elemental", 0, 10, true), at("a", 0.1)]), "a");
+  assert.equal(enemyTowards(0, [at("elemental", 0, 10, true), at("a", 0.7)]), "elemental");
+  assert.equal(enemyTowards(0, [at("a", 2)]), null, "nobody that way");
 });
