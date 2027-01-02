@@ -924,7 +924,7 @@ Avant chaque manche, on achète des objets avec l'argent gagné pendant le match
 - **Argent** : 300 au départ ; manche gagnée 200, perdue 300, puis 350 et 400 pour des défaites d'affilée ; 50 à toute l'équipe par ennemi éliminé ; 800 au plus.
 - **Prix** (baissés de 35 % par le concepteur le 2027-01-02) : antidote 100, banane 130, sels 130, gants 160, talisman 200, armure 200, potion de vie 260, caillou 290.
 - **Manches suivantes** : résultat 4 s (avec l'argent gagné), boutique 10 s dans l'enclos (15 s à la manche 2), décompte 3 s ; tous les joueurs humains prêts, on passe au décompte.
-- **Achats** (concepteur, 2027-01-02) : un bouton « Acheter » sous chaque objet, absent s'il est trop cher ou si l'emplacement est déjà pris ; un achat est définitif, ni rendu ni remplacé, et fait un bruit de pièces d'or ; ceux des alliés en direct ; un objet conseillé mis en valeur, rien d'acheté d'office. Ceux des adversaires se voient
+- **Achats** (concepteur, 2027-01-02) : un bouton « Acheter » sous chaque objet, absent s'il est trop cher ; un achat est définitif, jamais remboursé, et fait un bruit de pièces d'or ; acheter par-dessus un objet de la même catégorie est toujours possible (bouton « Remplacer »), l'ancien est perdu ; ceux des alliés en direct ; un objet conseillé mis en valeur, rien d'acheté d'office. Ceux des adversaires se voient
   près de leurs portraits quand les grilles se lèvent.
 
 **Décidé (2027-01-02)** : un marchand différent par camp.
@@ -945,7 +945,6 @@ effets dans `CombatSystem.ts`, écran dans `client/src/hud/skirmish/Shop.tsx`. T
 
 **Choix faits en codant, à confirmer par le concepteur**
 
-- Un objet gardé d'une manche passée occupe son emplacement : un survivant ne peut pas changer de bijou tant qu'il ne meurt pas.
 - Tout ennemi mort rapporte 50, même tué par la zone. Une manche nulle paie 300 et ne change pas la série de défaites.
 - Une potion inutile (vie pleine, rien à soigner, aucun contrôle) est refusée, pas consommée. Sous contrôle, seuls les sels se boivent.
 - Le caillou n'étourdit que les ennemis. On ne glisse qu'en marchant sur la peau, pas en restant dessus.

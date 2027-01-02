@@ -35,18 +35,19 @@ export function Shop({ round, purse, shop, camp }: { round: RoundFrame; purse: P
     setSeen(item);
     if (canBuy(purse, item)) return actions?.buy(item.id);
     audio.play(UI_SOUNDS.click);
-    if (!purse[item.slot]) setSaid("short");
+    if (purse[item.slot] !== item.id) setSaid("short");
   };
   // Bought once the server says so: the coins fall on the counter, and the merchant is pleased.
-  const held = SHOP_SLOTS.filter((slot) => purse[slot]).length;
-  const before = useRef(held);
+  const { crowd, potion, jewel } = purse;
+  const before = useRef({ crowd, potion, jewel });
   useEffect(() => {
-    if (held > before.current) {
+    const now = { crowd, potion, jewel };
+    if (SHOP_SLOTS.some((slot) => now[slot] && now[slot] !== before.current[slot])) {
       audio.play(UI_SOUNDS.coins);
       setSaid("sold");
     }
-    before.current = held;
-  }, [held]);
+    before.current = now;
+  }, [crowd, potion, jewel]);
   const ready = () => {
     audio.play(UI_SOUNDS.click);
     actions?.shopReady(!purse.ready);
@@ -119,7 +120,7 @@ export function Shop({ round, purse, shop, camp }: { round: RoundFrame; purse: P
                 if (item.slot !== slot) return null;
                 const mine = purse[slot] === item.id;
                 const open = canBuy(purse, item);
-                const state = mine ? "shop-mine" : open ? "" : purse[slot] ? "shop-full" : "shop-poor";
+                const state = mine ? "shop-mine" : open ? "" : "shop-poor";
                 return (
                   <div
                     key={item.id}
@@ -139,10 +140,10 @@ export function Shop({ round, purse, shop, camp }: { round: RoundFrame; purse: P
                       {item.price}
                     </span>
                     <span className="shop-short">{t(`item.${item.id}.short`)}</span>
-                    {/* (No button: too dear, or the slot is taken.) */}
+                    {/* (No button: too dear. "Replace": what the slot holds is lost.) */}
                     {open && (
-                      <button type="button" className="shop-buy" aria-label={`${t("shop.buy")} ${t(`item.${item.id}`)}`} onFocus={() => setSeen(item)} onClick={() => buy(item)}>
-                        {t("shop.buy")}
+                      <button type="button" className={`shop-buy${purse[slot] ? " shop-over" : ""}`} aria-label={`${t(purse[slot] ? "shop.replace" : "shop.buy")} ${t(`item.${item.id}`)}`} onFocus={() => setSeen(item)} onClick={() => buy(item)}>
+                        {t(purse[slot] ? "shop.replace" : "shop.buy")}
                       </button>
                     )}
                     {mine && <span className="shop-bought">{t("shop.bought")}</span>}
@@ -171,8 +172,8 @@ const keepKeys = (event: React.MouseEvent) => event.preventDefault();
 function statusOf(purse: PurseFrame, item: ShopItem): string {
   const held = shopItem(purse[item.slot]);
   if (held === item) return t("shop.bought");
-  if (held) return t("shop.full", { name: t(`item.${held.id}`) });
-  return canBuy(purse, item) ? "" : t("shop.missing", { n: item.price - purse.money });
+  if (!canBuy(purse, item)) return t("shop.missing", { n: item.price - purse.money });
+  return held ? t("shop.replaces", { name: t(`item.${held.id}`) }) : "";
 }
 
 function Merchant({ camp }: { camp: number }) {

@@ -98,16 +98,14 @@ html.touch .eclipse { --s: calc(var(--u) * 2); }
 .shop-short { display: block; min-height: 2.3em; margin-bottom: calc(var(--s) * 8); font-size: calc(var(--s) * 14); color: #cfcac0; }
 .shop .shop-buy, .shop-bought { display: block; box-sizing: border-box; height: calc(var(--s) * 32); margin-top: auto; border-radius: calc(var(--s) * 16); font: 600 calc(var(--s) * 16) / calc(var(--s) * 32) "Barlow", sans-serif; text-shadow: none; }
 .shop .shop-buy { position: relative; background: linear-gradient(#ffe07a, #f2a92c); color: #2a1804; box-shadow: 0 calc(var(--s) * 2) calc(var(--s) * 8) rgba(0, 0, 0, 0.6); }
+/* What it costs besides its price: what one holds already. */
+.shop .shop-buy.shop-over { background: #221a12; color: #ffd873; box-shadow: inset 0 0 0 calc(var(--s) * 1.5) #f2a92c; }
 .shop .shop-buy:hover { filter: brightness(1.12); }
 .shop .shop-buy:active { transform: translateY(1px); filter: brightness(0.9); }
 /* (Easier to hit with a thumb than it looks.) */
 html.touch .shop .shop-buy::before { content: ""; position: absolute; inset: calc(var(--s) * -8) 0 calc(var(--s) * -6); }
 .shop-bought { color: #ffe27a; }
 .shop-bought::before { content: "✓ "; }
-.shop-full .shop-medal,
-.shop-full .shop-price,
-.shop-full .shop-name,
-.shop-full .shop-short { opacity: 0.5; }
 .shop-seen .shop-medal { --rim: #fff; }
 .shop-poor img { filter: grayscale(1) brightness(0.42); }
 .shop-poor .ec-coin { filter: grayscale(1); }

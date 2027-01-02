@@ -235,11 +235,18 @@ test("shop: bought while it is open only, and everyone ready starts the countdow
   room.messages.shopReady(client, { ready: true });
   room.messages.buy(client, { item: "talisman" });
   assert.deepEqual([mine().money, mine().jewel, mine().ready], [100, "talisman", false]);
-  // Bought for good: pressed again, nothing changes (one stays ready too).
+  // Bought for good: pressed again, or what one cannot pay, nothing changes (one stays ready too).
   room.messages.shopReady(client, { ready: true });
-  for (const again of ["talisman", "gloves"]) room.messages.buy(client, { item: again });
+  for (const again of ["talisman", "armor"]) room.messages.buy(client, { item: again });
   assert.deepEqual([mine().money, mine().jewel, mine().ready], [100, "talisman", true]);
   room.messages.shopReady(client, { ready: false });
+  // Over another: that one is lost.
+  mine().money = 260;
+  room.messages.buy(client, { item: "gloves" });
+  assert.deepEqual([mine().money, mine().jewel], [100, "gloves"]);
+  mine().money = 300;
+  room.messages.buy(client, { item: "talisman" });
+  assert.deepEqual([mine().money, mine().jewel], [100, "talisman"]);
   // The other team's purchases are not told yet.
   const sees = (id: string) => client.view.has(state.purses.get(id));
   const other = [...state.players.entries()].find(([, p]: any) => p.team !== team)![0] as string;
